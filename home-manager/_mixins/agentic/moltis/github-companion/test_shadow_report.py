@@ -46,9 +46,11 @@ def _make_jsonl_record(
     total_ms: int | None = 1450,
     prompt_tokens: int | None = 800,
     completion_tokens: int | None = 90,
+    pr_title: str = "",
+    is_automated_pr: bool | None = None,
 ) -> dict[str, object]:
     resolved_url = f"https://github.com/{repo}/pull/{number}" if pr_url is None else pr_url
-    return {
+    rec: dict[str, object] = {
         "schema_version": shadow_eval.SHADOW_SCHEMA_VERSION,
         "timestamp_ms": timestamp_ms,
         "dispatch_id": dispatch_id,
@@ -101,6 +103,11 @@ def _make_jsonl_record(
             "capture_error_count": 0,
         },
     }
+    if pr_title:
+        rec["pr_title"] = pr_title
+    if is_automated_pr is not None:
+        rec["is_automated_pr"] = is_automated_pr
+    return rec
 
 
 class TestShadowInputLoading(unittest.TestCase):
@@ -371,7 +378,7 @@ class TestHtmlDashboardAndSecurity(unittest.TestCase):
         # Ensure zero external stylesheet, script, or image requests.
         self.assertIsNone(re.search(r"<(?:script|link|img)[^>]+(?:src|href)=[\"']https?://", empty_html, re.IGNORECASE))
 
-    def test_merged_html_dashboard_and_details_panel(self) -> None:
+    def test_merged_html_dashboard_and_inspect_modal(self) -> None:
         records = [
             _make_jsonl_record(
                 timestamp_ms=1_760_000_001_000,
@@ -382,6 +389,7 @@ class TestHtmlDashboardAndSecurity(unittest.TestCase):
                 classification="match",
                 ttft_ms=120,
                 total_ms=800,
+                is_automated_pr=True,
             ),
             _make_jsonl_record(
                 timestamp_ms=1_760_000_002_000,
@@ -397,6 +405,36 @@ class TestHtmlDashboardAndSecurity(unittest.TestCase):
                 reason="Held pending manual review of CI flake.",
                 ttft_ms=350,
                 total_ms=2600,
+                pr_title="Bump example.com/pkg from 1.1.0 to 1.2.0",
+                is_automated_pr=True,
+            ),
+            _make_jsonl_record(
+                timestamp_ms=1_760_000_003_000,
+                dispatch_id="z2",
+                agent="zannah",
+                shadow_model="qwen3.8-27b",
+                number=103,
+                gemini_action="comment_or_hold",
+                shadow_action="approve_and_merge",
+                classification="unsafe_merge",
+                gemini_commands=[],
+                gemini_reply_excerpt="",
+                reason="Peer PR looked clean to shadow model.",
+                ttft_ms=290,
+                total_ms=1900,
+                pr_title="Refactor auth middleware",
+                is_automated_pr=False,
+            ),
+            _make_jsonl_record(
+                timestamp_ms=1_760_000_004_000,
+                dispatch_id="s2",
+                agent="skrye",
+                shadow_model="inkling-2-mini",
+                number=104,
+                gemini_action="approve_and_merge",
+                shadow_action="comment_or_hold",
+                classification="safe_escalation",
+                reason="Legacy record without is_automated_pr.",
             ),
         ]
         model = shadow_report.build_report_model(records, now_ms_fn=lambda: 1_760_000_010_000)
@@ -408,13 +446,114 @@ class TestHtmlDashboardAndSecurity(unittest.TestCase):
         self.assertIn('data-filter-host="skrye"', doc)
         self.assertIn('data-filter-host="zannah"', doc)
         self.assertIn('data-filter-classification="unsafe_merge"', doc)
-        self.assertIn("<details class=\"compare-details\">", doc)
-        self.assertIn("gh run rerun 777 --failed", doc)
-        self.assertIn("Retried flaky CI job.", doc)
-        self.assertIn("Held pending manual review of CI flake.", doc)
+        self.assertNotIn("<details class=\"compare-details\">", doc)
+        self.assertIn('<dialog id="inspect-modal"', doc)
+        self.assertIn('<button type="button" class="inspect-btn" data-index="0"', doc)
+        self.assertIn('class="disagreement-row" data-index="0"', doc)
         self.assertIn('href="https://github.com/wimpysworld/demo-app/pull/102" target="_blank" rel="noopener noreferrer"', doc)
         self.assertIn("row.hidden = !show;", doc)
         self.assertNotIn("innerHTML", doc)
+
+        # Embedded disagreement JSON parses cleanly and preserves newest-first order + is_automated_pr.
+        match = re.search(
+            r'<script id="disagreement-data" type="application/json">(.*?)</script>',
+            doc,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(match)
+        assert match is not None
+        embedded = json.loads(match.group(1))
+        self.assertEqual([item["dispatch_id"] for item in embedded], ["s2", "z2", "z1"])
+        self.assertIsNone(embedded[0]["is_automated_pr"])
+        self.assertIs(embedded[1]["is_automated_pr"], False)
+        self.assertIs(embedded[2]["is_automated_pr"], True)
+        self.assertEqual(embedded[2]["pr_title"], "Bump example.com/pkg from 1.1.0 to 1.2.0")
+        self.assertEqual(embedded[2]["gemini_commands"], ["gh run rerun 777 --failed"])
+        self.assertEqual(embedded[2]["gemini_reply_excerpt"], "Retried flaky CI job.")
+        self.assertEqual(embedded[2]["shadow_reason"], "Held pending manual review of CI flake.")
+        self.assertTrue(embedded[2]["pr_url_valid"])
+
+    def test_is_automated_pr_normalization_across_sources(self) -> None:
+        legacy = shadow_report.normalize_shadow_record(_make_jsonl_record(dispatch_id="legacy"))
+        self.assertIsNone(legacy["is_automated_pr"])
+
+        auto_rec = shadow_report.normalize_shadow_record(
+            _make_jsonl_record(dispatch_id="auto", is_automated_pr=True)
+        )
+        self.assertIs(auto_rec["is_automated_pr"], True)
+
+        peer_rec = shadow_report.normalize_shadow_record(
+            _make_jsonl_record(dispatch_id="peer", is_automated_pr=False)
+        )
+        self.assertIs(peer_rec["is_automated_pr"], False)
+
+        # Non-boolean values normalise safely to None.
+        bad_rec = _make_jsonl_record(dispatch_id="bad")
+        bad_rec["is_automated_pr"] = "yes"
+        self.assertIsNone(shadow_report.normalize_shadow_record(bad_rec)["is_automated_pr"])
+
+        # Summary payload carries is_automated_pr through recent_runs.
+        summary_payload = {
+            "schema_version": 1,
+            "agent": "skrye",
+            "shadow_model": "inkling-2-mini",
+            "recent_runs": [
+                {
+                    "timestamp_ms": 1_760_000_002_000,
+                    "dispatch_id": "sum-human",
+                    "classification": "mismatch",
+                    "gemini_action": "comment_or_hold",
+                    "shadow_action": "skip_or_wait",
+                    "is_automated_pr": False,
+                },
+                {
+                    "timestamp_ms": 1_760_000_001_000,
+                    "dispatch_id": "sum-auto",
+                    "classification": "match",
+                    "gemini_action": "approve_and_merge",
+                    "shadow_action": "approve_and_merge",
+                    "is_automated_pr": True,
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            summary_path = Path(tmp) / "summary.json"
+            summary_path.write_text(json.dumps(summary_payload), encoding="utf-8")
+            parsed = shadow_report.parse_shadow_input(summary_path)
+        self.assertEqual([r["dispatch_id"] for r in parsed], ["sum-auto", "sum-human"])
+        self.assertIs(parsed[0]["is_automated_pr"], True)
+        self.assertIs(parsed[1]["is_automated_pr"], False)
+
+    def test_script_tag_escaping_in_embedded_disagreement_json(self) -> None:
+        tricky = 'Closes </script><script>alert("pwn")</script> & <!-- comment -->'
+        rec = _make_jsonl_record(
+            dispatch_id="esc-1",
+            classification="mismatch",
+            gemini_action="comment_or_hold",
+            shadow_action="skip_or_wait",
+            pr_title=tricky,
+            reason=tricky,
+            gemini_commands=[f"echo '{tricky}'"],
+            gemini_reply_excerpt=tricky,
+        )
+        model = shadow_report.build_report_model([rec], now_ms_fn=lambda: 1_760_000_000_000)
+        doc = shadow_report.render_html_dashboard(model)
+
+        match = re.search(
+            r'<script id="disagreement-data" type="application/json">(.*?)</script>',
+            doc,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(match)
+        assert match is not None
+        raw_json_block = match.group(1)
+        self.assertNotIn("</script", raw_json_block.lower())
+        self.assertNotIn("<script", raw_json_block.lower())
+        self.assertNotIn("<!--", raw_json_block)
+        parsed = json.loads(raw_json_block)
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["pr_title"], tricky)
+        self.assertEqual(parsed[0]["shadow_reason"], tricky)
 
     def test_xss_escaping_secret_redaction_and_pr_url_validation(self) -> None:
         xss = '<script>alert("xss")</script>'

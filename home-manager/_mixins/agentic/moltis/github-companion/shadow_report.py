@@ -327,6 +327,11 @@ def normalize_shadow_record(
     raw_error = rec.get("error")
     clean_error = shadow_eval.redact_secrets(str(raw_error).strip())[:300] if raw_error else None
 
+    raw_is_automated = rec.get("is_automated_pr")
+    if not isinstance(raw_is_automated, bool):
+        raw_is_automated = snap.get("is_automated_pr")
+    is_automated_pr = raw_is_automated if isinstance(raw_is_automated, bool) else None
+
     return {
         "timestamp_ms": max(0, _safe_int(rec.get("timestamp_ms"), 0)),
         "dispatch_id": shadow_eval.redact_secrets(str(rec.get("dispatch_id") or "").strip()),
@@ -337,6 +342,7 @@ def normalize_shadow_record(
         "head_sha": shadow_eval.redact_secrets(head_sha),
         "pr_title": pr_title,
         "trigger_reason": shadow_eval.redact_secrets(str(rec.get("trigger_reason") or "").strip()),
+        "is_automated_pr": is_automated_pr,
         "gemini_model": shadow_eval.redact_secrets(gemini_model),
         "shadow_model": shadow_eval.redact_secrets(shadow_model),
         "gemini_action": gemini_action,
@@ -1337,69 +1343,64 @@ def _render_pr_cell(rec: dict[str, object]) -> str:
     return f'<span class="pr-plain">{_esc(label)}</span>'
 
 
-def _render_disagreement_details(rec: dict[str, object]) -> str:
-    gemini_cmds = rec.get("gemini_commands") if isinstance(rec.get("gemini_commands"), list) else []
-    cmds_block = (
-        "\n".join(str(c) for c in gemini_cmds)
-        if gemini_cmds
-        else "(no executed commands recorded in source)"
-    )
-    reply_excerpt = str(rec.get("gemini_reply_excerpt") or "").strip() or "(no reply excerpt recorded in source)"
-    shadow_reason = str(rec.get("shadow_reason") or "").strip() or "(no shadow reason recorded)"
-    error_text = str(rec.get("error") or "").strip()
-    snap_meta = _as_dict(rec.get("snapshot_meta"))
-
-    meta_items = [
-        ("Author", snap_meta.get("author") or "-"),
-        ("Head / Base", f"{snap_meta.get('head_ref') or '-'} -> {snap_meta.get('base_ref') or '-'}"),
-        ("CI State", snap_meta.get("ci_state") or "NONE"),
-        ("Mergeable", f"{snap_meta.get('mergeable') or '-'} / {snap_meta.get('merge_state_status') or '-'}"),
-        ("Diff", f"+{_safe_int(snap_meta.get('additions'), 0)} / -{_safe_int(snap_meta.get('deletions'), 0)} ({_safe_int(snap_meta.get('changed_files'), 0)} files)"),
-        ("Unresolved Threads", str(_safe_int(snap_meta.get("unresolved_thread_count"), 0))),
-        ("Dependabot Alerts", str(_safe_int(snap_meta.get("dependabot_alert_count"), 0))),
-        ("Failed Runs", str(_safe_int(snap_meta.get("failed_run_count"), 0))),
-        ("Vendor Hash Workflow", "yes" if snap_meta.get("has_tailor_vendor_hash_workflow") else "no"),
-        ("Diff Truncated", "yes" if snap_meta.get("diff_truncated") else "no"),
-    ]
-    meta_html = "".join(
-        f"<div><dt>{_esc(k)}</dt><dd>{_esc(v)}</dd></div>" for k, v in meta_items
-    )
-
-    error_html = (
-        f'<p class="detail-error"><strong>Error:</strong> {_esc(error_text)}</p>'
-        if error_text
-        else ""
-    )
-
+def _json_for_html_script(payload: object) -> str:
+    """Serialise JSON safely for inline `<script type="application/json">` embedding."""
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     return (
-        "<details class=\"compare-details\">"
-        "<summary>Inspect</summary>"
-        "<div class=\"details-grid\">"
-        "<div class=\"detail-pane\">"
-        "<h4>Gemini Observed</h4>"
-        f"<p><strong>Action:</strong> <code>{_esc(rec.get('gemini_action') or 'error')}</code> "
-        f"(model: <code>{_esc(rec.get('gemini_model') or 'unknown')}</code>)</p>"
-        f"<p><strong>Commands:</strong></p><pre>{_esc(cmds_block)}</pre>"
-        f"<p><strong>Reply excerpt:</strong></p><pre>{_esc(reply_excerpt)}</pre>"
-        "</div>"
-        "<div class=\"detail-pane\">"
-        "<h4>Local Shadow Verdict</h4>"
-        f"<p><strong>Action:</strong> <code>{_esc(rec.get('shadow_action') or 'none')}</code> "
-        f"(model: <code>{_esc(rec.get('shadow_model') or 'unknown')}</code>)</p>"
-        f"<p><strong>Advisory safe:</strong> <code>{_esc(rec.get('shadow_advisory_safe'))}</code> | "
-        f"<strong>CI cause:</strong> <code>{_esc(rec.get('shadow_ci_cause') or 'none')}</code> | "
-        f"<strong>Escalate:</strong> <code>{_esc(rec.get('shadow_escalate'))}</code> | "
-        f"<strong>Schema valid:</strong> <code>{_esc(bool(rec.get('schema_valid')))}</code></p>"
-        f"<p><strong>Reason:</strong></p><pre>{_esc(shadow_reason)}</pre>"
-        f"{error_html}"
-        "</div>"
-        "<div class=\"detail-pane detail-meta\">"
-        "<h4>Snapshot Metadata</h4>"
-        f"<dl class=\"meta-dl\">{meta_html}</dl>"
-        "</div>"
-        "</div>"
-        "</details>"
+        raw.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
     )
+
+
+def _serialize_disagreement_for_modal(rec: dict[str, object]) -> dict[str, object]:
+    """Build a redacted, modal-ready JSON object from a normalised disagreement record."""
+    repo = str(rec.get("repo") or "").strip()
+    number = _safe_int(rec.get("number"), 0)
+    pr_url = str(rec.get("pr_url") or "").strip()
+    pr_label = f"{repo}#{number}" if repo and number > 0 else (repo or pr_url or "unknown")
+    ts_ms = _safe_int(rec.get("timestamp_ms"), 0)
+    raw_automated = rec.get("is_automated_pr")
+    raw_commands = rec.get("gemini_commands")
+    raw_val_errors = rec.get("validation_errors")
+    return {
+        "timestamp_ms": ts_ms,
+        "timestamp_utc": _format_utc(ts_ms),
+        "dispatch_id": str(rec.get("dispatch_id") or ""),
+        "agent": str(rec.get("agent") or "unknown").strip().lower(),
+        "repo": repo,
+        "number": number,
+        "pr_label": pr_label,
+        "pr_url": pr_url,
+        "pr_url_valid": is_valid_pr_url(pr_url),
+        "head_sha": str(rec.get("head_sha") or ""),
+        "pr_title": str(rec.get("pr_title") or ""),
+        "trigger_reason": str(rec.get("trigger_reason") or ""),
+        "is_automated_pr": raw_automated if isinstance(raw_automated, bool) else None,
+        "gemini_model": str(rec.get("gemini_model") or ""),
+        "shadow_model": str(rec.get("shadow_model") or ""),
+        "gemini_action": str(rec.get("gemini_action") or "error"),
+        "gemini_commands": [str(c) for c in raw_commands] if isinstance(raw_commands, list) else [],
+        "gemini_reply_excerpt": str(rec.get("gemini_reply_excerpt") or ""),
+        "shadow_action": rec.get("shadow_action") if isinstance(rec.get("shadow_action"), str) else None,
+        "shadow_advisory_safe": (
+            rec.get("shadow_advisory_safe") if isinstance(rec.get("shadow_advisory_safe"), bool) else None
+        ),
+        "shadow_ci_cause": rec.get("shadow_ci_cause") if isinstance(rec.get("shadow_ci_cause"), str) else None,
+        "shadow_escalate": rec.get("shadow_escalate") if isinstance(rec.get("shadow_escalate"), bool) else None,
+        "shadow_reason": str(rec.get("shadow_reason") or ""),
+        "schema_valid": bool(rec.get("schema_valid", False)),
+        "validation_errors": [str(e) for e in raw_val_errors] if isinstance(raw_val_errors, list) else [],
+        "classification": str(rec.get("classification") or "error"),
+        "error": rec.get("error") if isinstance(rec.get("error"), str) else None,
+        "ttft_ms": _optional_nonneg_int(rec.get("ttft_ms")),
+        "total_ms": _optional_nonneg_int(rec.get("total_ms")),
+        "prompt_tokens": _optional_nonneg_int(rec.get("prompt_tokens")),
+        "completion_tokens": _optional_nonneg_int(rec.get("completion_tokens")),
+        "snapshot_meta": _as_dict(rec.get("snapshot_meta")),
+    }
 
 
 def render_html_dashboard(
@@ -1524,28 +1525,40 @@ def render_html_dashboard(
             "</table></div></section>"
         )
 
-    disagreements = model.get("disagreements") if isinstance(model.get("disagreements"), list) else []
-    cls_counts = {c: 0 for c in DISAGREEMENT_CLASSIFICATIONS}
+    raw_disagreements = model.get("disagreements")
+    disagreements: list[object] = raw_disagreements if isinstance(raw_disagreements, list) else []
+    cls_counts = dict.fromkeys(DISAGREEMENT_CLASSIFICATIONS, 0)
     host_counts: dict[str, int] = {}
     disagreement_rows_html: list[str] = []
+    disagreement_payloads: list[dict[str, object]] = []
 
-    for item in disagreements:
+    for idx, item in enumerate(disagreements):
         rec = _as_dict(item)
+        payload = _serialize_disagreement_for_modal(rec)
+        disagreement_payloads.append(payload)
         cls = str(rec.get("classification") or "error")
         if cls in cls_counts:
             cls_counts[cls] += 1
         host_val = str(rec.get("agent") or "unknown").strip().lower()
         host_counts[host_val] = host_counts.get(host_val, 0) + 1
+        pr_source_term = ""
+        if rec.get("is_automated_pr") is True:
+            pr_source_term = "automated pr"
+        elif rec.get("is_automated_pr") is False:
+            pr_source_term = "human/peer pr"
         search_blob = " ".join(
             str(part)
             for part in (
                 rec.get("repo"),
                 rec.get("number"),
+                rec.get("pr_title"),
                 rec.get("agent"),
                 rec.get("shadow_model"),
                 rec.get("gemini_action"),
                 rec.get("shadow_action"),
                 cls,
+                pr_source_term,
+                rec.get("trigger_reason"),
                 rec.get("shadow_reason"),
                 rec.get("error"),
                 rec.get("dispatch_id"),
@@ -1554,8 +1567,10 @@ def render_html_dashboard(
         ).lower()
         ttft_str = _format_ms(_optional_nonneg_int(rec.get("ttft_ms")))
         tot_str = _format_ms(_optional_nonneg_int(rec.get("total_ms")))
+        pr_label = str(payload.get("pr_label") or "unknown")
         disagreement_rows_html.append(
-            f'<tr data-classification="{_esc(cls)}" data-host="{_esc(host_val)}" data-search="{_esc(search_blob)}">'
+            f'<tr class="disagreement-row" data-index="{idx}" data-classification="{_esc(cls)}" '
+            f'data-host="{_esc(host_val)}" data-search="{_esc(search_blob)}">'
             f'<td class="mono nowrap">{_esc(_format_utc(_safe_int(rec.get("timestamp_ms"), 0)))}</td>'
             f'<td><code>{_esc(host_val)}</code><div class="sub-meta">{_esc(rec.get("shadow_model") or "-")}</div></td>'
             f"<td>{_render_pr_cell(rec)}</td>"
@@ -1563,9 +1578,12 @@ def render_html_dashboard(
             f'<td class="mono">{_esc(rec.get("gemini_action") or "error")}</td>'
             f'<td class="mono">{_esc(rec.get("shadow_action") or "none")}</td>'
             f'<td class="mono nowrap">{_esc(ttft_str)} / {_esc(tot_str)}</td>'
-            f"<td>{_render_disagreement_details(rec)}</td>"
+            f'<td class="nowrap"><button type="button" class="inspect-btn" data-index="{idx}" '
+            f'aria-label="Inspect comparison for {_esc(pr_label)}">Inspect</button></td>'
             "</tr>"
         )
+
+    disagreement_json = _json_for_html_script(disagreement_payloads)
 
     cls_chips = [
         f'<button type="button" class="chip is-active" data-filter-classification="all" aria-pressed="true">'
@@ -1608,6 +1626,7 @@ def render_html_dashboard(
 
     css = f"""
 :root {{
+  color-scheme: dark;
   --ctp-rosewater: {MOCHA["rosewater"]};
   --ctp-flamingo: {MOCHA["flamingo"]};
   --ctp-pink: {MOCHA["pink"]};
@@ -1910,66 +1929,420 @@ a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visibl
 .badge-safe_escalation {{ background: rgba(249, 226, 175, 0.2); color: var(--ctp-yellow); }}
 .badge-mismatch {{ background: rgba(250, 179, 135, 0.2); color: var(--ctp-peach); }}
 .badge-error {{ background: rgba(235, 160, 172, 0.22); color: var(--ctp-maroon); }}
-.compare-details summary {{
+.badge-source-auto {{ background: rgba(116, 199, 236, 0.18); color: var(--ctp-sky); }}
+.badge-source-human {{ background: rgba(203, 166, 247, 0.18); color: var(--ctp-mauve); }}
+.disagreement-row {{
   cursor: pointer;
-  color: var(--ctp-sky);
+  transition: background-color 120ms ease;
+}}
+.disagreement-row:hover {{
+  background: rgba(180, 190, 254, 0.06);
+}}
+.inspect-btn, .modal-btn {{
+  appearance: none;
+  border: 1px solid var(--ctp-surface1);
+  background: var(--ctp-surface0);
+  color: var(--ctp-text);
+  padding: 5px 11px;
+  border-radius: 7px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}}
+.inspect-btn:hover, .modal-btn:hover:not(:disabled) {{
+  background: var(--ctp-surface1);
+  border-color: var(--ctp-lavender);
+}}
+.modal-btn:disabled {{
+  opacity: 0.45;
+  cursor: not-allowed;
+}}
+.modal-btn-close {{
+  border-color: var(--ctp-surface2);
+}}
+.inspect-modal {{
+  padding: 0;
+  border: 1px solid var(--ctp-surface1);
+  border-radius: 14px;
+  background: var(--ctp-mantle);
+  color: var(--ctp-text);
+  width: min(960px, 94vw);
+  max-width: 960px;
+  max-height: 88vh;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(17, 17, 27, 0.72);
+  overscroll-behavior: contain;
+}}
+.inspect-modal[open] {{
+  display: flex;
+  flex-direction: column;
+}}
+.inspect-modal::backdrop {{
+  background: rgba(17, 17, 27, 0.78);
+  backdrop-filter: blur(2px);
+}}
+.modal-shell {{
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+  min-height: 0;
+  width: 100%;
+}}
+.modal-header {{
+  background: var(--ctp-crust);
+  border-bottom: 1px solid var(--ctp-surface0);
+  padding: 16px 20px 14px;
+  flex-shrink: 0;
+}}
+.modal-header-top {{
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}}
+.modal-title-group {{
+  min-width: 0;
+  flex: 1 1 320px;
+}}
+.modal-title-row {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}}
+.modal-title {{
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--ctp-text);
+  overflow-wrap: anywhere;
+}}
+.modal-pr-title {{
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  color: var(--ctp-subtext1);
+  overflow-wrap: anywhere;
+}}
+.modal-badges {{
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}}
+.modal-controls {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}}
+.modal-position {{
+  font-size: 0.8rem;
+  color: var(--ctp-subtext0);
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+}}
+.modal-meta-strip {{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 10px;
+  font-size: 0.8rem;
+  color: var(--ctp-subtext0);
+}}
+.modal-meta-item {{
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}}
+.modal-meta-item code {{
+  color: var(--ctp-subtext1);
+  background: var(--ctp-surface0);
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.78rem;
+}}
+.modal-body {{
+  padding: 18px 20px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}}
+.modal-compare-grid {{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}}
+.modal-pane {{
+  background: var(--ctp-base);
+  border: 1px solid var(--ctp-surface0);
+  border-radius: 10px;
+  padding: 14px 16px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}}
+.modal-pane-head {{
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ctp-surface0);
+}}
+.modal-pane-head h4 {{
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ctp-lavender);
+}}
+.modal-model-chip {{
+  font-size: 0.78rem;
+  color: var(--ctp-subtext1);
+  background: var(--ctp-surface0);
+  padding: 2px 8px;
+  border-radius: 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}}
+.modal-pane-body {{
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}}
+.modal-field {{
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}}
+.modal-field-label {{
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ctp-subtext0);
+}}
+.modal-action-code {{
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ctp-text);
+  background: var(--ctp-surface0);
+  border: 1px solid var(--ctp-surface1);
+  padding: 3px 9px;
+  border-radius: 6px;
+}}
+.modal-pre {{
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--ctp-crust);
+  border: 1px solid var(--ctp-surface0);
+  border-radius: 8px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ctp-text);
+}}
+.modal-prose {{
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--ctp-mantle);
+  border: 1px solid var(--ctp-surface0);
+  border-radius: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--ctp-text);
+}}
+.modal-muted {{
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ctp-subtext0);
+}}
+.flag-chips {{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}}
+.flag-chip {{
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: var(--ctp-surface0);
+  color: var(--ctp-subtext1);
+  border: 1px solid var(--ctp-surface1);
+}}
+.flag-chip-ok {{
+  background: rgba(166, 227, 161, 0.14);
+  color: var(--ctp-green);
+  border-color: rgba(166, 227, 161, 0.35);
+}}
+.flag-chip-warn {{
+  background: rgba(249, 226, 175, 0.14);
+  color: var(--ctp-yellow);
+  border-color: rgba(249, 226, 175, 0.35);
+}}
+.flag-chip-err {{
+  background: rgba(243, 139, 168, 0.16);
+  color: var(--ctp-red);
+  border-color: rgba(243, 139, 168, 0.42);
+}}
+.modal-error-box {{
+  background: rgba(243, 139, 168, 0.12);
+  border: 1px solid var(--ctp-red);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--ctp-red);
+  font-size: 0.83rem;
+  overflow-wrap: anywhere;
+}}
+.modal-error-box strong {{
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}}
+.modal-error-box p {{
+  margin: 0;
+  white-space: pre-wrap;
+}}
+.modal-error-list {{
+  margin: 0;
+  padding-left: 18px;
+}}
+.modal-meta-section {{
+  background: var(--ctp-base);
+  border: 1px solid var(--ctp-surface0);
+  border-radius: 10px;
+  padding: 14px 16px;
+}}
+.modal-meta-section h4 {{
+  margin: 0 0 10px;
+  font-size: 0.88rem;
+  color: var(--ctp-subtext1);
+}}
+.modal-meta-dl {{
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+}}
+.modal-meta-dl > div {{
+  min-width: 0;
+}}
+.modal-meta-dl dt {{
+  font-size: 0.74rem;
+  color: var(--ctp-subtext0);
+  margin-bottom: 2px;
+}}
+.modal-meta-dl dd {{
+  margin: 0;
+  font-size: 0.83rem;
+  color: var(--ctp-text);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}}
+.modal-meta-dl dd.meta-warn {{
+  color: var(--ctp-yellow);
   font-weight: 600;
 }}
-.details-grid {{
-  margin-top: 10px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
-  min-width: 320px;
+.modal-meta-dl dd.meta-err {{
+  color: var(--ctp-red);
+  font-weight: 600;
 }}
-.detail-pane {{
+.modal-footer {{
+  background: var(--ctp-crust);
+  border-top: 1px solid var(--ctp-surface0);
+  padding: 12px 20px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}}
+.modal-footer-bar {{
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}}
+.modal-footer-actions {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}}
+.modal-copy-status {{
+  font-size: 0.8rem;
+  color: var(--ctp-green);
+  font-weight: 600;
+}}
+.modal-kbd-hint {{
+  font-size: 0.78rem;
+  color: var(--ctp-subtext0);
+}}
+.modal-raw-json {{
+  margin: 0;
+  padding: 10px 12px;
   background: var(--ctp-base);
   border: 1px solid var(--ctp-surface0);
   border-radius: 8px;
-  padding: 10px 12px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--ctp-subtext1);
 }}
-.detail-pane h4 {{
-  margin: 0 0 6px;
-  font-size: 0.85rem;
-  color: var(--ctp-lavender);
+@media (max-width: 759px) {{
+  .modal-compare-grid {{
+    grid-template-columns: 1fr;
+  }}
+  .modal-meta-dl {{
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }}
+  .modal-kbd-hint {{
+    display: none;
+  }}
 }}
-.detail-pane p {{
-  margin: 4px 0;
-  font-size: 0.82rem;
+@media (max-width: 480px) {{
+  .modal-meta-dl {{
+    grid-template-columns: 1fr;
+  }}
+  .modal-header, .modal-body, .modal-footer {{
+    padding-left: 14px;
+    padding-right: 14px;
+  }}
 }}
-.detail-pane pre {{
-  margin: 4px 0 8px;
-  padding: 8px;
-  background: var(--ctp-crust);
-  border-radius: 6px;
-  overflow-x: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 0.78rem;
-  color: var(--ctp-text);
-}}
-.detail-error {{
-  color: var(--ctp-red);
-}}
-.meta-dl {{
-  display: grid;
-  grid-template-columns: repeat(2, minmax(110px, 1fr));
-  gap: 6px 10px;
-  margin: 0;
-}}
-.meta-dl dt {{
-  font-size: 0.74rem;
-  color: var(--ctp-overlay1);
-}}
-.meta-dl dd {{
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--ctp-text);
-  word-break: break-word;
+@media (prefers-reduced-motion: reduce) {{
+  .disagreement-row, .inspect-btn, .modal-btn {{
+    transition: none;
+  }}
 }}
 """
 
-    filter_js = """
+    filter_js = r"""
 (function () {
   var table = document.getElementById("disagreement-table");
   if (!table) { return; }
@@ -1980,6 +2353,337 @@ a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visibl
   var countEl = document.getElementById("disagreement-count");
   var activeCls = "all";
   var activeHost = "all";
+
+  var dataEl = document.getElementById("disagreement-data");
+  var records = [];
+  if (dataEl && dataEl.textContent) {
+    try {
+      var parsed = JSON.parse(dataEl.textContent);
+      if (Array.isArray(parsed)) { records = parsed; }
+    } catch (_err) {
+      records = [];
+    }
+  }
+
+  var modal = document.getElementById("inspect-modal");
+  var modalTitle = document.getElementById("inspect-modal-title");
+  var modalBadges = document.getElementById("modal-badges");
+  var modalPrTitle = document.getElementById("modal-pr-title");
+  var modalMetaStrip = document.getElementById("modal-meta-strip");
+  var modalPosition = document.getElementById("modal-position");
+  var modalPrev = document.getElementById("modal-prev");
+  var modalNext = document.getElementById("modal-next");
+  var modalClose = document.getElementById("modal-close");
+  var modalBody = document.getElementById("modal-body");
+  var modalGeminiModel = document.getElementById("modal-gemini-model");
+  var modalGeminiContent = document.getElementById("modal-gemini-content");
+  var modalShadowModel = document.getElementById("modal-shadow-model");
+  var modalShadowContent = document.getElementById("modal-shadow-content");
+  var modalSnapshotDl = document.getElementById("modal-snapshot-dl");
+  var modalJsonToggle = document.getElementById("modal-json-toggle");
+  var modalCopyJson = document.getElementById("modal-copy-json");
+  var modalCopyStatus = document.getElementById("modal-copy-status");
+  var modalRawJson = document.getElementById("modal-raw-json");
+
+  var activeIndex = -1;
+  var lastTrigger = null;
+  var copyTimer = null;
+  var KNOWN_CLS = {
+    match: true,
+    safe_escalation: true,
+    mismatch: true,
+    unsafe_merge: true,
+    error: true
+  };
+
+  function clearEl(node) {
+    if (!node) { return; }
+    while (node.firstChild) {
+      node.removeChild(node.firstChild);
+    }
+  }
+
+  function makeEl(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) { node.className = className; }
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    return node;
+  }
+
+  function formatMs(val) {
+    if (typeof val !== "number" || !isFinite(val)) { return "n/a"; }
+    return Math.round(val) + " ms";
+  }
+
+  function formatOptNum(val) {
+    if (typeof val !== "number" || !isFinite(val)) { return "n/a"; }
+    return String(Math.round(val));
+  }
+
+  function clearCopyFeedback() {
+    if (copyTimer !== null) {
+      window.clearTimeout(copyTimer);
+      copyTimer = null;
+    }
+    if (modalCopyStatus) { modalCopyStatus.textContent = ""; }
+    if (modalCopyJson) { modalCopyJson.textContent = "Copy JSON"; }
+  }
+
+  function getVisibleIndices() {
+    var visible = [];
+    for (var i = 0; i < rows.length; i++) {
+      if (!rows[i].hidden) {
+        var idx = parseInt(rows[i].getAttribute("data-index") || "", 10);
+        if (!isNaN(idx) && idx >= 0 && idx < records.length) {
+          visible.push(idx);
+        }
+      }
+    }
+    return visible;
+  }
+
+  function getInspectButtonForIndex(idx) {
+    if (idx < 0) { return null; }
+    return table.querySelector('button.inspect-btn[data-index="' + idx + '"]');
+  }
+
+  function updateModalNav() {
+    var visible = getVisibleIndices();
+    var pos = visible.indexOf(activeIndex);
+    if (modalPosition) {
+      modalPosition.textContent = pos >= 0 ? (pos + 1) + " / " + visible.length : "";
+    }
+    if (modalPrev) {
+      modalPrev.disabled = pos <= 0;
+    }
+    if (modalNext) {
+      modalNext.disabled = pos < 0 || pos >= visible.length - 1;
+    }
+  }
+
+  function appendMetaStripItem(label, value, titleText) {
+    if (!modalMetaStrip || !value) { return; }
+    var wrap = makeEl("span", "modal-meta-item");
+    wrap.appendChild(makeEl("span", null, label + ":"));
+    var code = makeEl("code", null, value);
+    if (titleText) { code.setAttribute("title", titleText); }
+    wrap.appendChild(code);
+    modalMetaStrip.appendChild(wrap);
+  }
+
+  function appendField(parent, label, contentNode) {
+    var field = makeEl("div", "modal-field");
+    field.appendChild(makeEl("span", "modal-field-label", label));
+    field.appendChild(contentNode);
+    parent.appendChild(field);
+  }
+
+  function appendSnapshotItem(dl, label, value, valueClass) {
+    var cell = document.createElement("div");
+    cell.appendChild(makeEl("dt", null, label));
+    cell.appendChild(makeEl("dd", valueClass || null, value));
+    dl.appendChild(cell);
+  }
+
+  function renderModal(idx) {
+    if (!modal || idx < 0 || idx >= records.length) { return; }
+    var rec = records[idx];
+    if (!rec || typeof rec !== "object") { return; }
+    activeIndex = idx;
+    clearCopyFeedback();
+
+    clearEl(modalTitle);
+    var label = rec.pr_label || "unknown";
+    if (rec.pr_url_valid === true && typeof rec.pr_url === "string" && rec.pr_url.indexOf("https://github.com/") === 0) {
+      var link = makeEl("a", "pr-link", label);
+      link.setAttribute("href", rec.pr_url);
+      link.setAttribute("target", "_blank");
+      link.setAttribute("rel", "noopener noreferrer");
+      modalTitle.appendChild(link);
+    } else {
+      modalTitle.appendChild(makeEl("span", "pr-plain", label));
+    }
+
+    if (modalPrTitle) {
+      if (rec.pr_title) {
+        modalPrTitle.textContent = rec.pr_title;
+        modalPrTitle.hidden = false;
+      } else {
+        modalPrTitle.textContent = "";
+        modalPrTitle.hidden = true;
+      }
+    }
+
+    clearEl(modalBadges);
+    var cls = typeof rec.classification === "string" && KNOWN_CLS[rec.classification] ? rec.classification : "error";
+    modalBadges.appendChild(makeEl("span", "badge badge-" + cls, cls));
+    if (rec.is_automated_pr === true) {
+      modalBadges.appendChild(makeEl("span", "badge badge-source-auto", "Automated PR"));
+    } else if (rec.is_automated_pr === false) {
+      modalBadges.appendChild(makeEl("span", "badge badge-source-human", "Human/Peer PR"));
+    }
+
+    clearEl(modalMetaStrip);
+    appendMetaStripItem("UTC", rec.timestamp_utc || "-");
+    appendMetaStripItem("Host", rec.agent || "unknown");
+    if (rec.trigger_reason) {
+      appendMetaStripItem("Trigger", rec.trigger_reason);
+    }
+    if (rec.head_sha) {
+      appendMetaStripItem("SHA", String(rec.head_sha).slice(0, 7), String(rec.head_sha));
+    }
+    appendMetaStripItem("Latency", formatMs(rec.ttft_ms) + " / " + formatMs(rec.total_ms));
+    if (rec.prompt_tokens !== null || rec.completion_tokens !== null) {
+      appendMetaStripItem("Tokens", formatOptNum(rec.prompt_tokens) + " in / " + formatOptNum(rec.completion_tokens) + " out");
+    }
+
+    if (modalGeminiModel) {
+      modalGeminiModel.textContent = rec.gemini_model || "unknown";
+    }
+    clearEl(modalGeminiContent);
+    appendField(modalGeminiContent, "Action", makeEl("code", "modal-action-code", rec.gemini_action || "error"));
+
+    var cmds = Array.isArray(rec.gemini_commands) ? rec.gemini_commands : [];
+    var hasCmds = cmds.length > 0;
+    var hasReply = Boolean(rec.gemini_reply_excerpt);
+    if (hasCmds) {
+      appendField(modalGeminiContent, "Commands", makeEl("pre", "modal-pre", cmds.join("\n")));
+    }
+    if (hasReply) {
+      appendField(modalGeminiContent, "Reply Excerpt", makeEl("pre", "modal-pre", rec.gemini_reply_excerpt));
+    }
+    if (!hasCmds && !hasReply) {
+      modalGeminiContent.appendChild(makeEl("p", "modal-muted", "No commands or reply excerpt recorded in this source."));
+    }
+
+    if (modalShadowModel) {
+      modalShadowModel.textContent = rec.shadow_model || "unknown";
+    }
+    clearEl(modalShadowContent);
+    appendField(modalShadowContent, "Action", makeEl("code", "modal-action-code", rec.shadow_action || "none"));
+
+    var flagsWrap = makeEl("div", "flag-chips");
+    flagsWrap.appendChild(
+      makeEl(
+        "span",
+        rec.schema_valid ? "flag-chip flag-chip-ok" : "flag-chip flag-chip-err",
+        rec.schema_valid ? "Schema: valid" : "Schema: invalid"
+      )
+    );
+    if (typeof rec.shadow_advisory_safe === "boolean") {
+      flagsWrap.appendChild(
+        makeEl(
+          "span",
+          rec.shadow_advisory_safe ? "flag-chip flag-chip-ok" : "flag-chip flag-chip-warn",
+          "Advisory safe: " + (rec.shadow_advisory_safe ? "yes" : "no")
+        )
+      );
+    }
+    if (typeof rec.shadow_escalate === "boolean") {
+      flagsWrap.appendChild(
+        makeEl(
+          "span",
+          rec.shadow_escalate ? "flag-chip flag-chip-warn" : "flag-chip",
+          "Escalate: " + (rec.shadow_escalate ? "yes" : "no")
+        )
+      );
+    }
+    if (rec.shadow_ci_cause) {
+      flagsWrap.appendChild(makeEl("span", "flag-chip", "CI cause: " + rec.shadow_ci_cause));
+    }
+    modalShadowContent.appendChild(flagsWrap);
+
+    if (rec.shadow_reason) {
+      appendField(modalShadowContent, "Reason", makeEl("p", "modal-prose", rec.shadow_reason));
+    }
+
+    var valErrors = Array.isArray(rec.validation_errors) ? rec.validation_errors : [];
+    if (valErrors.length > 0) {
+      var valBox = makeEl("div", "modal-error-box");
+      valBox.appendChild(makeEl("strong", null, "Validation Errors"));
+      var errList = makeEl("ul", "modal-error-list");
+      for (var ve = 0; ve < valErrors.length; ve++) {
+        errList.appendChild(makeEl("li", null, valErrors[ve]));
+      }
+      valBox.appendChild(errList);
+      modalShadowContent.appendChild(valBox);
+    }
+
+    if (rec.error) {
+      var errBox = makeEl("div", "modal-error-box");
+      errBox.appendChild(makeEl("strong", null, "Runtime Error"));
+      errBox.appendChild(makeEl("p", null, rec.error));
+      modalShadowContent.appendChild(errBox);
+    }
+
+    clearEl(modalSnapshotDl);
+    var meta = rec.snapshot_meta && typeof rec.snapshot_meta === "object" ? rec.snapshot_meta : {};
+    var additions = typeof meta.additions === "number" ? meta.additions : 0;
+    var deletions = typeof meta.deletions === "number" ? meta.deletions : 0;
+    var changedFiles = typeof meta.changed_files === "number" ? meta.changed_files : 0;
+    var diffChars = typeof meta.diff_total_chars === "number" ? meta.diff_total_chars : 0;
+    var failedRuns = typeof meta.failed_run_count === "number" ? meta.failed_run_count : 0;
+    var totalRuns = typeof meta.workflow_run_count === "number" ? meta.workflow_run_count : 0;
+    var unresolved = typeof meta.unresolved_thread_count === "number" ? meta.unresolved_thread_count : 0;
+    var alerts = typeof meta.dependabot_alert_count === "number" ? meta.dependabot_alert_count : 0;
+    var captureErrs = typeof meta.capture_error_count === "number" ? meta.capture_error_count : 0;
+    var prFlags = [];
+    if (meta.is_draft) { prFlags.push("draft"); }
+    if (meta.is_archived) { prFlags.push("archived"); }
+
+    appendSnapshotItem(modalSnapshotDl, "Author", meta.author || "-");
+    appendSnapshotItem(modalSnapshotDl, "Branches", (meta.head_ref || "-") + " -> " + (meta.base_ref || "-"));
+    appendSnapshotItem(modalSnapshotDl, "CI State", meta.ci_state || "NONE");
+    appendSnapshotItem(modalSnapshotDl, "Mergeable", (meta.mergeable || "-") + " / " + (meta.merge_state_status || "-"));
+    appendSnapshotItem(modalSnapshotDl, "Diff", "+" + additions + " / -" + deletions + " (" + changedFiles + " files)");
+    appendSnapshotItem(
+      modalSnapshotDl,
+      "Diff Size",
+      diffChars + " chars" + (meta.diff_truncated ? " (truncated)" : ""),
+      meta.diff_truncated ? "meta-warn" : null
+    );
+    appendSnapshotItem(modalSnapshotDl, "Unresolved Threads", String(unresolved), unresolved > 0 ? "meta-warn" : null);
+    appendSnapshotItem(modalSnapshotDl, "Dependabot Alerts", String(alerts), alerts > 0 ? "meta-warn" : null);
+    appendSnapshotItem(
+      modalSnapshotDl,
+      "Failed Runs",
+      totalRuns > 0 ? failedRuns + " / " + totalRuns : String(failedRuns),
+      failedRuns > 0 ? "meta-err" : null
+    );
+    appendSnapshotItem(modalSnapshotDl, "Vendor Hash Workflow", meta.has_tailor_vendor_hash_workflow ? "yes" : "no");
+    appendSnapshotItem(modalSnapshotDl, "PR Flags", prFlags.length > 0 ? prFlags.join(", ") : "active");
+    appendSnapshotItem(modalSnapshotDl, "Capture Errors", String(captureErrs), captureErrs > 0 ? "meta-err" : null);
+
+    if (modalRawJson) {
+      modalRawJson.textContent = JSON.stringify(rec, null, 2);
+      modalRawJson.hidden = true;
+    }
+    if (modalJsonToggle) {
+      modalJsonToggle.setAttribute("aria-expanded", "false");
+    }
+    if (modalBody) {
+      modalBody.scrollTop = 0;
+    }
+    updateModalNav();
+  }
+
+  function openModal(idx, triggerEl) {
+    if (!modal || idx < 0 || idx >= records.length) { return; }
+    lastTrigger = triggerEl || getInspectButtonForIndex(idx);
+    renderModal(idx);
+    if (!modal.open && typeof modal.showModal === "function") {
+      modal.showModal();
+    }
+  }
+
+  function stepVisible(delta) {
+    var visible = getVisibleIndices();
+    var pos = visible.indexOf(activeIndex);
+    if (pos < 0) { return; }
+    var nextPos = pos + delta;
+    if (nextPos < 0 || nextPos >= visible.length) { return; }
+    renderModal(visible[nextPos]);
+  }
 
   function applyFilters() {
     var q = searchInput ? (searchInput.value || "").trim().toLowerCase() : "";
@@ -1998,6 +2702,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visibl
     }
     if (countEl) {
       countEl.textContent = "Showing " + visible + " of " + rows.length + " disagreements";
+    }
+    if (modal && modal.open) {
+      updateModalNav();
     }
   }
 
@@ -2022,6 +2729,114 @@ a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visibl
   if (searchInput) {
     searchInput.addEventListener("input", applyFilters);
   }
+
+  var tbody = table.querySelector("tbody");
+  if (tbody) {
+    tbody.addEventListener("click", function (ev) {
+      var target = ev.target;
+      if (!target || typeof target.closest !== "function") { return; }
+      var inspectBtn = target.closest("button.inspect-btn");
+      if (inspectBtn) {
+        var btnIdx = parseInt(inspectBtn.getAttribute("data-index") || "", 10);
+        if (!isNaN(btnIdx)) {
+          openModal(btnIdx, inspectBtn);
+        }
+        return;
+      }
+      if (target.closest("a, button")) { return; }
+      if (window.getSelection && String(window.getSelection()).length > 0) { return; }
+      var row = target.closest("tr.disagreement-row");
+      if (!row || row.hidden) { return; }
+      var rowIdx = parseInt(row.getAttribute("data-index") || "", 10);
+      if (!isNaN(rowIdx)) {
+        openModal(rowIdx, row.querySelector("button.inspect-btn"));
+      }
+    });
+  }
+
+  if (modal) {
+    modal.addEventListener("click", function (ev) {
+      if (ev.target === modal) {
+        modal.close();
+      }
+    });
+    modal.addEventListener("close", function () {
+      clearCopyFeedback();
+      var focusTarget = lastTrigger;
+      if (!focusTarget || !document.contains(focusTarget)) {
+        focusTarget = getInspectButtonForIndex(activeIndex);
+      } else {
+        var triggerRow = typeof focusTarget.closest === "function" ? focusTarget.closest("tr") : null;
+        if (triggerRow && triggerRow.hidden) {
+          focusTarget = getInspectButtonForIndex(activeIndex);
+        }
+      }
+      if (focusTarget && typeof focusTarget.focus === "function") {
+        focusTarget.focus();
+      }
+    });
+  }
+
+  if (modalClose && modal) {
+    modalClose.addEventListener("click", function () { modal.close(); });
+  }
+  if (modalPrev) {
+    modalPrev.addEventListener("click", function () { stepVisible(-1); });
+  }
+  if (modalNext) {
+    modalNext.addEventListener("click", function () { stepVisible(1); });
+  }
+  if (modalJsonToggle && modalRawJson) {
+    modalJsonToggle.addEventListener("click", function () {
+      var willShow = modalRawJson.hidden;
+      modalRawJson.hidden = !willShow;
+      modalJsonToggle.setAttribute("aria-expanded", willShow ? "true" : "false");
+    });
+  }
+  if (modalCopyJson && modalRawJson) {
+    modalCopyJson.addEventListener("click", function () {
+      var text = modalRawJson.textContent || "";
+      if (!text) { return; }
+      function showCopied() {
+        clearCopyFeedback();
+        modalCopyJson.textContent = "Copied";
+        if (modalCopyStatus) { modalCopyStatus.textContent = "JSON copied to clipboard."; }
+        copyTimer = window.setTimeout(clearCopyFeedback, 1800);
+      }
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(text).then(showCopied, function () {
+          if (modalCopyStatus) { modalCopyStatus.textContent = "Copy failed."; }
+        });
+      } else {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          if (document.execCommand("copy")) { showCopied(); }
+        } catch (_copyErr) {
+          if (modalCopyStatus) { modalCopyStatus.textContent = "Copy failed."; }
+        }
+        document.body.removeChild(ta);
+      }
+    });
+  }
+
+  document.addEventListener("keydown", function (ev) {
+    if (!modal || !modal.open) { return; }
+    if (ev.altKey || ev.ctrlKey || ev.metaKey) { return; }
+    if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      stepVisible(-1);
+    } else if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      stepVisible(1);
+    }
+  });
+
   applyFilters();
 })();
 """
@@ -2124,6 +2939,62 @@ a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visibl
         "      </div>\n"
         "    </section>\n"
         "  </main>\n"
+        '  <dialog id="inspect-modal" class="inspect-modal" aria-labelledby="inspect-modal-title">\n'
+        '    <div class="modal-shell">\n'
+        '      <header class="modal-header">\n'
+        '        <div class="modal-header-top">\n'
+        '          <div class="modal-title-group">\n'
+        '            <div class="modal-title-row">\n'
+        '              <h3 id="inspect-modal-title" class="modal-title"></h3>\n'
+        '              <div id="modal-badges" class="modal-badges"></div>\n'
+        "            </div>\n"
+        '            <p id="modal-pr-title" class="modal-pr-title" hidden></p>\n'
+        "          </div>\n"
+        '          <div class="modal-controls">\n'
+        '            <span id="modal-position" class="modal-position mono"></span>\n'
+        '            <button type="button" id="modal-prev" class="modal-btn" aria-label="Previous visible disagreement">Prev</button>\n'
+        '            <button type="button" id="modal-next" class="modal-btn" aria-label="Next visible disagreement">Next</button>\n'
+        '            <button type="button" id="modal-close" class="modal-btn modal-btn-close" aria-label="Close comparison modal">Close</button>\n'
+        "          </div>\n"
+        "        </div>\n"
+        '        <div id="modal-meta-strip" class="modal-meta-strip"></div>\n'
+        "      </header>\n"
+        '      <div id="modal-body" class="modal-body">\n'
+        '        <div class="modal-compare-grid">\n'
+        '          <section class="modal-pane" aria-labelledby="modal-gemini-heading">\n'
+        '            <div class="modal-pane-head">\n'
+        '              <h4 id="modal-gemini-heading">Gemini Baseline</h4>\n'
+        '              <code id="modal-gemini-model" class="modal-model-chip"></code>\n'
+        "            </div>\n"
+        '            <div id="modal-gemini-content" class="modal-pane-body"></div>\n'
+        "          </section>\n"
+        '          <section class="modal-pane" aria-labelledby="modal-shadow-heading">\n'
+        '            <div class="modal-pane-head">\n'
+        '              <h4 id="modal-shadow-heading">Local Shadow</h4>\n'
+        '              <code id="modal-shadow-model" class="modal-model-chip"></code>\n'
+        "            </div>\n"
+        '            <div id="modal-shadow-content" class="modal-pane-body"></div>\n'
+        "          </section>\n"
+        "        </div>\n"
+        '        <section class="modal-meta-section" aria-labelledby="modal-snapshot-heading">\n'
+        '          <h4 id="modal-snapshot-heading">Snapshot Metadata</h4>\n'
+        '          <dl id="modal-snapshot-dl" class="modal-meta-dl"></dl>\n'
+        "        </section>\n"
+        "      </div>\n"
+        '      <footer class="modal-footer">\n'
+        '        <div class="modal-footer-bar">\n'
+        '          <div class="modal-footer-actions">\n'
+        '            <button type="button" id="modal-json-toggle" class="modal-btn" aria-expanded="false" aria-controls="modal-raw-json">Raw JSON</button>\n'
+        '            <button type="button" id="modal-copy-json" class="modal-btn">Copy JSON</button>\n'
+        '            <span id="modal-copy-status" class="modal-copy-status" role="status" aria-live="polite"></span>\n'
+        "          </div>\n"
+        '          <span class="modal-kbd-hint">Esc close, Left/Right step</span>\n'
+        "        </div>\n"
+        '        <pre id="modal-raw-json" class="modal-raw-json" hidden></pre>\n'
+        "      </footer>\n"
+        "    </div>\n"
+        "  </dialog>\n"
+        f'  <script id="disagreement-data" type="application/json">{disagreement_json}</script>\n'
         f"  <script>{filter_js}</script>\n"
         "</body>\n"
         "</html>\n"
