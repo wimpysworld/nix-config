@@ -15,7 +15,7 @@ Use **Work Sans** for regular, UI, and heading text, and **Fira Code** for monos
 
 ## Fleet connecting tissue
 
-- **Tailor** (`wimpysworld/tailor`): manages `.tailor.yml`, community health files, dev tooling (`nix/`, `just/`), static GitHub Pages, and `social` assets (`pages/og.png`, `pages/social/*.svg`, the orphan `social-assets` branch, and `README.md` markers).
+- **Tailor** (`wimpysworld/tailor`): manages `.tailor.yml`, community health files, dev tooling (`nix/`, `just/`), static GitHub Pages, and `social` assets (`pages/og.png` on `main`, all README SVGs on the orphan `social-assets` branch, and `README.md` markers).
 - **Haberdasher** (`wimpysworld/Haberdasher`, `haberdasher.yaml`): builds and publishes signed package repositories (`apt`, `rpm`, `pkg`, `apk`, `flatpak`, `brew`, `scoop`, `nix`) at `<host>.wimpys.world` and emits `haberdasher.json` for Vitrine.
 - **Vitrine** (`flexiondotorg/flexiondotorg`, `vitrine.yaml`): merges Haberdasher projects with non-Haberdasher projects (such as `glyph-party`, `nix-config`, `nothing-but-nix`, `deb-get`, `extra-life`, and `quickemu-project/quickemu`) to generate Martin's GitHub profile (`flexiondotorg/flexiondotorg` `README.md`) and website assets (`wimpys.world`).
 - **Linux Matters websites** (`linuxmatters/website`): external Hugo site hosting `jive-vocals`, `jive-encoder`, `jive-visualiser`, and `ffmpeg-statigo` under `content/jive/<name>/`, with shared `static/jive/style.css` (`#feb81e` amber) and `layouts/partials/jive/footer.html` ("Fitted by Tailor" colophon).
@@ -24,7 +24,8 @@ Use **Work Sans** for regular, UI, and heading text, and **Fira Code** for monos
 
 - **Custom domains**: for any new `*.wimpys.world` GitHub Pages subdomain, create a DNS-only (`proxied: false`) Cloudflare `CNAME` to `wimpysworld.github.io`. Run `tailor alter` a second time after GitHub approves TLS to enforce HTTPS.
 - **Social preview upload**: GitHub exposes no API for **Settings > General > Social preview**. Always upload `pages/og.png` manually.
-- **Fence bootstrap**: when Fence blocks `gh workflow run`, run `tailor social --live --output-dir <tmp>` locally and push the single-commit orphan `social-assets` branch directly.
+- **Fence bootstrap**: when Fence blocks `gh workflow run`, run `tailor social --static --live --output-dir <tmp>` locally and push the single-commit orphan `social-assets` branch directly.
+- **Skill sync**: whenever `wimpysworld/tailor/skills/tailor/SKILL.md` changes, sync its Markdown body without YAML frontmatter into `/home/martin/Zero/nix-config/home-manager/_mixins/agentic/assistants/skills/tailor/SKILL.md`, keep the `Personal fleet reference` link under `## Further reading`, and update `revision` in `header.toml` to the new `wimpysworld/tailor` commit SHA. Keep personal preferences in this reference file, never in the public upstream skill.
 - **Terminal demos**: record CLI and TUI demos with `ntrecord` using `Fira Code` and a dark background matching `pages/style.css`. Replace legacy `vhs` tapes and GIFs, and keep `demo.webp <= 512 KiB` for SVG window-chrome framing. Skip `ntrecord` for GUI apps, video tools, web apps, GitHub Actions, and `nix-config`.
 - **Flakes**: never add `tailor` to a project's `flake.nix`, because `nix-config` provisions it globally. Always run `git add nix/og.nix` before `just og` or `nix develop`, because Nix flakes ignore untracked files.
 

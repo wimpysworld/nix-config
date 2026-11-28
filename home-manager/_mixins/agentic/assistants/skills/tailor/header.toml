@@ -5,6 +5,6 @@ license = "BlueOak-1.0.0"
 
 [common.metadata]
 upstream = "https://github.com/wimpysworld/tailor"
-revision = "9971022725db21787065eee886770a9545f601b6"
+revision = "22ce05decadb084641f40d260c291995be46272b"
 source = "skills/tailor"
 local-changes = "Moved upstream frontmatter to common metadata and added a local references/personal.md link under Further reading."
