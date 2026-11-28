@@ -1857,6 +1857,8 @@ def _sanitize_recent_run(record: dict) -> dict[str, object]:
     schema_valid = bool(
         shadow_parsed.get("schema_valid") if "schema_valid" in shadow_parsed else record.get("schema_valid", False)
     )
+    raw_is_automated = record.get("is_automated_pr")
+    is_automated_pr = raw_is_automated if isinstance(raw_is_automated, bool) else None
     return {
         "timestamp_ms": _safe_int(record.get("timestamp_ms"), 0),
         "dispatch_id": redact_secrets(str(record.get("dispatch_id") or "")),
@@ -1866,6 +1868,7 @@ def _sanitize_recent_run(record: dict) -> dict[str, object]:
         "pr_url": str(record.get("pr_url") or "").strip(),
         "head_sha": str(record.get("head_sha") or "").strip(),
         "trigger_reason": redact_secrets(str(record.get("trigger_reason") or "")),
+        "is_automated_pr": is_automated_pr,
         "gemini_model": str(record.get("gemini_model") or "").strip(),
         "shadow_model": str(record.get("shadow_model") or "").strip(),
         "gemini_action": str(record.get("gemini_action") or "error").strip(),
@@ -2112,6 +2115,7 @@ def _evaluate_snapshot_record(
     timeout_secs: float,
     llm_caller: Callable[..., dict[str, object]],
     now_ms_fn: Callable[[], int],
+    is_automated_pr: bool | None = None,
     replayed_from_timestamp_ms: int | None = None,
 ) -> dict[str, object]:
     snap = _as_dict(snapshot)
@@ -2173,6 +2177,8 @@ def _evaluate_snapshot_record(
         "snapshot_meta": _extract_snapshot_meta(snap),
         "snapshot": snap,
     }
+    if isinstance(is_automated_pr, bool):
+        record["is_automated_pr"] = is_automated_pr
     if replayed_from_timestamp_ms is not None:
         record["replayed_from_timestamp_ms"] = replayed_from_timestamp_ms
     return record
@@ -2313,6 +2319,8 @@ class ShadowEvalWorker:
             dispatch_id = str(item.get("dispatch_id") or "").strip()
             agent = str(item.get("agent") or snapshot.get("agent") or "").strip().lower()
             gemini_model = str(item.get("gemini_model") or "").strip()
+            raw_is_automated = item.get("is_automated_pr")
+            is_automated_pr = raw_is_automated if isinstance(raw_is_automated, bool) else None
 
             if "gemini_action" in item and item.get("gemini_action"):
                 gemini_action = str(item.get("gemini_action") or "error").strip()
@@ -2343,6 +2351,7 @@ class ShadowEvalWorker:
                 timeout_secs=self.timeout_secs,
                 llm_caller=self._llm_caller,
                 now_ms_fn=self._now_ms_fn,
+                is_automated_pr=is_automated_pr,
             )
             _, _, summary = record_shadow_evaluation(
                 state_dir=self.state_dir,
@@ -2421,6 +2430,8 @@ def replay_shadow_jsonl(
             continue
         raw_cmds = source_rec.get("gemini_commands")
         gemini_commands = [str(c) for c in raw_cmds] if isinstance(raw_cmds, list) else []
+        raw_is_automated = source_rec.get("is_automated_pr")
+        source_is_automated = raw_is_automated if isinstance(raw_is_automated, bool) else None
         replayed = _evaluate_snapshot_record(
             snapshot=snapshot,
             dispatch_id=str(source_rec.get("dispatch_id") or ""),
@@ -2434,6 +2445,7 @@ def replay_shadow_jsonl(
             timeout_secs=timeout_secs,
             llm_caller=caller,
             now_ms_fn=now_ms_fn,
+            is_automated_pr=source_is_automated,
             replayed_from_timestamp_ms=_safe_int(source_rec.get("timestamp_ms"), 0) or None,
         )
         replayed_records.append(replayed)

@@ -6577,9 +6577,8 @@ class LocalExecutionCoordinator:
             should_shadow = bool(
                 shadow_worker_enabled
                 and kind == "targeted"
-                and is_automated_pr
+                and (subject_kind or "").strip() == "PullRequest"
                 and not (model or "").strip()
-                and resolved_model == self.update_model
                 and repo
                 and number
             )
@@ -6625,6 +6624,7 @@ class LocalExecutionCoordinator:
                     "dispatch_id": resolved_dispatch_id,
                     "agent": self.agent_name,
                     "gemini_model": resolved_model,
+                    "is_automated_pr": bool(is_automated_pr),
                     "history_records": history_records,
                     "reply_text": str(result.get("reply_text") or ""),
                     "task_succeeded": bool(result.get("task_succeeded", False)),

@@ -1398,6 +1398,64 @@ class TestPrivateStorageAndSummary(unittest.TestCase):
 
             self.assertEqual(decoy.read_text(encoding="utf-8"), "do not touch\n")
 
+    def test_summary_is_automated_pr_backward_compatible_with_legacy_records(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            base_record = {
+                "schema_version": shadow_eval.SHADOW_SCHEMA_VERSION,
+                "agent": "skrye",
+                "repo": "wimpysworld/demo-app",
+                "pr_url": "https://github.com/wimpysworld/demo-app/pull/42",
+                "head_sha": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                "trigger_reason": "review_requested",
+                "gemini_model": "gemini-3.1-pro",
+                "shadow_model": "inkling-2-mini",
+                "gemini_action": "approve_and_merge",
+                "shadow_parsed": {
+                    "schema_valid": True,
+                    "action": "approve_and_merge",
+                    "advisory_safe": True,
+                    "ci_cause": "none",
+                    "escalate": False,
+                    "reason": "Clean PR.",
+                },
+                "classification": "match",
+                "error": None,
+                "snapshot": _sample_snapshot(),
+            }
+            jsonl_path = shadow_eval.append_shadow_record(
+                state_dir,
+                {**base_record, "timestamp_ms": 1_700_000_001_000, "dispatch_id": "legacy", "number": 1},
+            )
+            shadow_eval.append_shadow_record(
+                state_dir,
+                {
+                    **base_record,
+                    "timestamp_ms": 1_700_000_002_000,
+                    "dispatch_id": "auto",
+                    "number": 2,
+                    "is_automated_pr": True,
+                },
+            )
+            shadow_eval.append_shadow_record(
+                state_dir,
+                {
+                    **base_record,
+                    "timestamp_ms": 1_700_000_003_000,
+                    "dispatch_id": "human",
+                    "number": 3,
+                    "is_automated_pr": False,
+                },
+            )
+
+            summary = shadow_eval.build_shadow_summary(jsonl_path, agent="skrye", shadow_model="inkling-2-mini")
+            recent_runs = summary["recent_runs"]
+            assert isinstance(recent_runs, list)
+            recent_by_id = {entry["dispatch_id"]: entry for entry in recent_runs}
+            self.assertIsNone(recent_by_id["legacy"]["is_automated_pr"])
+            self.assertIs(recent_by_id["auto"]["is_automated_pr"], True)
+            self.assertIs(recent_by_id["human"]["is_automated_pr"], False)
+
 
 class TestWorkerAndOfflineReplay(unittest.TestCase):
     """Verify ShadowEvalWorker sync/async modes, exception isolation, and end-to-end replay."""
@@ -1619,6 +1677,81 @@ class TestWorkerAndOfflineReplay(unittest.TestCase):
             self.assertEqual(summary["totals"]["safe_escalation"], 1)
             self.assertEqual(summary["totals"]["safe_agreement_rate"], 1.0)
             self.assertEqual(json.loads(output_summary.read_text(encoding="utf-8")), summary)
+
+    def test_worker_and_replay_record_and_preserve_is_automated_pr(self) -> None:
+        decision = _valid_decision_payload(action="approve_and_merge")
+        server = _LoopbackShadowServer(_sse_responder_factory(json.dumps(decision)))
+        self.addCleanup(server.stop)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            state_dir = base / "worker-state"
+            summary_path = base / "worker-summary.json"
+            worker = shadow_eval.ShadowEvalWorker(
+                state_dir=state_dir,
+                shadow_model="inkling-2-mini",
+                shadow_api_url=server.api_url,
+                summary_path=summary_path,
+                synchronous=True,
+            )
+            self.addCleanup(worker.close)
+
+            self.assertTrue(
+                worker.enqueue({
+                    "dispatch_id": "auto-pr",
+                    "agent": "skrye",
+                    "gemini_model": "gemini::flash",
+                    "is_automated_pr": True,
+                    "snapshot": _sample_snapshot(agent="skrye", number=201),
+                    "gemini_action": "approve_and_merge",
+                })
+            )
+            self.assertTrue(
+                worker.enqueue({
+                    "dispatch_id": "human-pr",
+                    "agent": "skrye",
+                    "gemini_model": "gemini::pro",
+                    "is_automated_pr": False,
+                    "snapshot": _sample_snapshot(agent="skrye", number=202),
+                    "gemini_action": "approve_and_merge",
+                })
+            )
+            self.assertTrue(
+                worker.enqueue({
+                    "dispatch_id": "omitted-flag",
+                    "agent": "skrye",
+                    "gemini_model": "gemini::flash",
+                    "snapshot": _sample_snapshot(agent="skrye", number=203),
+                    "gemini_action": "approve_and_merge",
+                })
+            )
+
+            jsonl_path = state_dir / shadow_eval.SHADOW_EVAL_JSONL_FILENAME
+            written = [json.loads(line) for line in jsonl_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+            by_id = {rec["dispatch_id"]: rec for rec in written}
+            self.assertIs(by_id["auto-pr"]["is_automated_pr"], True)
+            self.assertIs(by_id["human-pr"]["is_automated_pr"], False)
+            self.assertNotIn("is_automated_pr", by_id["omitted-flag"])
+
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+            recent_by_id = {entry["dispatch_id"]: entry for entry in summary["recent_runs"]}
+            self.assertIs(recent_by_id["auto-pr"]["is_automated_pr"], True)
+            self.assertIs(recent_by_id["human-pr"]["is_automated_pr"], False)
+            self.assertIsNone(recent_by_id["omitted-flag"]["is_automated_pr"])
+
+            replay_jsonl = base / "replayed.jsonl"
+            shadow_eval.replay_shadow_jsonl(
+                jsonl_path,
+                shadow_model="qwen3.8-27b",
+                shadow_api_url=server.api_url,
+                output_path=replay_jsonl,
+                timeout_secs=5.0,
+            )
+            replayed = [json.loads(line) for line in replay_jsonl.read_text(encoding="utf-8").splitlines() if line.strip()]
+            replayed_by_id = {rec["dispatch_id"]: rec for rec in replayed}
+            self.assertIs(replayed_by_id["auto-pr"]["is_automated_pr"], True)
+            self.assertIs(replayed_by_id["human-pr"]["is_automated_pr"], False)
+            self.assertNotIn("is_automated_pr", replayed_by_id["omitted-flag"])
 
 
 if __name__ == "__main__":

@@ -16754,7 +16754,7 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
 
         self.httpd.send_sync_handler = handler
 
-    def test_shadow_capture_and_enqueue_scoped_to_targeted_automated_prs(self) -> None:
+    def test_shadow_capture_and_enqueue_scoped_to_targeted_prs(self) -> None:
         store = self.make_store("skrye")
         rpc = companion.MoltisRpcClient(rpc_url=self.httpd.rpc_url)
         summary_path = self.root / "reports" / "summary.json"
@@ -16770,7 +16770,7 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
                     "advisory_safe": True,
                     "ci_cause": "none",
                     "escalate": False,
-                    "reason": "Clean automated dependency update with green CI.",
+                    "reason": "Clean pull request with green CI.",
                 }),
                 "ttft_ms": 120,
                 "total_ms": 480,
@@ -16779,7 +16779,7 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
             }
 
         gh_client = self._make_snapshot_gh_client(
-            on_call=lambda cmd: timeline.append("capture_gh") if "capture_gh" not in timeline else None
+            on_call=lambda cmd: timeline.append("capture_gh") if not timeline or timeline[-1] != "capture_gh" else None
         )
         worker = shadow_eval.ShadowEvalWorker(
             state_dir=store.state_dir,
@@ -16806,9 +16806,10 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
             sleeper=self.sleeper,
         )
 
-        # 1) Targeted automated PR on default update_model -> MUST capture BEFORE chat_send_sync and enqueue AFTER
+        # 1) Targeted automated PR on update_model -> MUST capture BEFORE chat_send_sync and enqueue AFTER
         res_auto = coord.execute_dispatch(
             kind="targeted",
+            subject_kind="PullRequest",
             is_automated_pr=True,
             repo="wimpysworld/wonkey",
             number=99,
@@ -16822,19 +16823,44 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
         self.assertEqual(llm_calls[0]["model"], "inkling-2-mini")
         self.assertEqual(worker.processed_count, 1)
 
-        # 2) Non-automated targeted PR, explicit model override, sweeps, and community_triage -> MUST NOT shadow
+        # 2) Targeted human/peer PR on code_model -> MUST also shadow and record is_automated_pr=False
+        timeline.clear()
+        res_human = coord.execute_dispatch(
+            kind="targeted",
+            subject_kind="PullRequest",
+            is_automated_pr=False,
+            repo="wimpysworld/wonkey",
+            number=100,
+            head_sha="111111111111",
+            updated_at="2026-11-27T01:05:00Z",
+            trigger_reason="review_requested",
+        )
+        self.assertTrue(res_human["task_succeeded"])
+        self.assertEqual(timeline, ["capture_gh", "chat_send_sync", "shadow_llm"])
+        self.assertEqual(len(llm_calls), 2)
+        self.assertEqual(worker.processed_count, 2)
+
+        jsonl_path = store.state_dir / shadow_eval.SHADOW_EVAL_JSONL_FILENAME
+        records = [json.loads(line) for line in jsonl_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        self.assertEqual(len(records), 2)
+        self.assertIs(records[0]["is_automated_pr"], True)
+        self.assertEqual(records[0]["gemini_model"], "gemini::flash")
+        self.assertEqual(records[0]["number"], 99)
+        self.assertIs(records[1]["is_automated_pr"], False)
+        self.assertEqual(records[1]["gemini_model"], "gemini::pro")
+        self.assertEqual(records[1]["number"], 100)
+
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        recent_by_num = {entry["number"]: entry for entry in summary["recent_runs"]}
+        self.assertIs(recent_by_num[99]["is_automated_pr"], True)
+        self.assertIs(recent_by_num[100]["is_automated_pr"], False)
+
+        # 3) Explicit model override, non-PR subjects, Linear turns, sweeps, and community_triage -> MUST NOT shadow
         gh_calls_before = len(self.gh_commands)
         for dispatch_kwargs in (
             {
                 "kind": "targeted",
-                "is_automated_pr": False,
-                "repo": "wimpysworld/wonkey",
-                "number": 100,
-                "head_sha": "111111111111",
-                "trigger_reason": "review_requested",
-            },
-            {
-                "kind": "targeted",
+                "subject_kind": "PullRequest",
                 "is_automated_pr": True,
                 "model": "gemini::manual-override",
                 "repo": "wimpysworld/wonkey",
@@ -16842,12 +16868,63 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
                 "head_sha": "222222222222",
                 "trigger_reason": "unrequested_pr",
             },
+            {
+                "kind": "targeted",
+                "subject_kind": "Issue",
+                "is_automated_pr": False,
+                "repo": "wimpysworld/wonkey",
+                "number": 102,
+                "trigger_reason": "mention",
+            },
+            {
+                "kind": "targeted",
+                "subject_kind": "Discussion",
+                "is_automated_pr": False,
+                "repo": "wimpysworld/wonkey",
+                "number": 103,
+                "trigger_reason": "mention",
+            },
+            {
+                "kind": "targeted",
+                "is_automated_pr": False,
+                "repo": "wimpysworld/wonkey",
+                "number": 104,
+                "trigger_reason": "mention",
+            },
+            {
+                "kind": "linear_operator_comment",
+                "subject_kind": "PullRequest",
+                "is_automated_pr": False,
+                "repo": "wimpysworld/wonkey",
+                "number": 105,
+                "trigger_reason": "linear_operator_comment",
+                "linear_issue_id": "lin-105",
+            },
+            {
+                "kind": "linear_triage_research",
+                "subject_kind": "Issue",
+                "is_automated_pr": False,
+                "repo": "wimpysworld/wonkey",
+                "number": 106,
+                "trigger_reason": "linear_triage_research",
+                "linear_issue_id": "lin-106",
+            },
+            {
+                "kind": "linear_todo_implement",
+                "subject_kind": "Issue",
+                "is_automated_pr": False,
+                "repo": "wimpysworld/wonkey",
+                "number": 107,
+                "trigger_reason": "linear_todo_implement",
+                "linear_issue_id": "lin-107",
+            },
             {"kind": "reconcile_sweep"},
             {"kind": "weekly_sweep", "sweep_date": "2026-11-24"},
             {
                 "kind": "community_triage",
+                "subject_kind": "PullRequest",
                 "repo": "wimpysworld/wonkey",
-                "number": 102,
+                "number": 108,
                 "head_sha": "333333333333",
                 "trigger_reason": "community_triage",
             },
@@ -16856,8 +16933,8 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
             self.assertTrue(res["task_succeeded"])
 
         self.assertEqual(len(self.gh_commands), gh_calls_before)
-        self.assertEqual(len(llm_calls), 1)
-        self.assertEqual(worker.processed_count, 1)
+        self.assertEqual(len(llm_calls), 2)
+        self.assertEqual(worker.processed_count, 2)
 
     def test_shadow_worker_runs_after_coordinator_lock_released(self) -> None:
         store = self.make_store("zannah")
@@ -16930,6 +17007,7 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
 
         res = coord.execute_dispatch(
             kind="targeted",
+            subject_kind="PullRequest",
             is_automated_pr=True,
             repo="wimpysworld/wonkey",
             number=99,
@@ -16994,6 +17072,7 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
             pr_num = 190 + idx
             res = coord.execute_dispatch(
                 kind="targeted",
+                subject_kind="PullRequest",
                 is_automated_pr=True,
                 repo="wimpysworld/wonkey",
                 number=pr_num,
@@ -17023,6 +17102,7 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
         ):
             res_cap_err = coord.execute_dispatch(
                 kind="targeted",
+                subject_kind="PullRequest",
                 is_automated_pr=True,
                 repo="wimpysworld/wonkey",
                 number=193,
@@ -17358,6 +17438,7 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
 
         res = coord.execute_dispatch(
             kind="targeted",
+            subject_kind="PullRequest",
             is_automated_pr=True,
             repo="wimpysworld/wonkey",
             number=99,
@@ -17482,6 +17563,7 @@ class ShadowEvalIntegrationTests(GithubCompanionTestBase):
         ):
             res = coord.execute_dispatch(
                 kind="targeted",
+                subject_kind="PullRequest",
                 is_automated_pr=True,
                 repo="wimpysworld/wonkey",
                 number=99,
