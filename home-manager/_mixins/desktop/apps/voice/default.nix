@@ -115,7 +115,6 @@ let
       "Nixpkgs"
       "Noughty Linux"
       "Numtide"
-      "OpenCode"
       "Oval Tutu"
       "Pi agent"
       "Pi coding agent"
