@@ -165,18 +165,6 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
               "[STATUS] == 200"
             ];
           }
-          ++ [
-            {
-              name = "GoAccess Analytics";
-              group = "Monitoring & Infrastructure";
-              url = "https://goaccess.wimpys.world";
-              interval = "30s";
-              conditions = [
-                "[STATUS] == 401"
-                "[CERTIFICATE_EXPIRATION] > 48h"
-              ];
-            }
-          ]
           ++ lib.optional (noughtyLib.hostHasTag "irc-bouncer") {
             name = "Soju IRC Bouncer";
             group = "Monitoring & Infrastructure";

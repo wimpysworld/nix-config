@@ -42,11 +42,35 @@ lib.mkIf (noughtyLib.isHost prodOn) {
         '';
       };
     };
+    geoipupdate = {
+      inherit (config.services.owncast) enable;
+      settings = {
+        AccountID = 1087490;
+        EditionIDs = [
+          "GeoLite2-City"
+        ];
+        LicenseKey = {
+          _secret = "${config.sops.secrets.maxmind_key.path}";
+        };
+      };
+    };
     owncast = {
       enable = true;
       listen = "127.0.0.1";
       openFirewall = true;
       port = 8383;
+    };
+  };
+
+  sops = {
+    secrets = {
+      maxmind_key = {
+        group = "root";
+        mode = "0644";
+        owner = "root";
+        path = "/var/lib/GeoIP/license.key";
+        sopsFile = ../../../../secrets/maxmind.yaml;
+      };
     };
   };
 

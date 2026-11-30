@@ -136,7 +136,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           };
           "Monitoring & Infrastructure" = {
             style = "row";
-            columns = 2;
+            columns = 1;
           };
           "Websites" = {
             style = "row";
@@ -394,14 +394,6 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                   type = "gatus";
                   url = "http://127.0.0.1:8741";
                 };
-              };
-            }
-            {
-              "GoAccess Analytics" = {
-                icon = "goaccess.svg";
-                href = "https://goaccess.wimpys.world";
-                description = "Real-time web log analytics on malak";
-                ping = "malak.${tailNet}";
               };
             }
           ];
