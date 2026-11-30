@@ -57,8 +57,8 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
           title = "Wimpy's World Status";
           header = "Wimpy's World Status";
           description = "Powered by Gatus";
-          link = "https://wimpysworld.com/";
-          logo = "https://wimpysworld.com/profile.webp";
+          link = "https://wimpys.world/";
+          logo = "https://wimpys.world/favicon.png";
         };
         web = {
           address = "127.0.0.1";
@@ -221,7 +221,7 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
             {
               name = "Wimpy's World";
               group = "Social & Websites";
-              url = "https://wimpysworld.com";
+              url = "https://wimpys.world";
               interval = "30s";
               conditions = [
                 "[STATUS] == 200"
@@ -237,16 +237,6 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
               conditions = [
                 "[STATUS] == 200"
                 "[BODY] == pat(*>Wimpy's Links 🔗</h1>*)"
-                "[CERTIFICATE_EXPIRATION] > 48h"
-              ];
-            }
-            {
-              name = "What Is My IP";
-              group = "Social & Websites";
-              url = "https://ip.wimpysworld.com";
-              interval = "30s";
-              conditions = [
-                "[STATUS] == 200"
                 "[CERTIFICATE_EXPIRATION] > 48h"
               ];
             }

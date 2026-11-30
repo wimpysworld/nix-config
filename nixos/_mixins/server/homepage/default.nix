@@ -411,12 +411,12 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
             {
               "Wimpy's World" = {
                 icon = "mdi-web";
-                href = "https://wimpysworld.com";
+                href = "https://wimpys.world";
                 description = "Personal blog and notes";
-                siteMonitor = "https://wimpysworld.com";
+                siteMonitor = "https://wimpys.world";
                 widget = {
                   type = "customapi";
-                  url = "https://wimpysworld.com/index.json";
+                  url = "https://wimpys.world/blog/index.json";
                   refreshInterval = 3600000;
                   mappings = [
                     {
@@ -494,7 +494,6 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                 icon = "gotosocial.svg";
                 href = "https://wimpysworld.social";
                 description = "Fediverse instance on malak";
-                siteMonitor = "https://ip.wimpysworld.social";
                 widget = {
                   type = "customapi";
                   url = "https://wimpysworld.social/api/v1/instance";
