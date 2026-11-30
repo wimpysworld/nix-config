@@ -140,7 +140,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           };
           "Websites" = {
             style = "row";
-            columns = 3;
+            columns = 2;
           };
           "Social & Streaming" = {
             style = "row";
@@ -475,14 +475,6 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                     }
                   ];
                 };
-              };
-            }
-            {
-              "Wimpy's Links" = {
-                icon = "mdi-link-variant";
-                href = "https://wimpysworld.link";
-                description = "Social and project links";
-                siteMonitor = "https://wimpysworld.link";
               };
             }
           ];

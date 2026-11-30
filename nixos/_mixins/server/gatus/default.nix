@@ -230,17 +230,6 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
               ];
             }
             {
-              name = "Wimpy's Links";
-              group = "Social & Websites";
-              url = "https://wimpysworld.link";
-              interval = "30s";
-              conditions = [
-                "[STATUS] == 200"
-                "[BODY] == pat(*>Wimpy's Links 🔗</h1>*)"
-                "[CERTIFICATE_EXPIRATION] > 48h"
-              ];
-            }
-            {
               name = "Linux Matters";
               group = "Social & Websites";
               url = "https://linuxmatters.sh";
