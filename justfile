@@ -956,3 +956,17 @@ inject-tokens remote user="nixos":
     scp "${STAGING}"/* "${REMOTE_USER}@${REMOTE_ADDRESS}:${INJECTED_DIR}/"
 
     echo "Token injection complete. Run install-system on the ISO host to continue."
+
+# Deploy the ip.wimpys.world Cloudflare Worker (pass dry_run=true to validate without uploading)
+deploy-ip-worker dry_run="false":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ {{ quote(dry_run) }} != "true" && {{ quote(dry_run) }} != "false" ]]; then
+        echo "dry_run must be true or false" >&2
+        exit 1
+    fi
+    args=(deploy --cwd cloudflare/ip-wimpys-world)
+    if [[ {{ quote(dry_run) }} == "true" ]]; then
+        args+=(--dry-run)
+    fi
+    wrangler "${args[@]}"

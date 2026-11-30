@@ -1,0 +1,27 @@
+{
+  // Cloudflare Worker serving the caller's IP address on https://ip.wimpys.world/.
+  // Credentials (CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN) are supplied at
+  // runtime by the managed wrangler wrapper from SOPS secrets.
+  "name": "ip-wimpys-world",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-30",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "ip.wimpys.world",
+      "custom_domain": true
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  }
+}
