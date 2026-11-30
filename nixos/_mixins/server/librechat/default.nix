@@ -1163,13 +1163,7 @@ in
       mode = "0400";
     };
 
-    # Upstream's services.librechat.openFirewall references an undefined
-    # cfg.port in nixpkgs ec942ba, so it throws when enabled. Leave it off and
-    # open the firewall from env.PORT, matching the previous vendored module.
     networking.firewall = {
-      allowedTCPPorts = [
-        (lib.toInt config.services.librechat.env.PORT)
-      ];
       # Allow public internet egress from librechat-code-sandbox while blocking
       # new connections to localhost services (MongoDB, cliproxyapi, Meilisearch),
       # RFC 1918 private LAN ranges, Tailscale, and link-local addresses.
@@ -1252,7 +1246,7 @@ in
         CODE_ENVIRONMENT_DECISION_VERSION = lib.mkDefault "1";
         CODEAPI_AUTH_PROVIDER = lib.mkDefault "librechat-jwt";
         GOOGLE_MODELS = lib.mkDefault "gemini-4-neon,gemini-4-carbon,gemini-4-hydrogen,gemini-3.8-flash";
-        HOST = lib.mkDefault "0.0.0.0";
+        HOST = lib.mkDefault "127.0.0.1";
         LIBRECHAT_CODE_BASEURL = lib.mkDefault "http://127.0.0.1:3082";
         LIBRECHAT_CODE_BASEURL_STATEFUL = lib.mkDefault "http://127.0.0.1:3082";
         MONGO_URI = lib.mkIf (noughtyLib.hostHasTag "mongodb") (
@@ -1639,7 +1633,7 @@ in
     };
 
     # Remotely-managed tunnels store published application routing in
-    # Cloudflare. Configure ai.wimpys.world and ai.wimpress.org ->
-    # http://127.0.0.1:3080 in the Cloudflare dashboard or API for this tunnel.
+    # Cloudflare. Configure ai.wimpys.world -> http://127.0.0.1:3080 in the
+    # Cloudflare dashboard or API for this tunnel.
   };
 }
