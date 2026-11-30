@@ -6,7 +6,7 @@ repository:
   has_wiki: false
   has_discussions: false
   has_projects: false
-  has_issues: true
+  has_issues: false
   allow_merge_commit: false
   allow_squash_merge: true
   allow_rebase_merge: true
@@ -71,7 +71,7 @@ actions:
     - "srz-zumix/post-run-action@*"
     - "wimpysworld/nothing-but-nix@*"
   fork_pr_contributor_approval:
-    approval_policy: first_time_contributors
+    approval_policy: all_external_contributors
 
 code_scanning:
   state: configured
