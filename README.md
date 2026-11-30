@@ -448,12 +448,6 @@ Some applications require manual configuration to apply the correct theme.
 </p>
 <!-- tailor:social-stars:end -->
 
-<!-- tailor:social-contributors:start -->
-<p align="center">
-  <a href="https://github.com/wimpysworld/nix-config/graphs/contributors"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/wimpysworld/nix-config/social-assets/contributors-dark.svg"><img src="https://raw.githubusercontent.com/wimpysworld/nix-config/social-assets/contributors-light.svg" alt="Nix Config contributors"></picture></a>
-</p>
-<!-- tailor:social-contributors:end -->
-
 <!-- tailor:social-footer:start -->
 <p align="center">
   <a href="https://tailor.wimpys.world"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/wimpysworld/nix-config/social-assets/footer-dark.svg"><img src="https://raw.githubusercontent.com/wimpysworld/nix-config/social-assets/footer-light.svg" alt="Fitted by Tailor"></picture></a>
