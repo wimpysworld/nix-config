@@ -274,6 +274,7 @@ extension = "pi-only"
                     'm.project "agent" "antigravity" "worker" h',
                     f'[common]\ndescription = "Worker."\n[routing.antigravity]\nmodel = "{model}"\n',
                 )
+                projected.pop("tools")
                 self.assertEqual(
                     projected,
                     {
@@ -850,9 +851,12 @@ reasoningEffort = "high"
                             native["model"],
                             "flash" if name == "garfield" else "inherit",
                         )
-                        # Only penfold carries the trial tool allowlist.
-                        if name != "penfold":
-                            self.assertNotIn("tools", native)
+                        # Depth one: no sub-agent tool reaches a specialist.
+                        self.assertIsInstance(native["tools"], list)
+                        self.assertFalse(
+                            {"invoke_subagent", "define_subagent", "manage_subagents"}
+                            & set(native["tools"])
+                        )
                     else:
                         self.assertEqual(native["prompt_mode"], "replace")
                         self.assertTrue(native["skills"])

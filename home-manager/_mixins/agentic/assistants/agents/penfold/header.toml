@@ -37,19 +37,6 @@ model = "inherit"
 [claude]
 disallowedTools = ["Agent"]
 
-[antigravity]
-tools = [
-  "read_file",
-  "write_file",
-  "run_command",
-  "manage_task",
-  "search_web",
-  "call_mcp_tool",
-  "list_resources",
-  "read_resource",
-  "send_message",
-]
-
 [opencode]
 mode = "subagent"
 

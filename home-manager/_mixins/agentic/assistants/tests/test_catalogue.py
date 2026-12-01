@@ -310,10 +310,9 @@ class CatalogueTests(unittest.TestCase):
         )
         self.assertEqual(agent["clients"]["codex"]["controls"], {})
         self.assertEqual(agent["clients"]["pi"]["controls"]["prompt_mode"], "replace")
-        self.assertEqual(
-            agent["clients"]["antigravity"]["controls"],
-            {"mainAgent": False, "subagent": True},
-        )
+        antigravity = dict(agent["clients"]["antigravity"]["controls"])
+        self.assertNotIn("invoke_subagent", antigravity.pop("tools"))
+        self.assertEqual(antigravity, {"mainAgent": False, "subagent": True})
         policies = data["skillRecords"][0]["clients"]
         self.assertEqual(
             policies["claude"]["invocationPolicy"],
