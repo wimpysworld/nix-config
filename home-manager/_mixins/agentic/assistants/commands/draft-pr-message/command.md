@@ -1,63 +1,39 @@
 ## Draft PR Message 🐙
 
-Draft a conventional commit message summarising the commits on this branch for a pull request. This step drafts only; it never pushes and never opens a pull request.
+Draft a pull request title and body for the commits on this branch. This step drafts only. It never stages, pushes, or opens a pull request.
 
-### Allowed Commands
+### Gather
 
-Run each command separately, no chaining:
+Run these reads in one parallel batch, each as its own call. Do not chain with `&&`, `;`, or `|`, so no manual approval is needed.
 
-- `git log main..HEAD --oneline` - the new commits on this branch
-- `git diff main..HEAD --stat` - summarise file changes
-- `git status` - working tree state and current branch
-- `git rev-parse --abbrev-ref HEAD` - confirm the current branch name
+- `git log --format='%h %s%n%b' origin/HEAD..HEAD` - commits with their bodies
+- `git diff --stat origin/HEAD..HEAD` - files changed
+- `gh repo view --json nameWithOwner,isFork,parent,defaultBranchRef,pullRequestTemplates` - base repository, default branch, and templates
 
-Run each command on its own. Do not chain with `&&`, `;`, or `|`, so no manual approval is needed.
+When `origin/HEAD` does not resolve, rerun both git reads against `origin/<defaultBranchRef.name>`. Read the full diff only when the commit bodies do not explain the change. Reuse any result that this session already holds for this branch.
 
-### Forbidden Commands
+When `isFork` is true, the base repository is the parent. Run the same `gh repo view` on the parent and use its result.
 
-These bans govern this drafting step. They do not restrict the command that invoked it.
+### Draft
 
-NEVER execute while drafting:
+Apply `contribution-voice` and the Communication Rules.
 
-- `git push` - this step produces the message, the caller pushes
-- `gh pr create` / `gh pr merge` / `gh pr review --approve` - this step produces the message, the caller opens the pull request
-- `git add` - this step never stages
-- `git checkout` / `git reset` - never change the working tree
-- Command chaining with `&&`, `;`, or `|`
+Write the title as `<type>(<scope>): <imperative description>`, in 72 characters or fewer. Pick the type from the dominant change intent: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `ci`, `build`, `style`, or `revert`. Use `chore` only when no other type fits. Take the scope from the repository's commit convention. Omit it for a cross-cutting change. When the type is ambiguous between `fix` and `refactor`, ask.
 
-### Process
+When `pullRequestTemplates` is not empty, load `contribution-templates` and apply its Select, Fill, and Traps rules to the template that you already hold. Do not fetch it again. Its structure replaces the prose default. Write prose inside each section.
 
-1. Read `communication-rules` first unless its complete, current instructions are in this context. Apply it before drafting
-2. Read `contribution-voice` first unless its complete, current instructions are in this context. Apply it before drafting anything. It governs the structure of text published under the user's name. If the platform cannot load a skill, continue with the rules restated below
-3. Run allowed commands one at a time to gather branch context
-4. Load `contribution-templates` and apply it to the base repository. Its read-only `gh repo view` reads are allowed while drafting. When it finds a template, fill that template instead of the prose body below
-5. Apply type selection from the agent definition, based on the dominant change intent across commits
-6. Output the PR message in a fenced code block. This block is the deliverable and must reach the caller unchanged
+When no template exists:
 
-The PR message itself must follow the Communication Rules: concise (each fact once), British English spelling, active voice, lead with the conclusion, no banned words (filler, pleasantries, hedges, LLM tells), and no em or en dashes.
+- Write prose paragraphs, not headings
+- Put validation in one sentence: what you verified and how, or nothing if there was nothing to verify. Never emit a heading with "Tested locally" under it
+- Use headings only for several independent concerns or a long commit series that no single narrative covers
+- For one commit, do not restate its message. Add what a reviewer needs beyond it, or reuse the commit body
+- Write body paragraphs as single unwrapped lines
+- Put any `Refs:` trailer or issue reference on its own line at the end
 
-### Title Format
+### Output
 
-`<type>(<scope>): <imperative description>`
-
-Type from the dominant change intent across commits. Scope from the affected component.
-
-### Body Decision
-
-- When `contribution-templates` finds a template, its structure replaces the prose default. Write prose inside each section
-- When no template exists, prose is the default. Write paragraphs, not headings
-- Put validation in a sentence: what you verified and how, or nothing if there was nothing to verify. Never emit a heading with "Tested locally" under it
-- Use headings only when a reviewer needs to navigate the pull request: several independent concerns, or a long commit series that no single narrative covers. Reaching for headings on a focused change is the fault the skill names
-- One commit: do not restate its message. Say what a reviewer needs beyond it, or reuse the commit body directly
-- Keep any `Refs:` trailer or issue reference on its own line at the end
-
-### Relay Contract (for invoking agent)
-
-The wording of the fenced code block is fixed. Relay it under the `delegate-task` relay rules: verbatim, never rewritten.
-
-- Preserve the fencing exactly
-- No preamble or trailing commentary unless a follow-up needs it
-- When a `make-*` command invoked this drafting step, that command consumes the block as its pull request title and body source; return the block and let the flow continue
+Output the title, a blank line, the body, and any footers in one fenced code block. The block is the deliverable. Relay it verbatim, with no preamble. After the block, add the `contribution-templates` report lines only when a template, question, or trap exists.
 
 ### Example
 

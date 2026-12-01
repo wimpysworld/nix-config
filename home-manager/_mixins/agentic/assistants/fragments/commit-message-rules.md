@@ -1,0 +1,12 @@
+- Follow Conventional Commits 1.0.0. Write `<type>(<scope>): <subject>` in the imperative mood, at most 72 characters.
+- Choose the type from the change intent: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build`, `ci`, `chore`, `style` or `revert`.
+  - Use `refactor`, not `fix`, when behaviour does not change, including a code typo or a code comment. Use `docs` for documentation only.
+  - Use `build` for build tooling and dependencies, and `ci` for CI configuration. Use `chore` only when no other type applies.
+- Take the scope from the subjects in `git log --oneline -10` and the changed paths: a directory in a monorepo, a feature area otherwise. Read no older history.
+- Omit the scope when recent subjects use none, or when the change is cross-cutting.
+- Add a body when several files change, the rationale is not obvious, or the change breaks behaviour. Skip it when the subject explains a single-purpose change.
+- Write the body as a short paragraph or up to five `-` bullets, at most 88 characters per line.
+- Add `BREAKING CHANGE:` and issue reference footers when they apply, in the form that recent commits use.
+- Use British English and active voice. State each fact once. Use no filler, no em or en dashes, and no semicolons.
+- Never add `Co-Authored-By:` trailers or any other agent attribution.
+- Show the message in one fenced code block and relay it verbatim. When committing it, strip only the fence lines.

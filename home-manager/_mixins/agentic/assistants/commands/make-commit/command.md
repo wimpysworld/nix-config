@@ -1,39 +1,48 @@
 ## Make Commit
 
-Draft the commit message with `draft-commit-message`, then create one Git commit from the intended durable work.
+Create one Git commit from the intended durable work, with a Conventional Commits message. This command stages selected paths and runs `git commit`. It never pushes.
 
-This command mutates Git by staging selected files and running `git commit`. It never pushes.
+Run in the current context, because it holds the change intent. Do not launch a sub-agent or a Task, and do not read another command or skill. The rules below are complete. One exception: when the staged diff is large and this session did not write it, the coordinator delegates the whole command to `garfield`. A worker never delegates this exception.
 
-Run this command in the current context. Do not launch a sub-agent or a Task for any step; the current context holds the change intent that the commit message needs, and a delegation round trip loses it. Resolve `draft-commit-message` through the available skill catalogue, configured skill roots, or repository command source. Read its body and follow the draft phase here, ignoring generated launch instructions. Supply the known intent and staged diff, and preserve its fenced message. One exception: when the staged diff is large and this session did not author it, the coordinator delegates the whole command to `garfield`. A worker never delegates this exception.
+### What to commit
 
-### Non-durable working documents
+- Keep all already-staged content. Do not reset, unstage, restore, or edit it.
+- Add an unstaged change only when it clearly belongs to this commit. If a path is ambiguous, ask before staging it.
+- Never stage a non-durable working document: an overview, proposal, plan, alignment, validation, research, decision, handover, or phase or task note, or a file marked `working document, not for commit`. A durable document is intended project documentation, for example a README, docs page, ADR, changelog entry, or a user-named durable record.
+- Stage with one path-limited `git add -- <path> ...`. A directory path is allowed only when `git status` shows that every changed file under it belongs to this commit. Never use `git add .`, `-A`, `-u`, or broad globs.
+- For a partly staged file, read its unstaged diff with `git diff -- <path>`. Add it only when every remaining change belongs to this commit.
 
-Treat unstaged overview, proposal, plan, alignment, validation, research, decision, handover, phase/task note, and files marked `working document, not for commit` as non-durable working documents. Do not stage them.
+### Steps
 
-A document is durable only when it is intended project documentation, for example a README, docs page, ADR, changelog entry, or a user-named durable record.
+1. Run `git status --short --branch`, `git diff --staged --stat` and `git log --oneline -10` as separate calls in one turn.
+   - When this session did not write a change, read its full diff in the same turn: `git diff --staged` for staged work, `git diff -- <path>` for unstaged work.
+   - For work that this session wrote, the statistics are enough. Do not read its full diff.
+2. Stop if status shows a staged non-durable working document.
+3. Draft the message from the known intent and the rules below.
+4. Stage, check and commit in one call, in this order. Omit `git add` when nothing extra needs staging:
 
-### Process
+   ```sh
+   git add -- <path> ... && git diff --staged --check && git commit -F - <<'MSG'
+   <message>
+   MSG
+   ```
 
-Run each command separately. Do not chain commands with `&&`, `;`, or `|`.
+   The quoted delimiter keeps the message unchanged. If a step fails, stop and report the failure. Do not retry with broader staging.
 
-1. Inspect the working tree with `git status --short --branch`.
-2. Keep all already-staged content included. Do not reset, unstage, restore, or edit staged content.
-3. Identify unstaged durable changes that clearly belong in this commit. Leave unstaged non-durable working documents untouched. If a path is ambiguous, ask before staging it.
-4. Stage extra durable paths only with explicit path-limited `git add -- <path> ...`. For partially staged files, inspect the unstaged diff before adding the path. Add it only when every remaining change belongs in this commit. Never use `git add .`, `git add -A`, `git add -u`, broad globs, or directory-wide staging unless every file in that directory was inspected and is intended for the commit.
-5. Read `git diff --staged`. Stop if the index is empty or contains a non-durable working document. Run `git diff --staged --check` and stop if it fails.
-6. Follow the `draft-commit-message` prompt with the known intent, conventions, status and staged diff. Do not repeat discovery for evidence already in context. Preserve its fenced commit message verbatim as the commit message source.
-7. Strip only the Markdown fence lines. Write the remaining message text unchanged to a temporary file.
-8. Run `git commit -F <temp-file>`.
-9. Report the new short SHA and the commit message.
+### Message
 
-Use `git log`, diff statistics or a final status check only to resolve a specific gap or verify an unexpected result.
+<!-- include: commit-message-rules -->
 
 ### Output
 
-```markdown
+Take the short SHA from the `git commit` output. Run no extra `git log`, statistics or status call unless the result is unexpected.
+
+````markdown
 Committed: <short-sha>
 Message:
-<verbatim fenced commit message from `draft-commit-message`>
+```
+<verbatim commit message>
+```
 Excluded:
 - <unstaged non-durable working document left out, or none>
-```
+````

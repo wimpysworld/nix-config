@@ -5,22 +5,21 @@ Find the base repository's pull request or issue template, select one, and fill 
 
 ## Base repository
 
-Read templates from the repository that receives the contribution, never from a fork.
+Read templates from the repository that receives the contribution, never from a fork. Reuse a result that the caller or this session already holds for the same repository.
 
-1. Run `gh repo view --json nameWithOwner,isFork,parent` on the origin.
-2. When `isFork` is false, the base repository is `nameWithOwner`.
-3. When `isFork` is true, the base repository is `<parent.owner.login>/<parent.name>`. When an `upstream` remote points elsewhere, ask the user which one receives the contribution.
-4. Run `gh repo view <base> --json defaultBranchRef`. GitHub uses templates from the default branch only.
+1. Run `gh repo view --json nameWithOwner,isFork,parent,defaultBranchRef,pullRequestTemplates` on the origin. For an issue, add `issueTemplates,isBlankIssuesEnabled,contactLinks`.
+2. When `isFork` is false, use this result. The base repository is `nameWithOwner`.
+3. When `isFork` is true, run the same command on `<parent.owner.login>/<parent.name>` and use that result. When an `upstream` remote points elsewhere, ask the user which repository receives the contribution.
 
-Give the base repository and default branch to the caller, so that it uses the same target.
+GitHub uses templates from the default branch only. Give the base repository and default branch to the caller, so that it uses the same target.
 
 ## Read
 
-Use the `gh` skill read paths only. Never mutate state.
+The `gh repo view` and `gh-api-safe` reads in this skill are the complete read set. They need no other `gh` guidance. Never mutate state.
 
-Pull request templates: run `gh repo view <base> --json pullRequestTemplates`. Each entry has `filename` and `body`. The list includes the owner's `.github` repository default when the base repository has no template, so an empty list means that no template exists. When the field fails, run `gh-api-safe graphql -f query='{ repository(owner:"<o>", name:"<r>") { pullRequestTemplates { filename body } } }'`.
+Pull request templates: each `pullRequestTemplates` entry has `filename` and `body`. The list includes the owner's `.github` repository default when the base repository has no template, so an empty list means that no template exists. When the field fails, run `gh-api-safe graphql -f query='{ repository(owner:"<o>", name:"<r>") { pullRequestTemplates { filename body } } }'`.
 
-Issue templates: run `gh repo view <base> --json issueTemplates,isBlankIssuesEnabled,contactLinks`. Each entry has `name`, `title`, `about`, and `body`. The list includes owner defaults, but only Markdown templates. Issue forms (`.yml`, `.yaml`) are absent from it. To find issue forms, list `gh-api-safe repos/<base>/contents/.github/ISSUE_TEMPLATE`. When the base repository has no `ISSUE_TEMPLATE` directory, list the same path in `<owner>/.github`. Read each form file except `config.yml`.
+Issue templates: each `issueTemplates` entry has `name`, `title`, `about`, and `body`. The list includes owner defaults, but only Markdown templates. Issue forms (`.yml`, `.yaml`) are absent from it. To find issue forms, list `gh-api-safe repos/<base>/contents/.github/ISSUE_TEMPLATE`. When the base repository has no `ISSUE_TEMPLATE` directory, list the same path in `<owner>/.github`. Read each form file except `config.yml`.
 
 ## Select
 
@@ -55,7 +54,7 @@ When the base repository and the owner's `.github` repository have no template o
 
 ## Report
 
-Return these lines to the caller with the draft:
+When a template, question, or trap exists, return these lines to the caller with the draft:
 
 ```text
 Template: <base> <file name or template name>, or none

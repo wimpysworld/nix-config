@@ -234,7 +234,7 @@ let
     name: _:
     let
       agentPath = ./agents + "/${name}";
-      prompt = readFileTrim (agentPath + "/prompt.md");
+      prompt = compose.readBody (agentPath + "/prompt.md");
     in
     {
       name = ".pi/agent/agents/${name}.md";
@@ -688,7 +688,7 @@ let
             "`spawn_agent` tool"
             "Permitted tools: `spawn_agent` for delegation, direct conversation"
           ]
-          (readFileTrim (agentPath + "/prompt.md"))
+          (compose.readBody (agentPath + "/prompt.md"))
         )
         compose.leafWorkerContract
         ''
@@ -784,7 +784,7 @@ let
 
       <!-- Imported from: agentic command ${cmdName} -->
 
-      ${readFileTrim (entry.path + "/command.md")}
+      ${compose.readBody (entry.path + "/command.md")}
     '';
 
   # Collision guard for the flat ~/.moltis/skills/ namespace. The deployed

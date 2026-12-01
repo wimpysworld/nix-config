@@ -69,13 +69,14 @@ class SkillFileTests(unittest.TestCase):
                     files[
                         directory + ("/command.sops" if secret else "/command.md")
                     ] = (name if secret else body) + "\n"
-        for name in ("make-commit", "make-pr"):
+        git_commands = (
+            "make-commit",
+            "make-pr",
+            "draft-commit-message",
+            "draft-pr-message",
+        )
+        for name in git_commands:
             cases[name] = ("unbound", "caller-context", False)
-            for filename in ("command.toml", "command.md"):
-                path = f"commands/{name}/{filename}"
-                files[path] = (ASSISTANTS / path).read_text()
-        for name in ("draft-commit-message", "draft-pr-message"):
-            cases[name] = ("garfield", "worker", False)
             for filename in ("command.toml", "command.md"):
                 path = f"commands/{name}/{filename}"
                 files[path] = (ASSISTANTS / path).read_text()
@@ -89,6 +90,13 @@ class SkillFileTests(unittest.TestCase):
             for filename in ("header.toml", "prompt.md"):
                 path = f"agents/{agent}/{filename}"
                 files[path] = (ASSISTANTS / path).read_text()
+        for fragment in (ASSISTANTS / "fragments").glob("*.md"):
+            files[f"fragments/{fragment.name}"] = fragment.read_text()
+        source_bodies = [
+            name
+            for name, (selection, _, _) in cases.items()
+            if selection in ("donatello", "garfield") or name in git_commands
+        ]
         with tempfile.TemporaryDirectory(
             prefix="assistant-command-routes-"
         ) as directory:
@@ -109,6 +117,8 @@ class SkillFileTests(unittest.TestCase):
               pkgs = import flake.inputs.nixpkgs {{ system = builtins.currentSystem; }};
               inherit (pkgs) lib;
               secretNames = builtins.fromJSON {json.dumps(json.dumps(secret_names))};
+              sourceBodies = builtins.fromJSON {json.dumps(json.dumps(source_bodies))};
+              composer = import {directory}/compose.nix {{ inherit lib; }};
               module = import {directory}/default.nix {{
                 inherit lib;
                 pkgs = pkgs // {{ writeText = name: text: text; }};
@@ -139,6 +149,8 @@ class SkillFileTests(unittest.TestCase):
               owned = cfg.agentic.assistants.ownedSpec.files;
               roots = cfg.agentic.assistants.ownedSpec.roots;
               inSystemPrompt = cfg.agentic.houseStyle.inSystemPrompt;
+              bodies = lib.genAttrs sourceBodies
+                (name: composer.readBody (composer.commandPath name + "/command.md"));
             }}"""
             result = subprocess.run(
                 ["nix", "eval", "--impure", "--json", "--expr", expression],
@@ -183,11 +195,8 @@ class SkillFileTests(unittest.TestCase):
                         if selection in ("garfield", "donatello")
                         else "worker"
                     )
-                    if selection in ("donatello", "garfield") or name in (
-                        "make-commit",
-                        "make-pr",
-                    ):
-                        expected_body = files[f"commands/{name}/command.md"].strip()
+                    if selection in ("donatello", "garfield") or name in git_commands:
+                        expected_body = generated["bodies"][name].strip()
                     if platform == "codex":
                         entry = owned[f"/fixture/.codex/skills/{name}/SKILL.md"]
                         rendered = entry["prefix"] if secret else entry["source"]
@@ -241,9 +250,9 @@ class SkillFileTests(unittest.TestCase):
                         and mode == "worker"
                         and platform != "opencode"
                     )
-                    if selection not in ("garfield", "donatello") and name not in (
-                        "make-commit",
-                        "make-pr",
+                    if (
+                        selection not in ("garfield", "donatello")
+                        and name not in git_commands
                     ):
                         for marker in ("BEFORE_SENTINEL", "AFTER_SENTINEL"):
                             self.assertEqual(rendered.count(marker), int(wrapped))

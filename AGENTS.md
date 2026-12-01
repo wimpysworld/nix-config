@@ -114,6 +114,7 @@ Edit shared assistant sources under `home-manager/_mixins/agentic/assistants/`, 
 | Specialist agent | `agents/<agent>/prompt.md` and `header.toml` |
 | Command | `commands/<name>/command.toml` and exactly one `command.md` or `command.sops` |
 | Reusable skill | `skills/<skill>/SKILL.md`, `header.toml`, and supporting files |
+| Shared body text | `fragments/<name>.md`, included with a line that holds only `<!-- include: <name> -->` |
 | Global instructions | `instructions/global.md` |
 | Communication Rules | `styles/house-style/house-style.md` |
 | Metadata validation and projection | `metadata.nix` |

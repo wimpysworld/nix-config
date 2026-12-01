@@ -8,6 +8,27 @@ let
   # Read a file, stripping trailing whitespace
   readFile = path: lib.trim (builtins.readFile path);
 
+  # Read a command body or agent prompt, replacing each line that holds only
+  # `<!-- include: <name> -->` with the text of `fragments/<name>.md`.
+  readBody =
+    path:
+    lib.concatMapStringsSep "\n" (
+      line:
+      let
+        match = builtins.match "<!-- include: (.*) -->" line;
+        name = lib.head match;
+        fragment = basePath + "/fragments/${name}.md";
+      in
+      if match == null then
+        line
+      else if builtins.match "[a-z0-9]+(-[a-z0-9]+)*" name == null || !builtins.pathExists fragment then
+        throw "${toString path}: unknown fragment '${name}'. Includes need a kebab-case name with a matching ${
+          toString (basePath + "/fragments")
+        }/<name>.md."
+      else
+        readFile fragment
+    ) (lib.splitString "\n" (readFile path));
+
   metadata = import ./metadata.nix { inherit lib; };
   inherit (metadata) readHeader readCommandHeader;
   headerFor =
@@ -77,6 +98,8 @@ let
             ''
             houseStyleBody
           ]
+        else if platform == "claude" then
+          "${prompt}\n\n${houseStyleBody}"
         else
           prompt
       );
@@ -108,7 +131,7 @@ let
     platform: agentName:
     let
       agentPath = basePath + "/agents/${agentName}";
-      prompt = readFile (agentPath + "/prompt.md");
+      prompt = readBody (agentPath + "/prompt.md");
     in
     composeAgentFromPrompt platform agentName (adaptAgentPrompt platform prompt);
 
@@ -160,7 +183,7 @@ let
       projected
       // {
         name = agentName;
-        developer_instructions = adaptAgentPrompt "codex" (readFile (agentPath + "/prompt.md"));
+        developer_instructions = adaptAgentPrompt "codex" (readBody (agentPath + "/prompt.md"));
       }
     );
 
@@ -352,7 +375,7 @@ let
 
   composeCommand =
     platform: cmdName:
-    composeCommandFromPrompt platform cmdName (readFile (commandPath cmdName + "/command.md"));
+    composeCommandFromPrompt platform cmdName (readBody (commandPath cmdName + "/command.md"));
 
   composeCommands =
     platform:
@@ -848,7 +871,7 @@ let
           ''
         else
           ''
-            ${readFile (basePath + "/agents/${dispatch.selectedAgent}/prompt.md")}
+            ${readBody (basePath + "/agents/${dispatch.selectedAgent}/prompt.md")}
 
             ## Task
 
@@ -866,7 +889,7 @@ let
 
   composeCodexCommandSkill =
     skillName:
-    composeCodexCommandSkillFromPrompt skillName (readFile (commandPath skillName + "/command.md"));
+    composeCodexCommandSkillFromPrompt skillName (readBody (commandPath skillName + "/command.md"));
 
   composeCodexCommandCompanion =
     skillName:
@@ -911,7 +934,7 @@ let
           ''
         else
           ''
-            ${adaptAgentPrompt "antigravity" (readFile (basePath + "/agents/${selectedAgent}/prompt.md"))}
+            ${adaptAgentPrompt "antigravity" (readBody (basePath + "/agents/${selectedAgent}/prompt.md"))}
 
             ## Task
 
@@ -931,7 +954,7 @@ let
   composeAntigravityCommandSkill =
     skillName:
     composeAntigravityCommandSkillFromPrompt skillName (
-      readFile (commandPath skillName + "/command.md")
+      readBody (commandPath skillName + "/command.md")
     );
 
 in
@@ -943,6 +966,7 @@ in
     commandMetadata
     commandPath
     composeSkillsFor
+    readBody
     ;
   inherit (metadata) renderToml;
 

@@ -20,7 +20,7 @@ The coordinator must keep at most twelve workers active across all delegation to
 
 Workers complete their assigned scope directly and return to their parent. Never launch another agent through a sub-agent or task tool from a worker. Loading a command or skill never changes a worker into a coordinator. If additional specialist work is necessary, return a bounded request with the required scope and evidence to the parent. Complete independent assigned work before returning. The coordinator handles the request and continues the original task.
 
-Keep the explicit `make-commit` and `make-pr` same-context operations inline. Only the coordinator can delegate a commit for a large staged diff that the session did not author.
+Keep the explicit `make-commit`, `make-pr`, `draft-commit-message`, and `draft-pr-message` same-context operations inline. Only the coordinator can delegate a commit for a large staged diff that the session did not author.
 
 Relay an artefact verbatim, always. An artefact is a deliverable that a later step consumes unchanged: a commit message, a pull request title or body, a drafted comment or reply, an issue body, generated code, or file content. Never summarise, paraphrase, or improve an artefact in place of showing it.
 
@@ -54,7 +54,7 @@ When the budget ends, stop polling and report the pending state, task or job ide
 
 ## Skill availability
 
-Apply required skills throughout the task. Before dependent work, ensure that their complete, current instructions and required references are in this agent's context. Read missing or incomplete content, including after compaction. Read again after known source changes or an explicit refresh request. Full native expansion or embedded canonical instructions count as available. A name, metadata, summary, or past-use marker does not.
+Apply required skills throughout the task. Before dependent work, ensure that their complete instructions and required references are in this agent's context. Read a skill only when its text is absent or incomplete, including after compaction, after a known source change, or on an explicit refresh request. Do not read a skill only to confirm that the text in context is current. Full native expansion or embedded canonical instructions count as available. The Communication Rules in the system prompt, output style, agent prompt, or developer instructions are the complete `communication-rules` skill. A name, metadata, summary, or past-use marker does not count.
 
 Do not repeat a read solely because another step names the skill. Each worker checks its own context. "Load a skill" means establish this availability, not reread on every mention. Preserve native invocations needed for tool permissions.
 
@@ -64,7 +64,7 @@ Use the built-in read, edit, and write tools for files, not shell cat or sed. Pr
 
 Prefer current reference tools over training data. Use Exa for web research, Context7 for library and framework docs.
 
-For GitHub, load the `gh` skill. For reads, prefer the constrained CLI path when available: use a dedicated `gh` subcommand first, then `gh-api-safe` for raw REST or GraphQL reads. Otherwise use GitHub MCP only for a documented, clearly read-only operation such as get, list, read, search, fetch, or repository-content retrieval. A broad MCP capability grant gives no mutation authority. Do not call a tool whose effect is unclear.
+For GitHub work that the current command or skill does not already name, load the `gh` skill. For reads, prefer the constrained CLI path when available: use a dedicated `gh` subcommand first, then `gh-api-safe` for raw REST or GraphQL reads. Otherwise use GitHub MCP only for a documented, clearly read-only operation such as get, list, read, search, fetch, or repository-content retrieval. A broad MCP capability grant gives no mutation authority. Do not call a tool whose effect is unclear.
 
 Keep GitHub mutations on named, authorised paths. Coding agents run fenced. Raw `gh api` stays denied. Fence permits the everyday mutations: `git push`, `gh pr comment`, `gh-review-reply <review-comment-url> --body-file <file>` (answers inside a review comment thread), `gh issue create`, `gh issue comment`, `gh issue edit`, `gh issue close`, `gh issue reopen`, `gh run rerun`, `gh run cancel`, `gh pr update-branch`, and `gh pr review --approve`. Run them when the task calls for them. The source policy also permits `gh-code-scanning-dismiss` for an explicitly authorised alert dismissal and `gh-release-notes-edit` for updating an existing release's notes body. Load `gh` for their exact arguments and limits. Source capability does not imply current installation or authorise changes to existing alerts or releases. Fence-denied commands (`gh pr merge`, `gh release`, `gh workflow run`, `gh config`, `gh secret`, `gh variable`) are output for the operator to run unfenced.
 
@@ -81,7 +81,7 @@ Use LSP diagnostics and navigation when available, including grammar and formatt
 
 ## Communication Rules
 
-Follow the Communication Rules supplied in this context for newly authored human prose. Preserve exact source material and technical content. If the complete rules are absent, read `communication-rules` before writing. Apply the skill availability rule for incomplete or changed instructions.
+Follow the Communication Rules supplied in this context for newly authored human prose. They are the `communication-rules` skill, so do not read it again. Preserve exact source material and technical content. Read `communication-rules` before writing only when the complete rules are absent or their source changed.
 
 ### Advisory checks
 

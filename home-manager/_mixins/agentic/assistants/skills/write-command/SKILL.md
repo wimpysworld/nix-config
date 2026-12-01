@@ -41,6 +41,8 @@ Rules:
 
 Imperative, single-responsibility, no persona. Persona lives in the bound agent prompt; the command must not repeat it.
 
+To share text with other bodies, put it in `fragments/<name>.md` and write `<!-- include: <name> -->` alone on a line. The composer inserts the fragment at build time. `command.sops` bodies do not support includes.
+
 Structure of a shim:
 
 1. Optional `## Title` heading.
@@ -82,7 +84,7 @@ Use `[common]` for the description and a hint shared by Claude Code, OpenCode, a
 
 Keep native non-model fields in provider tables. Claude Code, Codex, and Pi reject non-empty command routing. Put their routing defaults only in the selected agent's `header.toml`. OpenCode command model metadata remains supported under `[routing.opencode]`.
 
-Set `[compose] agent` explicitly for an agent binding. No directory supplies an inherited agent. Omit `agent` for an unbound command. Shared `caller-context = true` takes precedence over provider launch controls and keeps the caller's context and persona. It suppresses Claude agent/Task wrappers, OpenCode agent binding, Pi launches, and Codex persona/spawn wrappers. OpenCode also receives `subtask: false`.
+Set `[compose] agent` explicitly for an agent binding. No directory supplies an inherited agent. Omit `agent` for an unbound command. Shared `caller-context = true` takes precedence over provider launch controls and keeps the caller's context and persona. It suppresses Claude agent/Task wrappers, OpenCode agent binding, Pi launches, and Codex persona/spawn wrappers. OpenCode also receives `subagent: false`.
 
 Agent-bound specialist commands use Claude's Task wrapper by default. Explicit `[compose.claude] use-task = false` selects the inline `@agent` exception without a child launch. `[compose.codex] spawn-agent = false` embeds the agent persona in the caller's context. Neither exception preserves the caller's role through the shared setting.
 
@@ -145,11 +147,13 @@ When a command accepts arguments, put a shared `argument-hint` in `[common]`. Cl
 See `references/portability.md` for the full table. Headlines:
 
 - **Claude Code:** `description`, `argument-hint`, `allowed-tools`, `disable-model-invocation`. Native command `model` exists, but this repository rejects command routing. Legacy `.claude/commands/<name>.md` and the new skill-as-command format both yield `/<name>`.
-- **OpenCode:** `description`, `agent`, `model`, `subtask`. Per-command `model` was ignored on 0.6.4 and below; treat it as a hint, not a guarantee. `subtask` controls fresh-context execution - see below.
+- **OpenCode:** `description`, `agent`, `model`, `subagent` (`subtask` is a deprecated alias). Per-command `model` was ignored on 0.6.4 and below; treat it as a hint, not a guarantee. `subagent` controls fresh-context execution - see below.
 - **Pi:** `description`, `argument-hint`. Model and routing live in the agent layer, not the prompt template.
 - **Codex:** generated `SKILL.md` plus `agents/openai.yaml` with `policy.allow_implicit_invocation: false`. Users invoke `$name`. CLI 0.117.0 removed legacy custom prompts and their placeholder substitution.
 
 ## OpenCode `subtask`
+
+Source `[opencode]` tables use the `subtask` key. The composer emits it as OpenCode's current `subagent` field, and OpenCode treats `subtask` as a deprecated alias.
 
 OpenCode's slash commands invoke in the caller's session by default. The exception is when `agent:` binds to a subagent: that binding alone triggers a subagent invocation, so the command body runs in a fresh context owned by the named agent. `subtask: true` **forces** subagent invocation even when the bound agent is `mode: primary`, so the body still runs in a fresh subagent context without polluting the caller's session. `subtask: false` explicitly opts out and keeps execution in the caller's session even if the bound agent is a subagent (honoured by spec; some 2026-era builds ignore it - see sst/opencode#10431).
 

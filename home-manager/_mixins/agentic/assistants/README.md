@@ -165,11 +165,11 @@ The four commands `review-code-community`, `review-code-colleague`, `review-code
 
 The shared `review-code` skill supports direct worker mode and coordinator mode. Coordinator mode retains fan-out and selective verification. The `review-code-follow-up` skill keeps its prior-report and response-delta scope in direct worker mode. A complete-review worker allocates one exclusive report run when none is supplied. Review-lane workers reuse their parent's paths.
 
-`make-commit` and `make-pr` run in the caller's context and inherit the caller's model for drafting, creation, and the `babysit-pr` handoff. Only the coordinator can delegate a commit to Garfield for a large staged diff that the session did not author.
+`make-commit`, `make-pr`, `draft-commit-message`, and `draft-pr-message` run in the caller's context and inherit the caller's model. Only the coordinator can delegate a commit to Garfield for a large staged diff that the session did not author.
 
-`make-pr` completes with automatic babysitting for recognised owned, managed, and Chainguard projects, unless the user opts out. Confirmed third-party contributions receive no babysitting offer. Unknown ownership requires a question, not an inferred refusal or consent. The receiving repository decides, not a fork, email address, or write permission. The canonical classification policy lives in [make-pr](commands/make-pr/command.md#repository-classification), which `babysit-pr` reads without executing creation.
+`make-pr` returns as soon as it verifies the pull request URL. It never starts `babysit-pr`. On owned, managed, and Chainguard repositories, it prints `/babysit-pr <url>` as the next action. It asks no ownership question, and handles an unknown owner as a community repository. The receiving repository decides, not a fork, email address, or write permission. The shared classification policy lives in [fragments/repository-classification.md](fragments/repository-classification.md), which both `make-pr` and `babysit-pr` include at build time.
 
-The handoff loads and follows the complete `babysit-pr` body in the caller's context before the final report. It carries the verified PR identity and bounded mutation authority. Metadata and tracker failures do not bypass that step. Babysitting preserves clean-tree, author, draft, and work-signing checks. Flake filing requires an existing tracker project. These are prompt instructions, not a runtime guarantee that every model follows the workflow.
+Babysitting starts only when the user invokes `babysit-pr`. It preserves clean-tree, author, draft, and work-signing checks. Flake filing requires an existing tracker project. These are prompt instructions, not a runtime guarantee that every model follows the workflow.
 
 Babysitting normally ends at verified merge or exhaustion of one run: 16 shifts or eight hours, whichever comes first. Ready PRs remain `ready-awaiting-merge`. Corrective phases return to the next available shift without renewing the budget. Idle shifts count, and every phase shares the absolute run deadline. Safety failures and missing monitoring capability are blocked outcomes, not success. User stops and closed-unmerged PRs are cancelled outcomes.
 
@@ -276,6 +276,10 @@ Non-empty command or skill routing for Claude Code, Codex, Pi, or Antigravity fa
 Keep agent bodies in `prompt.md`. Use `commands/<name>/command.toml` and exactly one `command.md` or `command.sops` for each command. Keep skill bodies in frontmatter-free `SKILL.md`, including nested API skills. The composer rebuilds native frontmatter for each client. Encrypted `SKILL.sops` files remain complete native skills.
 
 Retired provider headers are removed. Retired `description.txt` files remain in the repository but are not consumed. Edit `command.toml` for command metadata and `header.toml` for other live metadata.
+
+Put text that several bodies share in `fragments/<name>.md`, a kebab-case Markdown file with no frontmatter. A `command.md` or `prompt.md` line that holds only `<!-- include: <name> -->` becomes that fragment's text in every client's output, so agents need no run-time read. An unknown fragment name fails evaluation. Encrypted `.sops` bodies do not support includes.
+
+Claude Code agent prompts end with the house style, as Pi and Antigravity prompts do.
 
 Pi composition routes through `compose.composeAgentFromPrompt "pi"` and `compose.composeCommandFromPrompt "pi"`. Antigravity agent composition routes through `compose.composeAgentFromPrompt "antigravity"` and `compose.adaptAgentPrompt "antigravity"`, appending the worker contract, shared safety rules, and house style while replacing `Task tool` with `` `invoke_subagent` tool ``. Antigravity agents omit `tools` by default because unmapped tool names hang subagents upstream. The composer shares the launch wrapper across public and encrypted commands. Codex uses a `spawn_agent` wrapper around command-derived skills, and Antigravity uses an `invoke_subagent` wrapper (`TypeName` and `Workspace: "inherit"`) with `disable-model-invocation: true` in YAML frontmatter.
 

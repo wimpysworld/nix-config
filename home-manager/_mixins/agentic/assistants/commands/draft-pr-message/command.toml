@@ -2,10 +2,4 @@
 description = "Draft PR Message 🐙"
 
 [compose]
-agent = "garfield"
-
-[compose.claude]
-use-task = true
-
-[opencode]
-subtask = true
+caller-context = true

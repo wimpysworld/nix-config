@@ -130,6 +130,7 @@ class MetadataTests(unittest.TestCase):
             "commands/owned/command.md": "OWNED_BODY\n",
             "skills/fixture/header.toml": header + 'name = "fixture"\n',
             "skills/fixture/SKILL.md": "SKILL_BODY\n",
+            "styles/house-style/house-style.md": "Use plain language.\n",
         }
         composer = (
             f"import {ASSISTANTS}/compose.nix {{ inherit lib; basePath = fixture; }}"
@@ -658,6 +659,8 @@ skills = false
             (name: c.commandMetadata name);
           skills = lib.genAttrs [ "claude" "codex" "opencode" "pi" "antigravity" ]
             (platform: (c.composeSkillsFor platform).delegate-task.content);
+          bodies = lib.genAttrs [ "make-commit" "make-pr" ]
+            (name: c.readBody (c.commandPath name + "/command.md"));
         }""")
         for name in ("make-commit", "make-pr"):
             with self.subTest(command=name):
@@ -671,9 +674,7 @@ skills = false
                 self.assertNotIn("coordinator", metadata["compose"])
                 self.assertNotIn("routing", metadata)
                 self.assertNotIn("argument-hint", metadata["common"])
-                expected_body = (
-                    (ASSISTANTS / "commands" / name / "command.md").read_text().strip()
-                )
+                expected_body = result["bodies"][name].strip()
                 for platform, commands in result["commands"].items():
                     rendered = commands[name]
                     native = yaml.safe_load(rendered.split("---", 2)[1])
@@ -715,38 +716,35 @@ skills = false
                     self.assertIn("duplicate source", error)
 
     def test_git_bodies_preserve_safety_and_coordinator_inline_reuse(self):
-        garfield = ASSISTANTS
-        commit = (garfield / "commands/make-commit/command.md").read_text()
-        pr = (garfield / "commands/make-pr/command.md").read_text()
+        bodies = self.evaluate("""lib.genAttrs [ "make-commit" "make-pr" ]
+          (name: c.readBody (c.commandPath name + "/command.md"))""")
+        commit = bodies["make-commit"]
+        pr = bodies["make-pr"]
         for text in (
-            "Run this command in the current context",
-            "Keep all already-staged content included",
-            "Do not reset, unstage, restore, or edit staged content",
+            "Run in the current context",
+            "Keep all already-staged content",
+            "Do not reset, unstage, restore, or edit it",
             "git add -- <path>",
             "git diff --staged --check",
             "It never pushes",
-            "ignoring generated launch instructions",
-            "One exception: when the staged diff is large and this session did not author it, the coordinator delegates the whole command to `garfield`",
+            "do not read another command or skill",
+            "One exception: when the staged diff is large and this session did not write it, the coordinator delegates the whole command to `garfield`",
         ):
             self.assertIn(text, commit)
         for text in (
             "Draft the pull request title and body with the inline contract below.",
             "Run the pull request creation flow in the current context",
             "State only checks that this session verified",
-            "Never report success from `gh pr create` alone",
+            "If the URL or title cannot be verified, report the mismatch or lookup failure and do not report a successful pull request",
+            "Next: /babysit-pr <url>",
         ):
             self.assertIn(text, pr)
+        self.assertNotIn("**Completion and babysitting**", pr)
         sections = dict(re.findall(r"(?ms)^### ([^\n]+)\n(.*?)(?=^### |\Z)", pr))
         steps = re.findall(r"(?m)^\d+\. (.+)$", sections["Process"])
-        handoff_steps = [
-            index
-            for index, step in enumerate(steps)
-            if "**Completion and babysitting**" in step
-        ]
-        self.assertEqual(len(handoff_steps), 1)
-        self.assertLess(handoff_steps[0], len(steps) - 1)
-        self.assertIn("before the final response", steps[handoff_steps[0]])
-        self.assertRegex(steps[-1], r"^Return .*babysitting")
+        for step in steps:
+            self.assertNotIn("babysit-pr", step)
+        self.assertRegex(steps[-1], r"^Return")
 
         classification = sections["Repository classification"]
         self.assertEqual(
@@ -758,44 +756,15 @@ skills = false
             "An unlisted owner is unknown, not automatically third-party.",
             classification,
         )
-        handoff = sections["Completion and babysitting"]
-        decisions = re.findall(r"(?m)^\d+\. (.+)$", handoff)
-        self.assertRegex(decisions[0], r"explicit opt-out.*skipped")
-        for branch, boundary in (
-            ("`community`", r"Do not offer babysitting"),
-            ("`personal` or `work`", r"continue automatically.*Do not ask"),
-            ("`unknown`", r"ask .*question.*before .*response"),
-        ):
-            self.assertRegex("\n".join(decisions), rf"(?m)^On {branch},.*{boundary}")
-        self.assertRegex(handoff, r"Silence, [^\n]*neither classification nor consent")
-        for instruction in (
-            "structured question tool",
-            "If no structured tool is available, ask the exact question directly",
-            "Await the answer before dependent work.",
-            "read the complete `babysit-pr` workflow",
-            "Follow the body in this caller's context, without generated launch wrappers.",
-            "token does not execute the workflow.",
-        ):
-            self.assertIn(instruction, handoff)
-        self.assertRegex(
-            handoff,
-            r"Wait for verified merge, exhaustion of the single [^.\n]+ run, "
-            r"or an explicit blocked or cancelled outcome\.",
-        )
-        self.assertRegex(
-            handoff,
-            r"Readiness and completed corrective phases return to babysitting, "
-            r"not this creation report\.",
-        )
         self.assertNotIn("Watch handover:", pr)
         coordinator_paths = {
             "commands/address-code-review": (
                 "without generated launch wrappers",
-                "Follow the `make-commit` body and its direct draft phase",
+                "Read its body and follow it in this context without generated launch wrappers",
                 "Commit from this context only",
             ),
             "commands/implement-task": (
-                "Read and follow the `draft-commit-message` body in this context",
+                "Follow the `make-commit` flow in this context, without its launch wrapper",
                 "Commit from this context so workers never contend for the index",
                 "Claiming an issue, writing its durable record, staging, and committing happen in this context only",
             ),
@@ -937,10 +906,13 @@ reasoningEffort = "high"
                 self.assertTrue(child.rstrip().endswith(body))
 
     def test_native_specialists_keep_routes_and_tools_without_nested_dispatch(self):
-        result = self.evaluate("""lib.genAttrs [ "claude" "opencode" "pi" "antigravity" ]
-          (platform: lib.mapAttrs (name: _: c.composeAgentFromPrompt platform name
-            "PERSONA_SENTINEL") c.agentDirs)""")
-        for platform, agents in result.items():
+        result = self.evaluate("""{
+          house = c.houseStyleBody;
+          agents = lib.genAttrs [ "claude" "opencode" "pi" "antigravity" ]
+            (platform: lib.mapAttrs (name: _: c.composeAgentFromPrompt platform name
+              "PERSONA_SENTINEL") c.agentDirs);
+        }""")
+        for platform, agents in result["agents"].items():
             for name, rendered in agents.items():
                 with self.subTest(platform=platform, agent=name):
                     native = yaml.safe_load(rendered.split("---", 2)[1])
@@ -952,6 +924,11 @@ reasoningEffort = "high"
                         self.assertIn("## Sentences", body)
                         if platform == "antigravity":
                             self.assertNotIn("exclude_extensions", native)
+                    elif platform == "claude":
+                        self.assertEqual(
+                            body, f"PERSONA_SENTINEL\n\n{result['house']}".strip()
+                        )
+                        self.assertNotIn("exclude_extensions", native)
                     else:
                         self.assertEqual(body, "PERSONA_SENTINEL")
                         self.assertNotIn("exclude_extensions", native)

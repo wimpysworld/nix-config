@@ -24,11 +24,11 @@ those for the operator to run in an unfenced shell. Raw reads go through
 ## Body text policy
 
 Every command below that carries `--body`, `--body-file`, or `--comment-file`
-publishes under the user's name. Apply `contribution-voice` and
-`communication-rules` before writing that text.
-Read it first unless its complete, current instructions are already in this context.
-It governs the structure: length, layout,
-sign-offs, and the cut pass.
+publishes under the user's name. Apply the Communication Rules to that text.
+When the calling command or skill sets the rules for that text, such as
+`make-pr` or `post-comment`, follow them and load nothing more. Otherwise,
+load `contribution-voice` before writing the text. It governs the structure:
+length, layout, sign-offs, and the cut pass.
 
 This covers `gh pr create`, `gh pr comment`, `gh pr review`,
 `gh issue create`, `gh issue comment`, `gh issue close --comment`, `gh-review-inline`, `gh-review-reply`, and

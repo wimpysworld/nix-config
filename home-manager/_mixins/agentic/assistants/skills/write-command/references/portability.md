@@ -55,6 +55,8 @@ Rule for shared shims: use `$ARGUMENTS` for the full user text. On Codex, map th
 
 ## OpenCode `subtask` semantics
 
+Source tables use `subtask`. The composer emits OpenCode's current `subagent` field.
+
 Default behaviour:
 
 - No `agent:` bound, or `agent:` bound to a primary agent → command body runs in the **caller's session** (pollutes main context).
