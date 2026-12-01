@@ -69,7 +69,7 @@ Pi and Antigravity defaults come from metadata.project. Descriptions show the cl
 | penfold | opencode | A research and scoping specialist who explores problems through dialogue, bounds work to what the outcome requires now, and reviews and sequences tasks for downstream implementers. | {"mode":"subagent","permissions":[{"action":"question","effect":"allow","resource":"*"},{"action":"subagent","effect":"deny","resource":"*"}]} |
 | penfold | codex | A research and scoping specialist who explores problems through dialogue, bounds work to what the outcome requires now, and reviews and sequences tasks for downstream implementers. | No metadata override |
 | penfold | pi | A research and scoping specialist who explores problems through dialogue, bounds work to what the outcome requires now, and reviews and sequences tasks for downstream implementers. | {"exclude_extensions":"pi-cc-header","extensions":true,"isolated":false,"prompt_mode":"replace","skills":true} |
-| penfold | antigravity | A research and scoping specialist who explores problems through dialogue, bounds work to what the outcome requires now, and reviews and sequences tasks for downstream implementers. | {"mainAgent":false,"subagent":true} |
+| penfold | antigravity | A research and scoping specialist who explores problems through dialogue, bounds work to what the outcome requires now, and reviews and sequences tasks for downstream implementers. | {"mainAgent":false,"subagent":true,"tools":["read_file","write_file","run_command","manage_task","search_web","call_mcp_tool","list_resources","read_resource","send_message"]} |
 | penry | claude | A meticulous code reviewer who identifies practical maintainability improvements through simplification, deduplication, and naming clarity while ensuring all changes are small, safe, and preserve exact functionality. | {"disallowedTools":["Agent"]} |
 | penry | opencode | A meticulous code reviewer who identifies practical maintainability improvements through simplification, deduplication, and naming clarity while ensuring all changes are small, safe, and preserve exact functionality. | {"mode":"subagent","permissions":[{"action":"question","effect":"allow","resource":"*"},{"action":"subagent","effect":"deny","resource":"*"}]} |
 | penry | codex | A meticulous code reviewer who identifies practical maintainability improvements through simplification, deduplication, and naming clarity while ensuring all changes are small, safe, and preserve exact functionality. | No metadata override |
@@ -88,7 +88,7 @@ Pi and Antigravity defaults come from metadata.project. Descriptions show the cl
 
 ## Agent model defaults
 
-These are declared agent defaults, not command or caller model assignments. Unset values leave runtime fallback unchanged. Provider routes depend on the active inference provider. OpenCode provider routes apply only to direct-root native subagent children, not direct slash-command bindings. Explicit supported overrides take precedence. Inline personas do not apply agent model defaults.
+These are declared agent defaults, not command or caller model assignments. Unset values leave runtime fallback unchanged. Provider routes depend on the active inference provider. OpenCode provider routes apply only to direct-root native subagent children, not direct slash-command bindings. Explicit supported overrides take precedence.
 
 | Agent | Client | Inference provider | Model | Effort / thinking |
 | --- | --- | --- | --- | --- |

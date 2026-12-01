@@ -2,6 +2,8 @@
 
 Work Linear issues in bulk: the whole Triage queue by default, or the issues named in the input. The coordinator dispatches this command's work without researching an issue or writing to Linear. One fresh worker per issue does both.
 
+If another agent launched you, run steps 1 and 2 read-only, return the batch list, and stop. Do not dispatch, and do not write to Linear.
+
 Input: `$ARGUMENTS` is one or more Linear issue keys to triage, separated by spaces or commas. Blank means all: triage the whole queue. This command is Linear-only, because GitHub Projects has no Triage queue. Reject a GitHub issue reference and say so. Each issue worker performs research and update in its own context, without further delegation. Run at most five issue workers at once. The cap is the point. Never exceed it.
 
 Resolve `update-task` through the available skill catalogue, configured skill roots, or repository command source. Give each issue worker its workflow body, exact issue key, batch authority, and return contract. Each worker applies the body in its own research context without a generated launch wrapper and launches no agents.
@@ -30,8 +32,9 @@ The two sweeps differ in coverage, so report them apart: the assignee sweep is w
 3. Keep the updated scope to the problem that the issue reports. Put researched extras, options, and related improvements under `Out of scope` or in the report as a follow-up recommendation. Never add them to `Scope`, `Requirements`, or `Success Criteria`.
 4. Where the research concludes the issue is a duplicate, is obsolete, or should be dropped, report that as a recommendation and change nothing.
 5. Return a short report only: issue key, what changed, the new status, and any recommendation. No research detail.
-6. Send one progress message to the parent when research completes and `update-task` starts.
-7. Hard deadline 20 minutes for the issue. On reaching it, report the issue key and what is done, then stop.
+6. Hard deadline 20 minutes for the issue. On reaching it, report the issue key and what is done, then stop.
+
+When a worker misses its deadline without a report, record its issue as pending and continue with the queue.
 
 Human invocation of this command is consent to research and update the issues in the batch, and nothing else: no cancelling, no closing, no creating issues, no GitHub, no Slack. State that authority in every worker packet, as `delegate-task` requires, and name `research-task` and `update-task` in it.
 
@@ -50,6 +53,9 @@ Created-by sweep: <team>, <team>
 
 Failed:
 - <KEY> - <why it failed>. Still in Triage.
+
+Pending:
+- <KEY> - missed the deadline without a report.
 
 Left in Triage: <n>
 ```

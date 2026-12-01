@@ -17,12 +17,13 @@ Before any worker starts, load and follow the `review-report-path` skill. Create
 | Medium | Users experience friction but can work around |
 | Low | Nice-to-have improvement |
 
+### Fan-out
+
+<!-- include: project-fan-out -->
+
 ### Process
 
-1. Delegate to a wide fan-out of workers, in parallel where possible. Split by subdirectory, recursing into every nested subdirectory, not only top-level ones. First-party code only: exclude git submodules. Each worker runs this same documentation audit over its own directory; the parent aggregates the findings
-
-   The coordinator alone plans and dispatches this command's work. Workers complete their assigned area and return directly. They never launch agents or invoke orchestrating commands.
-
+1. Fan out to `velma` workers, per **Fan-out**
 2. Inventory the documentation that exists, where it lives, and which paths it covers
 3. Compare each document against the code it describes to find missing and stale content
 4. Rank every gap against the priority criteria above

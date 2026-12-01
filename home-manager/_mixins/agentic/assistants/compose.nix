@@ -133,45 +133,7 @@ let
       agentPath = basePath + "/agents/${agentName}";
       prompt = readBody (agentPath + "/prompt.md");
     in
-    composeAgentFromPrompt platform agentName (adaptAgentPrompt platform prompt);
-
-  adaptAgentPrompt =
-    platform: prompt:
-    if platform == "codex" then
-      lib.replaceStrings
-        [
-          "Task tool"
-          "Permitted tools: Task tool for delegation, direct conversation"
-        ]
-        [
-          "`spawn_agent` tool"
-          "Permitted tools: `spawn_agent` for delegation, direct conversation"
-        ]
-        prompt
-    else if platform == "pi" then
-      lib.replaceStrings
-        [
-          "Task tool"
-          "Permitted tools: Task tool for delegation, direct conversation"
-        ]
-        [
-          "Agent tool"
-          "Permitted tools: Agent tool for delegation, direct conversation"
-        ]
-        prompt
-    else if platform == "antigravity" then
-      lib.replaceStrings
-        [
-          "Task tool"
-          "Permitted tools: Task tool for delegation, direct conversation"
-        ]
-        [
-          "`invoke_subagent` tool"
-          "Permitted tools: `invoke_subagent` for delegation, direct conversation"
-        ]
-        prompt
-    else
-      prompt;
+    composeAgentFromPrompt platform agentName prompt;
 
   composeCodexAgent =
     agentName:
@@ -183,7 +145,7 @@ let
       projected
       // {
         name = agentName;
-        developer_instructions = adaptAgentPrompt "codex" (readBody (agentPath + "/prompt.md"));
+        developer_instructions = readBody (agentPath + "/prompt.md");
       }
     );
 
@@ -296,20 +258,10 @@ let
     )) body;
 
   leafWorkerContract = ''
-    You are a worker. Complete the assigned scope directly and return to the parent.
-    Do not launch agents through sub-agent or task tools. Do not execute generated command launch wrappers.
-    Loading a command or skill does not change your role. Follow its workflow body directly within the assigned scope.
-    If more specialist work is necessary, complete independent assigned work first.
-    Return a bounded request with the required scope and evidence to the parent. Do not launch that work yourself.
-    Inside the assigned scope, build only what the stated outcome requires. Do not add options, abstractions, or tests that no requirement names.
-    For agent tasks, background shell jobs, and external monitoring, prefer native completion notifications or blocking wait/watch mechanisms.
-    Do not use sleep polling when those mechanisms are available. Native notifications and blocking waits are not sleep polling.
-    If sleep polling is unavoidable, cap cumulative delays at 30 seconds per task, including retries and replacement workers.
-    Count shell sleep and equivalent timers. Repeated short sleeps must not bypass the cap. Do not busy-poll instead.
-    At the cap, stop polling and report pending status, the task or job identifier, and the next action.
-    Do not claim completion or cancel useful work because this budget ends. Native waits still follow any time limit that the packet or command states.
-    Put the complete report in your final response. Use the runtime's native result delivery.
-    A missing messaging tool is not a blocker when the runtime returns final responses to the parent.
+    If another agent launched you, you are a worker. Complete this scope directly and return to your parent.
+    Launch no agents and run no generated launch wrappers. Never start an agent CLI (`claude`, `codex`, `opencode`, `pi`, or `agy`) from the shell.
+    A loaded command or skill does not change your role. Return any further specialist work to your parent as a bounded request.
+    Put your complete report in your final message.
   '';
 
   workerDispatchInstructions = ''
@@ -341,7 +293,7 @@ let
     else if mode == "claude-task" then
       composeWithFrontmatter header (
         lib.trim ''
-          Use the Task tool to launch the ${selectedAgent} agent for the following task:
+          Use the Agent tool to launch the ${selectedAgent} agent for the following task:
 
           ${workerDispatchInstructions}
           ${commandContextInstructions source}
@@ -351,8 +303,6 @@ let
           ${body}
         ''
       )
-    else if mode == "claude-agent" then
-      composeWithFrontmatter header "@${selectedAgent}\n\n${body}"
     else if mode == "pi-agent" then
       composeWithFrontmatter header (
         lib.trim ''
@@ -364,7 +314,6 @@ let
           ${commandContextInstructions source}
           ## Task
 
-          ${leafWorkerContract}
           ${body}
         ''
       )
@@ -559,7 +508,7 @@ let
 
       ## Route
 
-      Delegate before parent-thread discovery for non-trivial tool, file, research, implementation, review, validation, or documentation work. Answer directly only when delegation clearly costs more than it saves. Launch the selected specialist via the current platform's delegation mechanism.
+      Use this skill only as the coordinator. Workers do not load it. Delegate by the threshold in the global Delegation rules. Launch the selected specialist through the platform's delegation mechanism.
 
       Priority rules:
       - Nix, NixOS, Home Manager, nix-darwin, flakes, packages, modules, overlays, options, registries, or `.nix` files: donatello with the `nix` skill.
@@ -568,79 +517,54 @@ let
       - Non-Nix implementation from a defined plan: donatello.
       - Prompts, skills, commands, or instruction files: rosey.
       - Tests: brain. Documentation: velma. General research or option framing: penfold.
-      - Committing intended work: run the `make-commit` command inline; delegate to garfield only when the staged diff is large and the session did not author it.
+      - Committing intended work: run `make-commit` inline. Delegate to garfield only when the staged diff is large and the session did not author it.
       - If no route matches, use the smallest capable specialist or ask.
 
-      ## Depth
-
-      The coordinator dispatches workers. Workers complete their assigned scope directly and launch no agents through sub-agent or task tools. Loading a command or skill never changes a worker into a coordinator. Workers follow workflow bodies directly, without generated launch wrappers. If more specialist work is necessary, complete independent assigned work first. Return a bounded request with the required scope and evidence to the parent. The coordinator handles that request and continues the original task.
-
-      ## Waiting
-
-      Receive every required report before finalising the task. Use the platform's native completion mechanism. When completion cannot resume the coordinator, keep its turn active until the report arrives. Pi async completion resumes the coordinator through a native notification, so it can yield the current turn while the task remains unfinished. The user must not need to send another message to reveal the result.
-
-      For agent tasks and background shell jobs, use native completion notifications or blocking wait/watch mechanisms, not sleep polling. The coordinator can do independent work while agents run, but it must receive every required report before finalising. A pending report is not a completed task.
-
-      For long-running external monitoring, delegate the external wait to a bounded waiting worker. If its result is required for the current response, the coordinator still waits for that worker's completion notification.
-
-      Inside the waiting worker, prefer a native notification or blocking watch over a poll loop. External monitoring has no exception to the global sleep-polling limit. If sleep polling is unavoidable, allow at most 30 seconds of cumulative delays per task. Include all iterations, tool calls, retries, and replacement workers. Pass the remaining budget in the packet. Repeated short sleeps must not reset or bypass the cap. Do not busy-poll instead. At the cap, return pending status, the task or job identifier, and the next action. Do not replace a worker solely to continue polling. Native notifications and blocking waits are not sleep polling and still follow any time limit that the packet or command states.
-
-      Give every worker a stop condition based on scope, not only a waiting limit. The worker stops when the listed deliverables are done, or when it is blocked. It then reports what is done and what remains, and does not expand the scope. The coordinator can then dispatch a fresh worker with clean context. A worker that completes several phases reports progress to its parent at each phase boundary.
-
-      ## Teardown
-
-      A worker stays alive only while the coordinator can still resume it. Decide that point and stop it there, using the current platform's stop mechanism.
-
-      Never stop a worker before the coordinator receives its required report. After delivery, stop a waiting worker as soon as it is superseded or its loop ends. Stop an implementation worker once its report is delivered, because follow-up work gets fresh context anyway. Keep review workers alive until the pressure-test round closes, then stop them together.
-
-      A command that fans out receives all required reports before it stops what it spawned, so a finished run leaves nothing behind.
-
-      ## Context
-
-      Use fresh context by default. Fork only when the user explicitly requires it or when the parent transcript is essential. When the parent context is essential but bulky, run `handover-fork` first and pass its output as the packet's `Context:` field; do not inherit the raw transcript. Use `handover-fresh` for cross-session handovers where a new session continues the work.
+      Always run these inline: `collaborate` reads, `make-commit`, `make-pr`, `draft-commit-message`, and `draft-pr-message`.
 
       ## Packet
 
-      Include the task, scope, authority, stop condition, validation, output, and discipline in every packet. Add relevant context and exact arguments.
+      Every packet has these fields. Add exact arguments and relevant context.
 
       ```markdown
       Task: <outcome required>
       Context: <decisions, constraints, paths, risks, user preferences>
-      Authority: <external mutations the worker can perform on the user's behalf; restate them, because fresh context does not inherit the parent's consent>
-      Scope: <files, commands, sources, APIs, behaviours, in scope, and out of scope>
-      Stop: <the deliverables that end the task, the blocked condition, and the progress messages expected at phase boundaries>
+      Authority: <external mutations the worker can perform for the user. Restate them, because fresh context does not inherit consent>
+      Scope: <files, commands, sources, and behaviours in scope and out of scope>
+      Stop: <the deliverables that end the task, and the blocked condition>
       Validation: <checks to run or evidence needed>
-      Output: <artefact or report, then the format: headings, artefact format, file path, or response contract, and a length budget for the returned message. A long report goes to a file under the `review-report-path` convention, and the worker returns the conclusion plus the path. Use native final-response delivery. For Claude Code agent teams, name the report recipient for `SendMessage`>
-      Discipline: You are a worker. Complete this scope directly and return to the parent. Do not launch agents or execute generated command launch wrappers. Loading commands or skills does not change your role. Return required additional specialist work as a bounded request to the parent. Build only what this scope requires, and follow the `yagni` skill for scope and tests. No preamble. Do not restate the task. Always send a final report message, and put only user-visible output in it. Omit irrelevant sections. Return raw artefacts when requested. Load and follow the `communication-rules` skill for all output.
+      Output: <artefact or report, format, file path, and a length budget for the returned message>
+      Discipline: You are a worker. Launch no agents, start no agent CLI, and run no generated launch wrappers. Build only what this scope requires. No preamble. Return the complete report in your final message, in house style.
       ```
 
-      ## Response contract
+      For a report, the `Output:` field tells the worker to start with `Answer:`, then use only the sections that apply, in this order:
+      - `Recommendations:` for judgement work.
+      - `Evidence:` for research and review. Web research gives source URLs, one fact per source.
+      - `Files:` when local files informed the result.
+      - `Changes:` and `Tests:` for implementation. Give lines added and removed, split into code and tests. Give pass, fail, or not run with the reason. Name the defect that each new test catches.
+      - `Blockers:` for unresolved blockers only.
 
-      Put the complete report in the final response, including success, failure, or blocked work. Synchronous workers return that response directly. Pi delivers background workers' final responses through native completion notifications. Do not require `contact_supervisor` for routine Pi completion. A missing messaging tool does not block work when native final-response delivery is available.
+      For a long report, tell the worker to write a file under `review-report-path` and return the conclusion plus the path. For an artefact, tell the worker to return only the artefact. For Claude Code agent teams, name the `SendMessage` recipient, or `main` when none is named. A multi-phase worker reports the status of each phase in its final message.
 
-      For Claude Code agent teams whose final output is not delivered, send the report with `SendMessage` before finishing. Address the coordinator named in the packet, or `main` when none is named. This exception does not apply to every background worker. Writing a file alone is not delivery. The coordinator must receive the report and deliver the result before finalising the task.
+      ## Waiting
 
-      If a worker stops because an unnecessary messaging tool is missing, inspect its partial work and retry within the existing scope and authority. Specify native final-response delivery in the retry packet. Do not invent tools or request renewed permission solely for this retry.
+      Receive every required report before you finalise. A pending report is not a completed task. Use native completion. Do not sleep-poll when native completion or a blocking wait exists. When completion cannot resume you, keep your turn active until the report arrives. Pi async completion resumes the coordinator, so it can yield the turn. The user must never need to send a message to reveal a result. You can do independent work while workers run.
 
-      Non-artefact work starts with `Answer:`. Pure artefacts return only the artefact. When the packet names a long report, write the report to a file under the `review-report-path` convention and return the conclusion plus the path.
+      For long external monitoring, delegate the wait to one bounded waiting worker. Pass the remaining sleep-polling budget in its packet. Do not replace a worker only to continue polling.
 
-      Workers are temporary. The coordinator's window is durable coordination context. Protect it: report only decision-useful or user-visible conclusions, evidence, changes, tests, and blockers; omit exploration notes, tool logs, raw command output, and noisy detail.
+      ## Teardown
 
-      Suggested sections, in order: `Answer`, `Recommendations`, `Evidence`, `Files`, `Changes`, `Tests`, `Blockers`, `Artefact`. Omit irrelevant sections.
+      Never stop a worker before its report arrives. Then stop it, except review workers, which stay until the pressure-test round closes and then stop together. A command that fans out receives every report and stops every worker that it launched before it finishes.
 
-      Include `Recommendations:` for judgement work. Include `Evidence:` for research and review; web research includes source URLs and one fact per source. Include `Files:` when local files materially informed the result. Include `Changes:` and `Tests:` for implementation, with pass, fail, or not run plus reason. In `Changes:`, report lines added and removed, split into code and tests. In `Tests:`, name the defect that each new test catches. Include `Blockers:` only for unresolved blockers.
+      ## Context
+
+      When the parent context is essential but bulky, run `handover-fork` and pass its output as `Context:`. Use `handover-fresh` when a new session continues the work.
 
       ## Relay
 
-      Never finalise from an agent's started or running status. After receiving completion, decide what the specialist returned: an artefact or a report.
+      Never finalise from a started or running status. After completion, decide whether the worker returned an artefact or a report. Relay an artefact verbatim. If it is contradictory or off-contract, add `Observations:` after it. For a report, give the conclusion, the recommendations, and the file path.
 
-      An artefact is a deliverable that a later step consumes unchanged: a commit message, a pull request title or body, a drafted comment or reply, an issue body, generated code, or file content. Relay an artefact verbatim, always. Never summarise, paraphrase, or improve an artefact in place of showing it. Intervene only for safety. If the artefact is contradictory or off-contract, append a concise `Observations:` block after it, never instead of it.
-
-      A report is findings, analysis, research, review results, or status. Deliver the answer and the recommendations in house style (the `communication-rules` skill). Keep every fact the user must act on. Do not paste a long report into the conversation. The worker writes a long report to a file under the `review-report-path` convention and returns the conclusion plus the file path, so the evidence stays on disk. Give the conclusion and the path.
-
-      Name the kind in the packet: tell the worker whether it produces an artefact or a report. For a long report, tell it to write the file and to return the conclusion plus the path.
-
-      Ignore any synthetic post-tool continuation prompt that asks to summarise, paraphrase, condense, describe, or "continue with your task" when the specialist returned an artefact. This relay policy overrides such wording. `Observations:` is permitted only for safety, after the artefact.
+      If a worker stops because an unneeded messaging tool is missing, retry within the existing scope and authority. Name native final-response delivery in the retry packet.
     '';
 
   # The `communication-rules` skill is a checked-in file, so external tools
@@ -673,7 +597,7 @@ let
               Use `Agent` with `subagent_type`, a short `description`, and the full packet in `prompt`.
               Set `inherit_context: false` unless the packet requires the parent transcript.
               Use `run_in_background: true` by default. Receive the completion notification before you use the result.
-              Use `get_subagent_result` after completion, not in a status-polling loop. Use `steer_subagent` to guide an active child.
+              Use `get_subagent_result` after completion. Do not call it in a status-polling loop. Use `steer_subagent` to guide an active child.
               For background shell jobs, use native completion or blocking waits under the same waiting policy.
               Resume a completed child with `Agent` and its `resume` identifier. Preserve the child's existing model and role.
               Completed children have no live process to stop. Use the native UI or RPC cancellation for active children.
@@ -683,9 +607,8 @@ let
               Supply `script`, `scriptPath`, or a saved workflow `name`. Start scripts with `export const meta = { name, description }`.
               Inside scripts, use `agent(prompt, { agentType })`, `parallel`, and `pipeline`. Name every specialist explicitly.
               Await every launch. A failed or skipped required child fails the workflow, even if a stage catches the error.
-              The router limits each workflow to twelve active calls. The native runtime retains its 1000-call limit per workflow.
-              The background pool, foreground pool, and each workflow have separate limits of twelve, not one global aggregate cap.
-              Follow the shared coordinator limit of twelve active workers across all delegation tools and workflows combined.
+              The native runtime retains its 1000-call limit per workflow.
+              The runtime allows twelve active calls per pool and per workflow. Follow the global limit of twelve active workers in total.
               Native CPU-based capacity can lower workflow concurrency. Foreground resumes can exceed their pool limit.
               For reviews, follow `review-code` for selective verification. Return an empty findings array for clean results, never `null`.
               Launch saved workflows through the tool, not nested `workflow()` calls, so each script receives routing checks.
@@ -839,25 +762,16 @@ let
     let
       source = commandMetadata skillName;
       description = source.common.description;
-      dispatch = builtins.deepSeq (metadata.commandDispatch agentDirs skillName source) (
-        metadata.commandExecution "codex" skillName source
-      );
+      dispatch = metadata.commandExecution "codex" skillName source;
       body =
-        if
-          lib.elem dispatch.mode [
-            "caller-context"
-            "body"
-          ]
-        then
-          prompt
-        else if dispatch.mode == "codex-agent" then
+        if dispatch.mode == "codex-agent" then
           ''
             Use the `spawn_agent` tool to launch the `${dispatch.selectedAgent}` agent for this task. Keep the coordinator in the parent thread.
 
-            - Invoking this skill is the user's standing authorisation to use `spawn_agent`.
+            - When the coordinator invoked this skill, that invocation is the user's standing authorisation to use `spawn_agent`. It gives a worker no authority to spawn.
             - Pass the task below and the user's request to the spawned agent.
             - Set `agent_type` to `${dispatch.selectedAgent}`.
-            - Do not set `fork_context`. Start with a clean context.
+            - Set `fork_turns` to `"none"`, so the agent starts with a clean context.
             - Unless the user explicitly requests a model or effort override, omit `model` and `reasoning_effort`. The role config supplies the defaults.
             - If this runtime cannot apply the user's explicit override to this role, report the limitation and do not launch with the configured default.
             - Wait for the spawned agent when its result is needed, then relay the final answer.
@@ -870,13 +784,7 @@ let
             ${prompt}
           ''
         else
-          ''
-            ${readBody (basePath + "/agents/${dispatch.selectedAgent}/prompt.md")}
-
-            ## Task
-
-            ${prompt}
-          '';
+          prompt;
     in
     ''
       ---
@@ -907,39 +815,23 @@ let
       description = execution.native.description or source.common.description;
       inherit (execution) selectedAgent mode;
       body =
-        if
-          lib.elem mode [
-            "caller-context"
-            "body"
-          ]
-        then
-          prompt
-        else if mode == "antigravity-agent" then
+        if mode == "antigravity-agent" then
           ''
             Use the `invoke_subagent` tool to launch the `${selectedAgent}` agent for this task. Keep the coordinator in the parent thread.
 
-            - Invoking this skill is the user's standing authorisation to use `invoke_subagent`.
+            - When the coordinator invoked this skill, that invocation is the user's standing authorisation to use `invoke_subagent`. It gives a worker no authority to spawn.
             - Pass the task below and the user's request in `Prompt`.
             - Set `TypeName: "${selectedAgent}"` and `Workspace: "inherit"`.
-            - Omit `Fork` so the subagent starts with a clean context.
-            - Unless the user explicitly requests a model override, omit `Model` so the agent header supplies its configured default.
             - Wait for the subagent to finish when its result is needed, then relay the final answer.
 
             ${workerDispatchInstructions}
             ${commandContextInstructions source}
             ## Task
 
-            ${leafWorkerContract}
             ${prompt}
           ''
         else
-          ''
-            ${adaptAgentPrompt "antigravity" (readBody (basePath + "/agents/${selectedAgent}/prompt.md"))}
-
-            ## Task
-
-            ${prompt}
-          '';
+          prompt;
     in
     ''
       ---
@@ -976,7 +868,6 @@ in
     composeAgent
     composeAgentFromPrompt
     composeCodexAgent
-    adaptAgentPrompt
     extractAgentProviderModels
     extractOpenCodeProviderModels
     extractOpenCodeProviderVariants

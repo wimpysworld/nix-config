@@ -4,18 +4,19 @@ Comment-quality pass over $1. Polish ensures comments are accurate and good enou
 
 Default $1 to the working tree's changed files; if there are none, the whole tree. $2 narrows scope (a subtree, a symbol, or "all").
 
+### Fan-out
+
+<!-- include: project-fan-out -->
+
 ### Workflow
 
 1. Read `communication-rules` first unless its complete, current instructions are in this context. Apply it before writing anything
 2. Read `contribution-voice` first unless its complete, current instructions are in this context. Apply it. Comments ship in the repository under the user's name, and its cut pass is what the Improve rules below ask for. Name the skill in every worker packet. Require its complete, current instructions in each worker's own context before dependent work
 3. Resolve $1 to a file set; apply $2 as a filter
-4. If the set spans multiple directories: Delegate to a wide fan-out of workers, in parallel where possible. Split by subdirectory, recursing into every nested subdirectory, not only top-level ones. First-party code only: exclude git submodules. Each worker runs this same comment-polish pass over its own directory; the parent aggregates the per-file counts
-
-   The coordinator alone plans and dispatches this command's work. Workers complete their assigned area and return directly. They never launch agents or invoke orchestrating commands.
-
+4. If the set spans multiple directories, fan out to `donatello` workers, per **Fan-out**. Each worker returns its per-file counts
 5. Read each file and classify every comment: correct, improve, preserve, or remove
 6. Edit comments only; leave code untouched
-7. Run the project's formatter and tests to prove behaviour is unchanged
+7. Run the project's formatter and tests once, after every edit, to prove behaviour is unchanged. A worker that another agent launched skips this step and reports its edited files. The coordinator runs this step once, after every worker completes
 8. Report per-file counts plus any behavioural concern you refused to touch
 
 ### Correct - fix inaccuracy first

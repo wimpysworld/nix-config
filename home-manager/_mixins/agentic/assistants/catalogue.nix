@@ -25,12 +25,9 @@ let
     {
       caller-context = "Caller context";
       claude-task = "Task worker: ${agent}";
-      claude-agent = "@${agent} prefix";
       pi-agent = "Agent worker: ${agent}";
       codex-agent = "spawn_agent: ${agent}";
-      codex-inline = "Inline persona: ${agent}";
       antigravity-agent = "invoke_subagent: ${agent}";
-      antigravity-inline = "Inline persona: ${agent}";
       opencode-subagent = "Native subagent: ${execution.native.agent or "client selection"}";
       body =
         if execution.native ? agent then
@@ -332,7 +329,7 @@ let
           ]
         ) clients
       ) agentRecords
-      + "\n## Agent model defaults\n\nThese are declared agent defaults, not command or caller model assignments. Unset values leave runtime fallback unchanged. Provider routes depend on the active inference provider. OpenCode provider routes apply only to direct-root native subagent children, not direct slash-command bindings. Explicit supported overrides take precedence. Inline personas do not apply agent model defaults.\n\n"
+      + "\n## Agent model defaults\n\nThese are declared agent defaults, not command or caller model assignments. Unset values leave runtime fallback unchanged. Provider routes depend on the active inference provider. OpenCode provider routes apply only to direct-root native subagent children, not direct slash-command bindings. Explicit supported overrides take precedence.\n\n"
       + row [
         "Agent"
         "Client"

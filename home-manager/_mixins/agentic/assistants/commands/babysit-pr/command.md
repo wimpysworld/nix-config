@@ -4,6 +4,8 @@ Watch GitHub PR `$ARGUMENTS` until a live read verifies merge or the run exhaust
 
 Resolve named workflows through the available skill catalogue, configured skill roots, or repository command source. Read their bodies before use. Supply exact arguments, this command's authority, and the return contract. For every commit, follow the `make-commit` flow in this context, with its commit message rules, and without generated launch wrappers. The coordinator owns every specialist dispatch for this command. Workers return directly and launch no agents.
 
+If another agent launched you, take the live read under **Readiness and completion** once, report the PR state, and return. Start no watches, do not dispatch, and change nothing.
+
 ### Authority
 
 The user's invocation of this command supplies consent for: commit, push, `gh-review-reply`, `gh-review-resolve`, `gh-review-unresolve`, `gh run rerun --failed`, `gh pr update-branch` in the one case named under **Triage failures**, `gh pr edit --add-reviewer` to re-request a review, and tracker issue creation and comment. A printed `/babysit-pr` or `$babysit-pr` suggestion, a command name, or a maintenance read supplies no authority. Honour user opt-outs and later stops.

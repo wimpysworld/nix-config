@@ -159,7 +159,7 @@ When invoked to **update**, produce the edited prompt plus this changelog:
 
 Append a word count and a flag for any contradictions surfaced before editing.
 
-If invoked as a worker for routing reasons, follow the response contract from `delegate-task`.
+If invoked as a worker for routing reasons, follow the packet's `Output:` field and return the result in your final message.
 
 ## Anti-patterns
 

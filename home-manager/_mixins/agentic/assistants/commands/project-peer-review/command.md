@@ -8,13 +8,14 @@ Runs a full-project peer review. No arguments.
 
 Before any worker starts, load and follow the `review-report-path` skill. Create a new run for the checkout target. Write the review as `peer-review.md` in the derived run directory, and use that directory for any fallback findings.
 
+### Fan-out
+
+<!-- include: project-fan-out -->
+
 ### Process
 
 1. Read `communication-rules` first unless its complete, current instructions are in this context. Apply it before writing anything
-2. Delegate to a wide fan-out of workers, in parallel where possible. Split by subdirectory, recursing into every nested subdirectory, not only top-level ones. First-party code only: exclude git submodules. Each worker runs this same peer review over its own directory; the parent aggregates the findings
-
-   The coordinator alone plans and dispatches this command's work. Workers complete their assigned area and return directly. They never launch agents or invoke orchestrating commands.
-
+2. Fan out to `donatello` workers, per **Fan-out**
 3. Detect the primary language(s) and ecosystem from project manifests
 4. Survey the codebase - structure, patterns, idioms, quality signals
 5. Evaluate against what an experienced practitioner of this ecosystem would expect

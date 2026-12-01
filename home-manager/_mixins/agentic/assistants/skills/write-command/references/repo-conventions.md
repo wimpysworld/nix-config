@@ -18,15 +18,15 @@ After additions, removals, metadata changes, or routing changes, run `just updat
 
 ## Claude Code dispatch
 
-For specialist commands with `[compose] agent = "<name>"`, the composer dispatches through Claude's Task tool by default. Omitted `[compose.claude] use-task` means `true`. Explicit `use-task = false` selects the inline `@<name>` prepend without a child launch. Do not write either wrapper into `command.md`.
+For specialist commands with `[compose] agent = "<name>"`, the composer dispatches through Claude's Agent tool. Do not write the wrapper into `command.md`.
 
-Shared `caller-context = true` suppresses this prepend and all provider launch wrappers. Commands retain the caller's context and persona. OpenCode caller-context output omits `agent` and forces `subtask: false`.
+Shared `caller-context = true` suppresses all provider launch wrappers. Commands retain the caller's context and persona. OpenCode caller-context output omits `agent` and forces `subagent: false`.
 
 ## Worker dispatch wrappers
 
-The composer owns launch instructions and the worker contract. Keep these out of command source bodies. Generated wrappers name the native tool: Claude `Task`, Pi `subagent`, or Codex `spawn_agent`.
+The composer owns launch instructions and the worker contract. Keep these out of command source bodies. Generated wrappers name the native tool: Claude `Agent`, Pi `Agent` with `subagent_type`, Codex `spawn_agent`, or Antigravity `invoke_subagent`.
 
-The parent supplies a bounded packet with scope, exact arguments, existing authority, stop condition, validation, and output contract. The child's task includes the worker contract and workflow body, without a generated launch wrapper. The child works directly, launches no agents, and returns to the parent. The coordinator handles requests for further specialist work and continues the original task.
+The parent supplies a bounded packet with scope, exact arguments, existing authority, stop condition, validation, and output contract. The child receives the worker contract and the workflow body, without a generated launch wrapper. Pi and Antigravity children receive the contract in their agent prompt, not in the task. The child works directly, launches no agents, and returns to the parent. The coordinator handles requests for further specialist work and continues the original task.
 
 ## OpenCode `/init` override
 
@@ -44,6 +44,6 @@ Retired provider headers are removed. Retired `description.txt` files remain unc
 
 Codex receives every command as a manual-only command-derived skill. Users invoke `$name`. The composer emits `agents/openai.yaml` with `policy.allow_implicit_invocation: false` for every command, including secret bodies. The command policy is mandatory and does not change ordinary skill policies.
 
-Agent-bound specialist commands use `spawn_agent` with the selected agent role by default, without a command-specific role. Set `[compose.codex] spawn-agent = false` to embed the selected agent prompt in the caller's context. Shared `caller-context = true` takes precedence and emits neither the agent persona nor the spawn wrapper. For nested workflows, follow the source body directly or dispatch it from the coordinator. Do not execute a generated launch wrapper inside a worker. Resolve installed instructions through the available catalogue or configured skill roots, not a fixed home path.
+Agent-bound specialist commands use `spawn_agent` with the selected agent role, without a command-specific role. Shared `caller-context = true` emits neither the agent persona nor the spawn wrapper. For nested workflows, follow the source body directly or dispatch it from the coordinator. Do not execute a generated launch wrapper inside a worker. Resolve installed instructions through the available catalogue or configured skill roots, not a fixed home path.
 
 Codex does not substitute `$ARGUMENTS` or positional placeholders in these skills. Map the user's accompanying text to the body's declared arguments. New Codex-only reference guidance belongs in a native skill.

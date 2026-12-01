@@ -1,19 +1,20 @@
 ## Code Security Audit
 
-Run a full-project code security audit. Take no arguments. Use wide worker fan-out and write only the report at the derived path below.
+Run a full-project code security audit. Take no arguments. Fan out to workers and write only the report at the derived path below.
 
 ### Report Location
 
 Before any worker starts, load and follow the `review-report-path` skill. Create a new run for the checkout target. Write the report as `code-security-audit.md` in the derived run directory, and use that directory for any fallback findings.
 
+### Fan-out
+
+<!-- include: project-fan-out -->
+
 ### Operating rules
 
 1. Read `communication-rules` first unless its complete, current instructions are in this context. Apply it before writing anything.
 2. Use the report path derived before fan-out.
-3. Delegate to many workers, in parallel where useful. Split by directory, concern, language, or attack surface. Exclude git submodules. The parent aggregates findings.
-
-   The coordinator alone plans and dispatches this command's work. Workers complete their assigned area and return directly. They never launch agents or invoke orchestrating commands.
-
+3. Fan out to `dibble` workers, per **Fan-out**. Areas can also split by concern, language, or attack surface.
 4. Ask only when the audit scope or threat model is unclear.
 5. This command may read source files, run the Bash checks below, and write the report at the derived path. Do not edit source files or stage changes.
 6. Default threat model: an external unauthenticated attacker. Record any different assumption.

@@ -2,7 +2,7 @@
 
 Use the smallest portable set. Add fields only when a target needs them.
 
-Repository `[compose] caller-context = true` keeps execution in the caller's context across all four clients. It overrides provider launch controls. See `SKILL.md` for the caller-context decision rule and the Codex persona distinction.
+Repository `[compose] caller-context = true` keeps execution in the caller's context across all four clients. See `SKILL.md` for the caller-context decision rule.
 
 ## Current Codex command contract
 
@@ -20,7 +20,7 @@ This matrix describes native capabilities, not repository routing policy. This r
 | `argument-hint` | yes | inferred from `$N`/`$ARGUMENTS` in body | yes | yes |
 | `model` | yes (`sonnet`/`opus`/`haiku`/full id) | yes; ignored on ≤0.6.4 | no | no |
 | `allowed-tools` | yes, with `Bash(cmd:*)` filters | no | no | no |
-| `agent` binding | repo Task wrapper by default, explicit inline exception | yes | no | no |
+| `agent` binding | repo Agent tool wrapper | yes | no | no |
 | `subtask` (fresh context) | no native field, wrapper-dependent | `subtask: true` forces; default depends on bound agent | no native field, wrapper-dependent | no |
 | `disable-model-invocation` | yes | no | no | no |
 
@@ -55,7 +55,7 @@ Rule for shared shims: use `$ARGUMENTS` for the full user text. On Codex, map th
 
 ## OpenCode `subtask` semantics
 
-Source tables use `subtask`. The composer emits OpenCode's current `subagent` field.
+This repository does not set `subtask` in source. The composer derives OpenCode's current `subagent` field.
 
 Default behaviour:
 
@@ -64,7 +64,7 @@ Default behaviour:
 
 `subtask: true` forces subagent invocation even when the bound agent is `mode: primary`. `subtask: false` keeps execution in the caller's session even when the bound agent is a subagent (spec-honoured; sst/opencode#10431 reports it ignored on some builds).
 
-Claude Code and Pi have no native equivalent field. Their command bodies stay in the caller's session unless a wrapper dispatches to an agent. Loading a skill does not itself launch an agent. Agent-bound Claude specialist commands use a Task wrapper when `[compose.claude] use-task` is omitted or `true`. Explicit `false` selects an inline `@agent` prepend without a child launch. Shared `caller-context = true` suppresses those wrappers and removes OpenCode's agent binding while forcing `subtask: false`.
+Claude Code and Pi have no native equivalent field. Their command bodies stay in the caller's session unless a wrapper dispatches to an agent. Loading a skill does not itself launch an agent. Agent-bound Claude specialist commands use an Agent tool wrapper. Shared `caller-context = true` suppresses that wrapper and removes OpenCode's agent binding while forcing `subagent: false`.
 
 ## OpenCode `model:` honouring
 

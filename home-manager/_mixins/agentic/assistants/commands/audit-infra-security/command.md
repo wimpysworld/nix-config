@@ -10,20 +10,18 @@ workflows, or runtime state.
 
 Before any worker starts, load and follow the `review-report-path` skill. Create a new run for the checkout target. Write the report as `infra-security-audit.md` in the derived run directory, and use that directory for any fallback findings.
 
+### Fan-out
+
+<!-- include: project-fan-out -->
+
 ### Flow
 
 1. **Prepare**
    - Read `communication-rules` first unless its complete, current instructions are in this context. Apply it before writing anything.
    - Use the report path derived before fan-out.
 2. **Fan-out**
-   - Delegate to a wide fan-out of workers, in parallel where possible.
-     Split by directory, concern, tool, platform, or attack surface so each
-     worker has a small audit surface. Recurse into nested directories when
-     useful. First-party infrastructure only; exclude git submodules. Each
-     worker runs this audit over its own area; the parent aggregates findings.
-   - The coordinator alone plans and dispatches this command's work. Workers complete their
-     assigned area and return directly. They never launch agents or invoke
-     orchestrating commands.
+   - Fan out to `batfink` workers, per **Fan-out**. Areas can also split
+     by concern, tool, platform, or attack surface.
 3. **Scope and threat model**
    - Inventory first-party Terraform/HCL, Kubernetes, Docker/Compose, GitHub Actions, Nix, Helm, secrets, DNS, TLS, storage, logging, IAM, network, and supply-chain config.
    - Map trust boundaries: internet to edge, edge to service, service to data store, CI/CD to cloud, build to deploy.
@@ -53,7 +51,7 @@ Before any worker starts, load and follow the `review-report-path` skill. Create
    - Blast radius: trace each viable path from entry point to data, admin rights, persistence, and cross-environment spread.
 
 6. **Finding format and severity**
-   Use Batfink's Shield Assessment format. For each Exposed or Weakened finding include:
+   Use this Shield Assessment format. For each Exposed or Weakened finding include:
    - **Title** - `file:line`
    - **Severity:** Exposed (Critical) or Weakened (Warning)
    - **Risk:** What an attacker gains.

@@ -12,6 +12,8 @@ Read `contribution-voice` first unless its complete, current instructions are in
 
 Steps 1-6 prepare a read-only proposal. Do not call mutation tools before approval at step 7.
 
+If another agent launched you, run steps 1-6 read-only, return the proposal and any open question verbatim, and stop. Do not dispatch, and do not call a mutation tool.
+
 **1. Plan scheduling, when asked.** When the user names issues to pull into the cycle, propose the cycle change for each issue. Propose Todo only when the user asks for that state. Propose no other field changes. Include these proposed additions in step 2 without changing their cycles.
 
 **2. Gather the work.** Call `list_issues` with the resolved team, `assignee: "me"`, and the cycle. Request `title`, `url`, `status`, `estimate`, `priority`, `project`, and `description`. Also read the proposed additions from step 1. Combine additions assigned to the user in the resolved team with the cycle issues, without duplicates. Read every description in full. The ordering evidence lives in the issue bodies, not in the fields.

@@ -135,7 +135,7 @@ After additions, removals, metadata changes, or routing changes, run `just updat
 
 Use `[common]` for shared metadata and provider tables for native non-model fields. Missing provider tables mean no overrides, not disabled output.
 
-Select an agent explicitly with `[compose] agent` in `command.toml`. Commands do not inherit an agent from a directory. Maintenance ownership does not select the agent or grant execution authority. Set `[compose] caller-context = true` when execution must retain the caller’s context and persona. This repository switch takes precedence over provider dispatch controls. It grants no coordinator authority. Use the role vocabulary in `instructions/global.md` and the authoring guidance in `skills/write-command/SKILL.md`.
+Select an agent explicitly with `[compose] agent` in `command.toml`. Commands do not inherit an agent from a directory. Maintenance ownership does not select the agent or grant execution authority. Set `[compose] caller-context = true` when execution must retain the caller’s context and persona. It grants no coordinator authority. Use the role vocabulary in `instructions/global.md` and the authoring guidance in `skills/write-command/SKILL.md`.
 
 Keep generated launch wrappers out of source prompts. Preserve the composer’s worker contract when changing dispatch.
 

@@ -134,7 +134,7 @@ When invoked to **create**, produce `header.toml` and body-only `SKILL.md` in th
 
 When invoked to **update**, produce the changed metadata, `SKILL.md`, and references in fenced blocks plus a brief changelog: `Changed`, `Rationale`. Preserve unchanged sections verbatim.
 
-If invoked as a worker for routing reasons, follow the response contract from `delegate-task`: start non-artefact work with `Answer:`; return raw artefacts only when the artefact is the deliverable.
+If invoked as a worker for routing reasons, follow the packet's `Output:` field: start non-artefact work with `Answer:`; return raw artefacts only when the artefact is the deliverable.
 
 ## References
 

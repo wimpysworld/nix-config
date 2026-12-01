@@ -102,7 +102,7 @@ Agent prompts inherit the global constraints and add specialisation. Commands se
 
 ## Global Instructions
 
-`instructions/global.md` has no persona. It tells the coordinator to use `delegate-task` before parent-thread exploration for non-trivial tool, file, research, implementation, review, validation, or documentation work.
+`instructions/global.md` has no persona. It tells the coordinator to delegate large, parallel, specialist, or review work, and to load `delegate-task` for routing and packets. Workers do not load `delegate-task`.
 
 The coordinator must keep at most twelve workers active across all delegation tools and workflows combined, and wait for capacity before another launch.
 This aggregate rule is guidance, not a shared scheduler. Workers cannot launch agents.
@@ -110,7 +110,7 @@ This aggregate rule is guidance, not a shared scheduler. Workers cannot launch a
 | Client | Native limit | Scope |
 | --- | --- | --- |
 | Claude Code | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS = "12"` | Concurrent subagents, with spawn depth one. No total-spawn setting is configured. |
-| Codex | `agents.max_concurrent_threads_per_session = 12` | Open child threads per session, not only active workers, with depth one. |
+| Codex | `agents.max_concurrent_threads_per_session = 12` | Open child threads per session, not only active workers. `agents.max_depth` does not limit V2 models, so depth one relies on the worker contract and a `PreToolUse` hook that denies `spawn_agent` inside a sub-agent. |
 | Pi | `maxConcurrent = 12`, `maxConcurrentForeground = 12` | Separate direct pools, with depth one. Each workflow has a separate twelve-call active limit and the native 1000-call total cap. |
 | OpenCode | No supported native worker concurrency setting | Shared aggregate guidance applies. Specialist `subagent` access remains denied. |
 | Antigravity | No supported native worker concurrency setting | Shared aggregate guidance applies. Specialists project `mainAgent: false` and `subagent: true`. |
@@ -251,7 +251,7 @@ The [OpenCode router](../opencode/README.md#provider-routing) installs whenever 
 
 `compose.nix` reads `command.toml` for each command and `header.toml` for each agent, skill, or instruction source. It projects metadata into each client's native format.
 
-OpenCode receives native V2 metadata. The projection converts source aliases `prompt`, `disable`, `permission`, `options`, and `subtask` to their native fields.
+OpenCode receives native V2 metadata. The projection converts source aliases `prompt`, `disable`, `permission`, and `options` to their native fields. Command `[opencode]` tables cannot set `subtask` or `subagent`. Use `compose.agent` for a fresh subagent or `caller-context` to keep the caller.
 Permission maps retain their generated key order, with native permission arrays appended unchanged. Worker `task` denies become `subagent` denies.
 Use `routing.opencode.variant` with a model to emit `provider/model#variant`. OpenCode loads an agent's Markdown body as its `system` prompt.
 V2 does not run language servers. OpenCode users must run the installed `semgrep` command through the existing `semgrep` skill for security checks.
@@ -261,7 +261,6 @@ V2 does not run language servers. OpenCode users must run the installed `semgrep
 | `[common]` | Shared description and argument hint. Skills also declare `name`, optional `license`, `compatibility`, and `metadata`. |
 | `[claude]`, `[opencode]`, `[codex]`, `[pi]`, `[antigravity]` | Native non-model fields, such as permissions, tools, and context settings. |
 | `[compose]` | Repository agent binding through `agent`, or caller-context execution through `caller-context = true`. |
-| `[compose.claude]`, `[compose.codex]`, `[compose.pi]`, `[compose.antigravity]` | Repository controls `use-task` and `spawn-agent`. |
 | `[compose.coordinator]` | Optional `before-launch` and `after-return` prose for launch wrappers, not native metadata. |
 | `[routing.claude]`, `[routing.codex]` | Agent model and effort defaults. |
 | `[routing.antigravity]` | Agent model tier defaults: `inherit`, `flash_lite`, `flash`, or `pro`. |
@@ -281,29 +280,27 @@ Put text that several bodies share in `fragments/<name>.md`, a kebab-case Markdo
 
 Claude Code agent prompts end with the house style, as Pi and Antigravity prompts do.
 
-Pi composition routes through `compose.composeAgentFromPrompt "pi"` and `compose.composeCommandFromPrompt "pi"`. Antigravity agent composition routes through `compose.composeAgentFromPrompt "antigravity"` and `compose.adaptAgentPrompt "antigravity"`, appending the worker contract, shared safety rules, and house style while replacing `Task tool` with `` `invoke_subagent` tool ``. Antigravity agents omit `tools` by default because unmapped tool names hang subagents upstream. The composer shares the launch wrapper across public and encrypted commands. Codex uses a `spawn_agent` wrapper around command-derived skills, and Antigravity uses an `invoke_subagent` wrapper (`TypeName` and `Workspace: "inherit"`) with `disable-model-invocation: true` in YAML frontmatter.
+Pi composition routes through `compose.composeAgentFromPrompt "pi"` and `compose.composeCommandFromPrompt "pi"`. Antigravity agent composition routes through `compose.composeAgentFromPrompt "antigravity"`, appending the worker contract, shared safety rules, and house style. Antigravity agents omit `tools` by default, because a wrong tool name hangs a sub-agent upstream. An omitted `tools` field also leaves `invoke_subagent` available to the specialist. `penfold` carries a trial allowlist of exact tool names. The composer shares the launch wrapper across public and encrypted commands. Codex uses a `spawn_agent` wrapper around command-derived skills, and Antigravity uses an `invoke_subagent` wrapper (`TypeName` and `Workspace: "inherit"`) with `disable-model-invocation: true` in YAML frontmatter.
 
-Generated child tasks carry a shared worker contract. Workers complete assigned work directly, launch no agents, and return to the parent. They follow nested workflow bodies without executing generated launch wrappers. If more specialist work is necessary, they return a bounded request after completing independent assigned work. The coordinator dispatches that work and continues the original task.
+Generated child tasks carry a shared worker contract. Pi and Antigravity agent prompts already carry it, so their launch wrappers omit it. Workers complete assigned work directly, launch no agents, and return to the parent. They follow nested workflow bodies without executing generated launch wrappers. If more specialist work is necessary, they return a bounded request after completing independent assigned work. The coordinator dispatches that work and continues the original task.
 
-Launch wrappers require a bounded packet with scope, exact arguments, existing authority, stop condition, validation, and output. Claude Code uses the Task wrapper by default for agent-bound commands. Set `[compose.claude] use-task = false` to retain the inline `@agent` form. OpenCode native subagent bodies carry the contract, but explicit `subagent = false` keeps the caller context.
+Launch wrappers require a bounded packet with scope, exact arguments, existing authority, stop condition, validation, and output. Claude Code uses the Agent tool wrapper for agent-bound commands. OpenCode native subagent bodies carry the contract. The Codex and Antigravity wrappers grant spawn authority only to the coordinator that invoked the command.
 
 Command-specific coordinator guidance lives in `command.toml`. See [Coordinator guidance](skills/write-command/SKILL.md#coordinator-guidance) for the schema, wrapper placement, bypass rules, and OpenCode limits.
 
 ### Caller-context commands
 
-Set `[compose] caller-context = true` to preserve the caller's role by suppressing generated specialist dispatch and persona insertion. The default is `false`, which does not guarantee child execution. This switch takes precedence over agent bindings and per-client dispatch controls for plaintext and encrypted commands. It is repository metadata, not native Pi configuration. It grants no coordinator authority and does not make a parent-linked session top-level. Metadata validation rejects the old `root` key.
+Set `[compose] caller-context = true` to preserve the caller's role by suppressing generated specialist dispatch and persona insertion. The default is `false`, which does not guarantee child execution. This switch takes precedence over agent bindings for plaintext and encrypted commands. It is repository metadata, not native Pi configuration. It grants no coordinator authority and does not make a parent-linked session top-level. Metadata validation rejects the old `root` key.
 
 | Client | Output for `caller-context = true` |
 | --- | --- |
-| Claude Code | No `@agent` prefix, Task wrapper, or native `agent` and `context` overrides. |
+| Claude Code | No Agent tool wrapper, or native `agent` and `context` overrides. |
 | OpenCode | No `agent` binding and `subagent: false`, so the caller retains its agent and permissions. |
 | Pi | Command body without a subagent launch wrapper. |
-| Codex | Command body without `spawn_agent` or an inline specialist persona. The manual-only companion policy remains. |
-| Antigravity | Command body without `invoke_subagent` or an inline specialist persona. `disable-model-invocation: true` remains. |
+| Codex | Command body without `spawn_agent`. The manual-only companion policy remains. |
+| Antigravity | Command body without `invoke_subagent`. `disable-model-invocation: true` remains. |
 
 Caller-context commands retain the caller's model. Claude Code, Codex, Pi, and Antigravity reject non-empty command routing in all execution modes. Codex and Antigravity launch the selected agent role without a command-specific role. OpenCode provider routes apply only to direct-root native subagent children.
-
-Per-client controls remain available when `caller-context` is false. In Codex and Antigravity, `spawn-agent = false` under `[compose.codex]` or `[compose.antigravity]` embeds the specialist persona in the caller's context. Use `caller-context = true` to preserve the caller's role instead.
 
 ### Codex command policy
 
@@ -317,12 +314,12 @@ The calling workflow must name the executor: the current agent or a specialist d
 
 ### Pi headers
 
-Agent-bound Pi commands launch a fresh worker by default. Set `[compose.pi] spawn-agent = false` for a Pi-only opt-out. Use `[compose] caller-context = true` for caller-context execution across all clients. Both controls apply to plaintext and encrypted commands.
+Agent-bound Pi commands launch a fresh worker. Use `[compose] caller-context = true` for caller-context execution across all clients, in plaintext and encrypted commands.
 
 `[pi]` holds native fields such as `tools`, `max_turns`, `persist_session`, and `run_in_background`.
 Tintinweb defaults are `prompt_mode: replace`, `extensions: true`, `skills: true`, and `isolated: false`.
 The Pi composer adds the worker contract, shared safety rules, and house style without changing specialist source bodies or other clients.
-Omit `inherit_context` so callers can select fresh or inherited context. The global `maxSubagentDepth: 1` prevents nested delegation.
+Agent headers omit `inherit_context`. The launch wrapper and `delegate-task` set it to `false`, so workers start with fresh context. The global `maxSubagentDepth: 1` prevents nested delegation.
 
 OpenCode `permissions` headers are not mapped to Pi. Pi supports an explicit `tools` allowlist for subagents, but OpenCode's allow/deny permission model is not equivalent.
 

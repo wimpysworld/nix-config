@@ -124,7 +124,7 @@ The policy excludes commands from implicit selection while preserving explicit u
 
 Every command uses its bare name, such as `$draft-commit-message`. Agent-bound commands select a specialist through explicit `[compose] agent`, not directory inheritance. They dispatch through `spawn_agent` by default. The coordinator remains in the parent thread. Maintenance ownership is independent of the selected agent and executing caller, with no ownership metadata.
 
-A command with `[compose.codex] spawn-agent = false` embeds the selected agent's persona and task prompt in the caller's context. Shared `[compose] caller-context = true` takes precedence and suppresses both the persona and launch wrapper. Caller-context execution retains the caller's role and model. Agent routing defaults remain in `header.toml`.
+Shared `[compose] caller-context = true` suppresses the launch wrapper. Caller-context execution retains the caller's role and model. Agent routing defaults remain in `header.toml`.
 
 ```text
 $draft-commit-message

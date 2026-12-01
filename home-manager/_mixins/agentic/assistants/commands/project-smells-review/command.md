@@ -24,20 +24,21 @@ Before any worker starts, load and follow the `review-report-path` skill. Create
 | Inappropriate Intimacy | Classes that know each other's private business |
 | Speculative Generality | Abstractions built for futures that never arrived |
 
+### Fan-out
+
+<!-- include: project-fan-out -->
+
 ### Process
 
 1. Read `communication-rules` first unless its complete, current instructions are in this context. Apply it before writing anything
-2. Delegate to a wide fan-out of workers, in parallel where possible. Split by subdirectory, recursing into every nested subdirectory, not only top-level ones. First-party code only: exclude git submodules. Each worker runs this same smell hunt over its own directory; the parent aggregates the findings
-
-   The coordinator alone plans and dispatches this command's work. Workers complete their assigned area and return directly. They never launch agents or invoke orchestrating commands.
-
+2. Fan out to `penry` workers, per **Fan-out**
 3. Identify genuine smells only - not style nits, not minor awkwardness
 4. Ignore formatting preferences, naming taste, and idiomatic disagreements unless they indicate a recognised smell
 5. Name the smell precisely using classical terminology where applicable
 6. If a finding cannot be named as a recognised smell or defended as equivalent structural decay, skip it
 7. Prioritise smells that increase change surface, hide intent, or concentrate responsibility
 8. Describe why it stinks - direct, no softening
-9. Output per-improvement format from agent definition
+9. Output each improvement with a title, an implementation plan of sub-tasks sized with the `sizing` skill, a rationale, a risk rating (Low, Medium, or High, with a reason), an effort size from the `sizing` skill, and an impact rating from 1 to 10. Rate 9-10 for significant complexity removed, 7-8 for notably better readability, 5-6 for minor duplication consolidated, 3-4 for minor cleanup, and 1-2 for cosmetic. Omit improvements rated 2 or lower, and order the rest by impact, highest first
 10. Use the report path derived before fan-out
 11. Write the aggregated report to the derived path, then report that path
 

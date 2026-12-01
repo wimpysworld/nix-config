@@ -35,7 +35,7 @@ Rules:
 
 - `description` ≤60 chars where possible. Imperative or noun phrase. No trailing period. Trailing emoji is fine and conventional in this repo.
 - `argument-hint` ≤25 chars. `[arg]` for optional, `<arg>` for required. Anthropic's own examples use `[arg]` for both; if the body falls back to "ask if blank", the argument is optional and the hint must use `[…]`.
-- Vendor-specific fields (`allowed-tools`, `subtask`, and `disable-model-invocation`) belong in native provider tables in `command.toml`; see `references/portability.md`.
+- Vendor-specific fields (`allowed-tools` and `disable-model-invocation`) belong in native provider tables in `command.toml`; see `references/portability.md`.
 
 ## Body
 
@@ -67,7 +67,7 @@ Use `$ARGUMENTS` for a shared command that takes one free-form argument. Claude 
 
 ## Repo composition
 
-Use the global vocabulary: the coordinator owns planning, dispatch, integration, and assigned inline operations. A worker completes bounded work and never launches agents. The caller invokes a command or follows its body and can be a worker. Parent and child name only the immediate delegation relationship. The command owner maintains the workflow, independent of its location, selected agent, and executor. Do not add ownership metadata. Context is instructions and evidence, not role or authority.
+Use the global vocabulary: the coordinator owns planning, dispatch, integration, and assigned inline operations. A worker completes bounded work and never launches agents. The caller invokes a command or follows its body and can be a worker. Parent and child name only the immediate delegation relationship. The command owner maintains the workflow, independent of its location, selected agent, and executor. Do not add ownership metadata. The selected agent is the specialist that `compose.agent` names. Caller-context execution keeps the caller instead. Context is instructions and evidence, not role or authority.
 
 Store every command in `commands/<name>/` with `command.toml` and exactly one `command.md` or `command.sops`. Keep public bodies free of frontmatter. A secret marker names the existing SOPS key, not the body.
 
@@ -84,9 +84,9 @@ Use `[common]` for the description and a hint shared by Claude Code, OpenCode, a
 
 Keep native non-model fields in provider tables. Claude Code, Codex, and Pi reject non-empty command routing. Put their routing defaults only in the selected agent's `header.toml`. OpenCode command model metadata remains supported under `[routing.opencode]`.
 
-Set `[compose] agent` explicitly for an agent binding. No directory supplies an inherited agent. Omit `agent` for an unbound command. Shared `caller-context = true` takes precedence over provider launch controls and keeps the caller's context and persona. It suppresses Claude agent/Task wrappers, OpenCode agent binding, Pi launches, and Codex persona/spawn wrappers. OpenCode also receives `subagent: false`.
+Set `[compose] agent` explicitly for an agent binding. No directory supplies an inherited agent. Omit `agent` for an unbound command. Shared `caller-context = true` keeps the caller's context and persona. It suppresses Claude Agent tool wrappers, OpenCode agent binding, Pi launches, and Codex spawn wrappers. OpenCode also receives `subagent: false`.
 
-Agent-bound specialist commands use Claude's Task wrapper by default. Explicit `[compose.claude] use-task = false` selects the inline `@agent` exception without a child launch. `[compose.codex] spawn-agent = false` embeds the agent persona in the caller's context. Neither exception preserves the caller's role through the shared setting.
+Without `caller-context`, agent-bound commands launch the selected agent as a child: Claude Code through the Agent tool, Codex through `spawn_agent`, Pi and Antigravity through their agent tools, and OpenCode through the subagent binding. No provider key changes this dispatch.
 
 ### Coordinator guidance
 
@@ -108,7 +108,7 @@ The composer reads these fields from the command source, regardless of the selec
 
 For a command that plans, implements, validates, or reviews code, name the `yagni` skill in the body, not only in `before-launch` or `after-return`, because caller-context execution bypasses those fields and drops the selected agent. Set no coverage targets or per-feature test steps, and do not restate the skill.
 
-Caller-context execution and per-provider inline modes bypass both fields. Direct workflow body reuse is unchanged. OpenCode native binding cannot run coordinator preparation or continuation steps. Keep required explicit-context checks and watch handover instructions in its shared worker body. Do not add a simulated wrapper.
+Caller-context execution bypasses both fields. Direct workflow body reuse is unchanged. OpenCode native binding cannot run coordinator preparation or continuation steps. Keep required explicit-context checks and watch handover instructions in its shared worker body. Do not add a simulated wrapper.
 
 ### Discovery and defaults
 
@@ -147,24 +147,20 @@ When a command accepts arguments, put a shared `argument-hint` in `[common]`. Cl
 See `references/portability.md` for the full table. Headlines:
 
 - **Claude Code:** `description`, `argument-hint`, `allowed-tools`, `disable-model-invocation`. Native command `model` exists, but this repository rejects command routing. Legacy `.claude/commands/<name>.md` and the new skill-as-command format both yield `/<name>`.
-- **OpenCode:** `description`, `agent`, `model`, `subagent` (`subtask` is a deprecated alias). Per-command `model` was ignored on 0.6.4 and below; treat it as a hint, not a guarantee. `subagent` controls fresh-context execution - see below.
+- **OpenCode:** `description`, `agent`, `model`, `subagent`. Per-command `model` was ignored on 0.6.4 and below; treat it as a hint, not a guarantee. The composer derives `subagent` - see below.
 - **Pi:** `description`, `argument-hint`. Model and routing live in the agent layer, not the prompt template.
 - **Codex:** generated `SKILL.md` plus `agents/openai.yaml` with `policy.allow_implicit_invocation: false`. Users invoke `$name`. CLI 0.117.0 removed legacy custom prompts and their placeholder substitution.
 
-## OpenCode `subtask`
+## OpenCode `subagent`
 
-Source `[opencode]` tables use the `subtask` key. The composer emits it as OpenCode's current `subagent` field, and OpenCode treats `subtask` as a deprecated alias.
-
-OpenCode's slash commands invoke in the caller's session by default. The exception is when `agent:` binds to a subagent: that binding alone triggers a subagent invocation, so the command body runs in a fresh context owned by the named agent. `subtask: true` **forces** subagent invocation even when the bound agent is `mode: primary`, so the body still runs in a fresh subagent context without polluting the caller's session. `subtask: false` explicitly opts out and keeps execution in the caller's session even if the bound agent is a subagent (honoured by spec; some 2026-era builds ignore it - see sst/opencode#10431).
-
-For specialist shims, omit `subtask`. The agent binding already selects a fresh context. To preserve the caller's role, use shared `caller-context = true`. The composer removes the agent binding and forces `subtask: false`. Reserve `subtask: true` for specialist commands that need a fresh context with a primary agent.
+OpenCode's slash commands run in the caller's session by default. A binding to a subagent runs the body in a fresh context that the named agent owns. Do not set `subtask` or `subagent` in source. For `caller-context = true`, the composer removes the agent binding and emits `subagent: false` (some builds ignore it, see sst/opencode#10431).
 
 ## Model selection
 
 In this repo:
 
 - Agent headers are the sole routing default source for Claude Code, Codex, and Pi. Commands and ordinary skills stay model-neutral.
-- Caller-context execution never changes the caller's model, whether or not the command has an agent binding. Preserve `compose.caller-context` and provider launch controls.
+- Caller-context execution never changes the caller's model, whether or not the command has an agent binding. Preserve `compose.caller-context`.
 - Child launches use the selected agent's defaults. Explicit launch-time child model, thinking, or effort overrides remain supported.
 - OpenCode agent and command model metadata support is unchanged. Current OpenCode agents and commands omit model pins.
 - Pi uses the exact active provider's agent route, or native fallback when that route is absent.
@@ -199,10 +195,10 @@ When invoked to **create**, produce `command.md` and `command.toml` in fenced bl
 
 When invoked to **update**, produce only the changed files plus the changelog. Preserve unchanged sections verbatim.
 
-If invoked as a worker for routing reasons, follow the response contract from `delegate-task`: start non-artefact work with `Answer:`; return raw artefacts only when the artefact is the deliverable.
+If invoked as a worker for routing reasons, follow the packet's `Output:` field: start non-artefact work with `Answer:`; return raw artefacts only when the artefact is the deliverable.
 
 ## References
 
 - `references/portability.md` - per-platform frontmatter and placeholder matrix; the `$1` hazard.
 - `references/templates.md` - filled examples for a shim, a trivial standalone, and a standalone-with-format command.
-- `references/repo-conventions.md` - this repo's `compose.nix` composition, agent prepend, `use-task`, and the OpenCode `/init` override pattern.
+- `references/repo-conventions.md` - this repo's `compose.nix` composition, Agent tool dispatch, and the OpenCode `/init` override pattern.

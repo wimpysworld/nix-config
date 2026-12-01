@@ -238,12 +238,8 @@ description = "Task description"
 argument-hint = "<path>"
 [claude]
 context = "fork"
-[opencode]
-subtask = false
 [pi]
 extension = "pi-only"
-[compose.claude]
-use-task = true
 """
         result = self.evaluate(
             '{ claude = m.project "command" "claude" "task" h; '
@@ -328,22 +324,11 @@ disable-model-invocation = true
                 common.description = "Cmd.";
                 compose.agent = "worker";
               }).mode;
-              inline = (m.commandExecution "antigravity" "cmd" {
-                common.description = "Cmd.";
-                compose = { agent = "worker"; antigravity.spawn-agent = false; };
-              }).mode;
-              adapted = c.adaptAgentPrompt "antigravity"
-                "Use Task tool. Permitted tools: Task tool for delegation, direct conversation";
             }"""
         )
         self.assertEqual(modes["body"], "body")
         self.assertEqual(modes["caller"], "caller-context")
         self.assertEqual(modes["agent"], "antigravity-agent")
-        self.assertEqual(modes["inline"], "antigravity-inline")
-        self.assertEqual(
-            modes["adapted"],
-            "Use `invoke_subagent` tool. Permitted tools: `invoke_subagent` for delegation, direct conversation",
-        )
 
     def test_pi_defaults_and_explicit_overrides(self):
         result = self.evaluate(
@@ -412,19 +397,9 @@ skills = false
             '[routing.antigravity]\nmodel = "gemini-2.5-pro"\n',
             '[routing.antigravity]\nmodel = ""\n',
             '[routing.antigravity]\neffort = "high"\n',
-            '[compose.codex]\nspawn-agent = "false"\n',
-            '[compose.antigravity]\nspawn-agent = "false"\n',
         ):
             with self.subTest(header=header):
                 self.evaluate("h", header, success=False)
-
-    def test_pi_spawn_control_rejects_non_boolean_values(self):
-        for value in ('"false"', "0", "[]", "{}"):
-            with self.subTest(value=value):
-                error = self.evaluate(
-                    "h", f"[compose.pi]\nspawn-agent = {value}\n", success=False
-                )
-                self.assertIn("Composition switches must be booleans.", error)
 
     def test_command_owner_is_not_the_selected_executor(self):
         files = {
@@ -439,14 +414,13 @@ skills = false
             }}; header = composer.commandMetadata "check";
             in {{
               owner = null;
-              dispatch = m.commandDispatch composer.agentDirs "check" header;
+              selected = (m.commandExecution "codex" "check" header).selectedAgent;
               commands = lib.genAttrs [ "claude" "opencode" "pi" ] composer.composeCommands;
             }}""",
             files=files,
         )
         self.assertIsNone(result["owner"])
-        self.assertEqual(result["dispatch"]["selectedAgent"], "executor")
-        self.assertEqual(result["dispatch"]["role"], "executor")
+        self.assertEqual(result["selected"], "executor")
         for platform, commands in result["commands"].items():
             self.assertIn("executor", commands["check"], platform)
             self.assertNotIn("OWNER_PERSONA", commands["check"])
@@ -454,12 +428,11 @@ skills = false
     def test_canonical_vocabulary_keeps_caller_distinct(self):
         body = (ASSISTANTS / "instructions/global.md").read_text()
         for text in (
-            "Coordinator: the top-level assistant",
-            "Worker: a delegated assistant with bounded scope",
+            "Coordinator: the top-level session that talks to the user",
+            "Worker: any agent that another agent launched",
             "A caller can be a worker",
-            "Parent and child: the immediate delegation relationship",
-            "Selected agent: the specialist explicitly named by `compose.agent`.",
-            "Context: instructions and evidence, not a role or authority",
+            "Parent and child: the immediate launch relationship",
+            "If another agent launched you, you are a worker.",
         ):
             self.assertIn(text, body)
         guidance = (ASSISTANTS / "skills/write-command/SKILL.md").read_text()
@@ -471,7 +444,7 @@ skills = false
         ):
             self.assertIn(text, guidance)
 
-    def test_old_root_key_is_rejected(self):
+    def test_removed_dispatch_keys_are_rejected(self):
         for value in ("true", "false"):
             with self.subTest(value=value):
                 error = self.evaluate(
@@ -481,6 +454,20 @@ skills = false
                 )
                 self.assertIn("/command.toml: Removed compose.root setting", error)
                 self.assertIn("Use compose.caller-context instead", error)
+        for fields in (
+            "[compose.claude]\nuse-task = false\n",
+            "[compose.codex]\nspawn-agent = false\n",
+            "[compose.pi]\nspawn-agent = false\n",
+            "[compose.antigravity]\nspawn-agent = false\n",
+            "[opencode]\nsubtask = true\n",
+            "[opencode]\nsubagent = false\n",
+        ):
+            with self.subTest(fields=fields):
+                self.evaluate(
+                    "m.readCommandHeader fixture",
+                    files={"command.toml": fields},
+                    success=False,
+                )
 
     def test_caller_context_control_requires_a_boolean_and_overrides_spawn(self):
         for value in ('"true"', "0", "[]", "{}"):
@@ -493,16 +480,10 @@ skills = false
                 header = '[compose]\nagent = "worker"\n'
                 if value is not None:
                     header += f"caller-context = {value}\n"
-                header += "[compose.codex]\nspawn-agent = true\n"
-                result = self.evaluate(
-                    'm.commandDispatch { worker = true; } "fixture" h', header
+                result = self.evaluate('(m.commandExecution "codex" "fixture" h).mode', header)
+                self.assertEqual(
+                    result, "caller-context" if value == "true" else "codex-agent"
                 )
-                self.assertEqual(result["spawn"], value != "true")
-        self.evaluate(
-            'm.commandDispatch { worker = true; } "fixture" h',
-            '[compose]\ncaller-context = true\n[routing.codex]\nmodel = "pinned"\n',
-            success=False,
-        )
 
     def test_caller_context_commands_override_native_bindings_and_preserve_the_task(
         self,
@@ -521,12 +502,8 @@ skills = false
                 if mode != "absent":
                     header += f"caller-context = {mode}\n"
                 header += (
-                    "[compose.claude]\nuse-task = true\n"
-                    "[compose.pi]\nspawn-agent = true\n"
-                    "[compose.codex]\nspawn-agent = true\n"
-                    "[compose.antigravity]\nspawn-agent = true\n"
                     '[claude]\ncontext = "fork"\nagent = "worker"\n'
-                    '[opencode]\nagent = "worker"\nsubtask = true\n'
+                    '[opencode]\nagent = "worker"\n'
                 )
                 files[directory + "/command.toml"] = header
                 files[directory + "/command.md"] = body + "\n"
@@ -563,7 +540,7 @@ skills = false
                         worker = commands[selection + "-false"]
                         if platform == "claude":
                             self.assertIn(
-                                "Use the Task tool to launch the worker agent", worker
+                                "Use the Agent tool to launch the worker agent", worker
                             )
                         elif platform == "pi":
                             self.assertIn(
@@ -582,7 +559,7 @@ skills = false
           value = let header = c.commandMetadata entry.name; in {
             owner = null;
             callerContext = header.compose.caller-context or false;
-            dispatch = m.commandDispatch c.agentDirs entry.name header;
+            selected = (m.commandExecution "codex" entry.name header).selectedAgent;
             rendered = lib.genAttrs [ "claude" "opencode" "pi" ]
               (platform: c.composeCommandFromPrompt platform entry.name
                 "INVENTORY_TASK_SENTINEL");
@@ -611,18 +588,13 @@ skills = false
                 command = result[name]
                 self.assertIsNone(command["owner"])
                 self.assertFalse(command["callerContext"])
-                self.assertEqual(command["dispatch"]["selectedAgent"], "donatello")
-                self.assertEqual(command["dispatch"]["role"], "donatello")
-                self.assertTrue(command["dispatch"]["spawn"])
+                self.assertEqual(command["selected"], "donatello")
         for name, command in result.items():
             with self.subTest(command=name):
                 self.assertIs(
                     command["policy"]["policy"]["allow_implicit_invocation"], False
                 )
-                self.assertNotIn("route", command["dispatch"])
                 if command["callerContext"]:
-                    self.assertFalse(command["dispatch"]["spawn"])
-                    self.assertIsNone(command["dispatch"]["role"])
                     for platform, rendered in command["rendered"].items():
                         with self.subTest(platform=platform):
                             header, task = rendered.split("---", 2)[1:]
@@ -634,8 +606,7 @@ skills = false
                             if platform == "opencode":
                                 self.assertIs(native["subagent"], False)
                                 self.assertNotIn("subtask", native)
-                elif command["dispatch"]["selectedAgent"] is not None:
-                    self.assertTrue(command["dispatch"]["spawn"])
+                elif command["selected"] is not None:
                     for platform, rendered in command["rendered"].items():
                         with self.subTest(platform=platform):
                             task = rendered.split("---", 2)[2]
@@ -644,11 +615,16 @@ skills = false
                                 if platform == "opencode"
                                 else task.split("\n## Task\n", 1)[1]
                             )
-                            self.assertIn("You are a worker.", child)
+                            # Pi agent prompts carry the contract, so the
+                            # Pi launch wrapper must not repeat it.
+                            if platform == "pi":
+                                self.assertNotIn("If another agent launched you, you are a worker.", child)
+                            else:
+                                self.assertIn("If another agent launched you, you are a worker.", child)
                             self.assertTrue(
                                 child.rstrip().endswith("INVENTORY_TASK_SENTINEL")
                             )
-                            self.assertNotIn("Use the Task tool to launch", child)
+                            self.assertNotIn("Use the Agent tool to launch", child)
                             self.assertNotIn("Use the Agent tool with", child)
 
     def test_git_commands_run_in_caller_context_without_garfield_wrappers(self):
@@ -685,13 +661,13 @@ skills = false
                         self.assertIs(native["subagent"], False)
                     task = rendered.split("---", 2)[2]
                     self.assertEqual(task.strip(), expected_body)
-                    self.assertNotIn("You are a worker.", task)
-                    self.assertNotIn("Use the Task tool to launch", task)
+                    self.assertNotIn("If another agent launched you, you are a worker.", task)
+                    self.assertNotIn("Use the Agent tool to launch", task)
                     self.assertNotIn("Use the Agent tool with", task)
         for skill in result["skills"].values():
             self.assertIn(
-                "Committing intended work: run the `make-commit` command inline; "
-                "delegate to garfield only when the staged diff is large and the "
+                "Committing intended work: run `make-commit` inline. "
+                "Delegate to garfield only when the staged diff is large and the "
                 "session did not author it.",
                 skill,
             )
@@ -777,61 +753,6 @@ skills = false
                 self.assertIn(instruction, body)
             self.assertNotIn("garfield", body)
 
-    def test_pi_command_spawn_control_preserves_body_and_other_providers(self):
-        body = (
-            "Delegate independent checks.\n\nReview $ARGUMENTS and return the report."
-        )
-        for selection in ("scoped", "standalone"):
-            with self.subTest(selection=selection):
-                files = {"agents/worker/prompt.md": "Check the task.\n"}
-                for switch in ("absent", "true", "false"):
-                    directory = (
-                        f"commands/{switch}"
-                        if selection == "scoped"
-                        else f"commands/{switch}"
-                    )
-                    header = '[common]\ndescription = "Check a task."\n'
-                    if selection in ("standalone", "scoped"):
-                        header += '[compose]\nagent = "worker"\n'
-                    if switch != "absent":
-                        header += f"[compose.pi]\nspawn-agent = {switch}\n"
-                    files[directory + "/command.toml"] = header
-                    files[directory + "/command.md"] = body + "\n"
-                result = self.evaluate(
-                    """let
-                  fixtureComposer = import """
-                    + str(ASSISTANTS)
-                    + """/compose.nix {
-                    inherit lib;
-                    basePath = fixture;
-                  };
-                in lib.genAttrs [ "pi" "claude" "opencode" "codex" ]
-                  fixtureComposer.composeCommands""",
-                    files=files,
-                )
-                for platform, commands in result.items():
-                    with self.subTest(platform=platform):
-                        self.assertEqual(commands["absent"], commands["true"])
-                        for rendered in commands.values():
-                            frontmatter = yaml.safe_load(rendered.split("---", 2)[1])
-                            self.assertNotIn("compose", frontmatter)
-                            self.assertNotIn("spawn-agent", frontmatter)
-                            self.assertTrue(rendered.endswith(body + "\n"))
-                        if platform == "pi":
-                            self.assertEqual(
-                                commands["false"].split("---", 2)[2],
-                                "\n\n" + body + "\n",
-                            )
-                            self.assertIn(
-                                'Use the Agent tool with `subagent_type: "worker"`',
-                                commands["true"],
-                            )
-                            self.assertIn(
-                                "Set `inherit_context` to `false`", commands["true"]
-                            )
-                        else:
-                            self.assertEqual(commands["absent"], commands["false"])
-
     def test_opencode_options_cannot_bypass_routing(self):
         error = self.evaluate(
             "h",
@@ -865,46 +786,6 @@ reasoningEffort = "high"
             },
         )
 
-    def test_only_child_dispatch_gets_the_worker_contract(self):
-        body = "Review $ARGUMENTS. Return the report."
-        files = {"agents/worker/prompt.md": "PERSONA_SENTINEL\n"}
-        for name, controls in {
-            "default": "",
-            "inline": (
-                "[compose.claude]\nuse-task = false\n"
-                "[compose.pi]\nspawn-agent = false\n"
-                "[opencode]\nsubagent = false\n"
-            ),
-        }.items():
-            directory = f"commands/{name}"
-            files[directory + "/command.toml"] = (
-                '[common]\ndescription = "Check a task."\n[compose]\nagent = "worker"\n'
-                + controls
-            )
-            files[directory + "/command.md"] = body
-        result = self.evaluate(
-            """let composer = import """
-            + str(ASSISTANTS)
-            + """/compose.nix {
-          inherit lib; basePath = fixture;
-        }; in lib.genAttrs [ "claude" "opencode" "pi" ] composer.composeCommands""",
-            files=files,
-        )
-        for platform, commands in result.items():
-            with self.subTest(platform=platform):
-                inline = commands["inline"].split("---", 2)[2].strip()
-                self.assertEqual(
-                    inline, ("@worker\n\n" if platform == "claude" else "") + body
-                )
-                delegated = commands["default"].split("---", 2)[2]
-                child = (
-                    delegated
-                    if platform == "opencode"
-                    else delegated.split("\n## Task\n", 1)[1]
-                )
-                self.assertIn("You are a worker.", child)
-                self.assertTrue(child.rstrip().endswith(body))
-
     def test_native_specialists_keep_routes_and_tools_without_nested_dispatch(self):
         result = self.evaluate("""{
           house = c.houseStyleBody;
@@ -919,7 +800,7 @@ reasoningEffort = "high"
                     body = rendered.split("---", 2)[2].strip()
                     if platform in ("pi", "antigravity"):
                         self.assertTrue(body.startswith("PERSONA_SENTINEL\n"))
-                        self.assertIn("You are a worker.", body)
+                        self.assertIn("If another agent launched you, you are a worker.", body)
                         self.assertIn("## Shared safety rules", body)
                         self.assertIn("## Sentences", body)
                         if platform == "antigravity":
@@ -969,7 +850,9 @@ reasoningEffort = "high"
                             native["model"],
                             "flash" if name == "garfield" else "inherit",
                         )
-                        self.assertNotIn("tools", native)
+                        # Only penfold carries the trial tool allowlist.
+                        if name != "penfold":
+                            self.assertNotIn("tools", native)
                     else:
                         self.assertEqual(native["prompt_mode"], "replace")
                         self.assertTrue(native["skills"])
@@ -1006,7 +889,10 @@ reasoningEffort = "high"
             files={"runtime-projection.nix": projected},
         )
 
-    def test_runtime_depth_keeps_root_dispatch_available(self):
+    def test_runtime_limits_keep_root_dispatch_available(self):
+        # Codex V2 models ignore `agents.max_depth`, so only the concurrency
+        # limit is a runtime control here. Depth one on Codex relies on the
+        # worker contract and the PreToolUse hook.
         codex = self.project_runtime(
             "codex",
             """{
@@ -1015,10 +901,10 @@ reasoningEffort = "high"
         }""",
         )
         self.assertEqual(codex["agents"]["max_depth"], 1)
+        self.assertIs(codex["multi_agent_v2"], False)
         self.assertEqual(codex["agents"]["max_concurrent_threads_per_session"], 12)
         self.assertNotIn("max_threads", codex["agents"])
         self.assertIs(codex["multi_agent"], True)
-        self.assertIs(codex["multi_agent_v2"], False)
         claude = self.project_runtime(
             "claude-code",
             """{
@@ -1065,7 +951,7 @@ reasoningEffort = "high"
         self.assertEqual(settings["graceTurns"], 5)
         self.assertEqual(settings["agentMentions"], "off")
 
-    def test_pi_delegation_guidance_keeps_separate_limits_and_selective_verification(
+    def test_pi_delegation_guidance_keeps_limits_and_selective_verification(
         self,
     ):
         skills = self.evaluate(
@@ -1074,13 +960,12 @@ reasoningEffort = "high"
             "review = skills.review-code.content; }"
         )
         for instruction in (
-            "twelve active calls",
+            "twelve active calls per pool and per workflow",
             "native runtime retains its 1000-call limit per workflow",
-            "separate limits of twelve",
+            "Follow the global limit of twelve active workers in total",
             "Native CPU-based capacity can lower workflow concurrency",
             "not nested `workflow()` calls",
-            "not one global aggregate cap",
-            "launch no agents through sub-agent or task tools",
+            "Use this skill only as the coordinator",
             "follow `review-code` for selective verification",
             "empty findings array for clean results, never `null`",
         ):
@@ -1100,58 +985,64 @@ reasoningEffort = "high"
         for platform, body in instructions.items():
             with self.subTest(platform=platform):
                 self.assertIn(
-                    "at most twelve workers active across all delegation tools and workflows combined",
-                    body,
-                )
-                self.assertIn("wait for capacity before another launch", body)
-                self.assertIn(
-                    "Never launch another agent through a sub-agent or task tool from a worker",
+                    "up to twelve active workers across all tools and workflows",
                     body,
                 )
                 self.assertIn(
-                    "Loading a command or skill never changes a worker into a coordinator",
+                    "At twelve, wait for a worker to finish before the next launch",
+                    body,
+                )
+                self.assertIn("Only the coordinator launches agents", body)
+                self.assertIn(
+                    "A command, skill, packet, or loaded context never changes your role",
                     body,
                 )
 
-    def test_claude_hook_blocks_workers_but_keeps_root_and_messages(self):
-        groups = self.project_runtime(
+    def test_leaf_hooks_block_workers_but_keep_root_and_messages(self):
+        # Run with the unittest command in this module's docstring.
+        claude = self.project_runtime(
             "claude-code", "claudeLeafHooks.PreToolUse.content"
         )
-        self.assertEqual(len(groups), 1)
-        group = groups[0]
-        for tool in ("Agent", "Task"):
-            self.assertIsNotNone(re.fullmatch(group["matcher"], tool))
-        for tool in ("SendMessage", "Read", "Bash", "TaskOutput", "TaskStop"):
-            self.assertIsNone(re.fullmatch(group["matcher"], tool))
-        command = shlex.split(group["hooks"][0]["command"])
-        for identity in (
-            {},
-            {"agent_id": None},
-            {"agent_id": ""},
-            {"agent_id": "worker-123"},
-            {"agent_id": "reviewer@team"},
+        codex = self.project_runtime("codex", "codexLeafHookEvents.PreToolUse")
+        self.assertEqual(len(claude), 1)
+        self.assertEqual(len(codex), 1)
+        for client, group, spawn_tools in (
+            ("claude", claude[0], ("Agent", "Task")),
+            ("codex", codex[0], ("Agent", "spawn_agent", "collaborationspawn_agent")),
         ):
-            with self.subTest(identity=identity):
-                payload = {
-                    "hook_event_name": "PreToolUse",
-                    "tool_name": "Agent",
-                    "tool_input": {"prompt": "Delegate another task."},
-                    **identity,
-                }
-                result = subprocess.run(
-                    command, input=json.dumps(payload), capture_output=True, text=True
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
-                response = json.loads(result.stdout)
-                if identity.get("agent_id"):
-                    self.assertEqual(
-                        response["hookSpecificOutput"]["permissionDecision"], "deny"
+            for tool in (*spawn_tools, "Bash"):
+                self.assertIsNotNone(re.fullmatch(group["matcher"], tool), tool)
+            for tool in ("SendMessage", "Read", "TaskOutput", "TaskStop"):
+                self.assertIsNone(re.fullmatch(group["matcher"], tool), tool)
+            command = shlex.split(group["hooks"][0]["command"])
+            cases = [
+                (spawn_tools[-1], {"prompt": "Delegate."}, {}, False),
+                (spawn_tools[-1], {"prompt": "Delegate."}, {"agent_id": ""}, False),
+                (spawn_tools[-1], {"prompt": "Delegate."}, {"agent_id": "w-1"}, True),
+                ("Bash", {"command": "opencode run x"}, {}, False),
+                ("Bash", {"command": "opencode run x"}, {"agent_id": "w-1"}, True),
+                ("Bash", {"command": "cd /tmp && timeout 300 claude -p x"}, {"agent_id": "w-1"}, True),
+                ("Bash", {"command": "pipenv install"}, {"agent_id": "w-1"}, False),
+            ]
+            for tool, tool_input, identity, denied in cases:
+                with self.subTest(client=client, tool=tool, input=tool_input, identity=identity):
+                    payload = {
+                        "hook_event_name": "PreToolUse",
+                        "tool_name": tool,
+                        "tool_input": tool_input,
+                        **identity,
+                    }
+                    result = subprocess.run(
+                        command, input=json.dumps(payload), capture_output=True, text=True
                     )
-                    self.assertEqual(
-                        response["hookSpecificOutput"]["hookEventName"], "PreToolUse"
-                    )
-                else:
-                    self.assertEqual(response, {})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    response = json.loads(result.stdout)
+                    if denied:
+                        self.assertEqual(
+                            response["hookSpecificOutput"]["permissionDecision"], "deny"
+                        )
+                    else:
+                        self.assertEqual(response, {})
 
     def test_commands_and_skills_reject_non_agent_routing(self):
         routes = {
@@ -1351,58 +1242,6 @@ task = "deny"
                 },
             },
         )
-
-    def test_codex_dispatch_rejects_routing_without_projection(self):
-        for route in (
-            '{ model = "command-model"; }',
-            '{ model_reasoning_effort = "high"; }',
-        ):
-            with self.subTest(route=route):
-                error = self.evaluate(
-                    'm.commandDispatch { worker = true; } "review" '
-                    f"{{ routing.codex = {route}; }}",
-                    success=False,
-                )
-                self.assertIn("Unsupported codex routing for command review.", error)
-        result = self.evaluate(
-            'm.commandDispatch { worker = true; } "inspect" { compose.agent = "worker"; }'
-        )
-        self.assertEqual(result["role"], "worker")
-        self.assertNotIn("route", result)
-
-    def test_standalone_codex_commands_remain_inline_unless_an_agent_is_selected(self):
-        result = self.evaluate(
-            """{
-          inline = m.commandDispatch { worker = true; } "plain" {};
-          delegated = m.commandDispatch { worker = true; } "review" h;
-        }""",
-            """
-[compose]
-agent = "worker"
-""",
-        )
-        self.assertIsNone(result["inline"]["selectedAgent"])
-        self.assertIsNone(result["inline"]["role"])
-        self.assertEqual(result["delegated"]["selectedAgent"], "worker")
-        self.assertEqual(result["delegated"]["role"], "worker")
-        self.assertTrue(result["delegated"]["spawn"])
-
-    def test_codex_inline_routes_and_unknown_agents_fail(self):
-        for agent, header in (
-            ("null", '[routing.codex]\nmodel = "test-model"\n'),
-            (
-                '"worker"',
-                "[compose.codex]\nspawn-agent = false\n"
-                '[routing.codex]\nmodel = "test-model"\n',
-            ),
-            ('"worker"', '[compose]\nagent = "missing"\n'),
-        ):
-            with self.subTest(agent=agent, header=header):
-                self.evaluate(
-                    'm.commandDispatch { worker = true; } "review" h',
-                    header,
-                    success=False,
-                )
 
     def test_codex_commands_cannot_enable_implicit_invocation(self):
         result = self.evaluate(

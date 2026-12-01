@@ -77,7 +77,7 @@ Claude Code, OpenCode, Pi, and Antigravity use `/name`. Codex uses manual-only `
 | [update-skill](./update-skill/command.toml) | Update Skill ⚡ | rosey | public | Task worker: rosey | Native subagent: rosey | spawn_agent: rosey | Agent worker: rosey | invoke_subagent: rosey |
 | [update-task](./update-task/command.toml) | Update Task ✏️ | penfold | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [weekly-update](./weekly-update/command.toml) | Weekly Update 📣 | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |
-| [work-order-create](./work-order-create/command.toml) | Create Work Order 📋 | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |
+| [work-order-create](./work-order-create/command.toml) | Create Work Order 📋 | Unset | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [work-order-next](./work-order-next/command.toml) | Find Next Work 👉 | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |
 | [work-order-plan](./work-order-plan/command.toml) | Plan Work Order 📐 | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |
 | [work-order-update](./work-order-update/command.toml) | Update Work Order ✏️ | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |

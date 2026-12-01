@@ -33,7 +33,7 @@ class SkillFileTests(unittest.TestCase):
         }
         cases = {}
         for selection in ("scoped", "bound", "unbound", "override"):
-            for mode in ("caller-context", "worker", "inline"):
+            for mode in ("caller-context", "worker"):
                 for secret in (False, True):
                     name = f"{selection}-{mode}-{'secret' if secret else 'public'}"
                     cases[name] = (selection, mode, secret)
@@ -48,13 +48,6 @@ class SkillFileTests(unittest.TestCase):
                     )
                     if selection in ("bound", "override", "scoped"):
                         header += 'agent = "worker"\n'
-                    for provider, key in (
-                        ("claude", "use-task"),
-                        ("pi", "spawn-agent"),
-                        ("codex", "spawn-agent"),
-                        ("antigravity", "spawn-agent"),
-                    ):
-                        header += f"[compose.{provider}]\n{key} = {str(mode != 'inline').lower()}\n"
                     header += (
                         "[compose.coordinator]\n"
                         'before-launch = """\nBEFORE_SENTINEL\nPrepare the packet.\n"""\n'
@@ -63,7 +56,7 @@ class SkillFileTests(unittest.TestCase):
                     if mode == "caller-context":
                         header += (
                             '[claude]\ncontext = "fork"\nagent = "worker"\n'
-                            '[opencode]\nagent = "worker"\nsubtask = true\n'
+                            '[opencode]\nagent = "worker"\n'
                         )
                     files[directory + "/command.toml"] = header
                     files[
@@ -278,51 +271,31 @@ class SkillFileTests(unittest.TestCase):
                         if mode == "caller-context" and platform == "claude":
                             self.assertNotIn("context", native)
                     elif platform == "codex":
-                        if mode == "inline":
-                            self.assertIn("PERSONA_SENTINEL", task)
-                            self.assertNotIn("Use the `spawn_agent` tool", task)
-                        else:
-                            self.assertIn(
-                                f"Use the `spawn_agent` tool to launch the `{agent}` agent",
-                                task,
-                            )
-                            self.assertNotIn("PERSONA_SENTINEL", task)
+                        self.assertIn(
+                            f"Use the `spawn_agent` tool to launch the `{agent}` agent",
+                            task,
+                        )
+                        self.assertNotIn("PERSONA_SENTINEL", task)
                     elif platform == "antigravity":
-                        if mode == "inline":
-                            self.assertIn("PERSONA_SENTINEL", task)
-                            self.assertNotIn("Use the `invoke_subagent` tool", task)
-                        else:
-                            self.assertIn(
-                                f"Use the `invoke_subagent` tool to launch the `{agent}` agent",
-                                task,
-                            )
-                            self.assertIn(f'TypeName: "{agent}"', task)
-                            self.assertIn('Workspace: "inherit"', task)
-                            self.assertNotIn("PERSONA_SENTINEL", task)
+                        self.assertIn(
+                            f"Use the `invoke_subagent` tool to launch the `{agent}` agent",
+                            task,
+                        )
+                        self.assertIn(f'TypeName: "{agent}"', task)
+                        self.assertIn('Workspace: "inherit"', task)
+                        self.assertNotIn("PERSONA_SENTINEL", task)
                     elif platform == "pi":
-                        if mode == "inline":
-                            self.assertEqual(task.strip(), expected_body)
-                        else:
-                            self.assertIn(
-                                f'Use the Agent tool with `subagent_type: "{agent}"`',
-                                task,
-                            )
+                        self.assertIn(
+                            f'Use the Agent tool with `subagent_type: "{agent}"`',
+                            task,
+                        )
                     elif platform == "claude":
-                        if mode == "inline":
-                            self.assertEqual(
-                                task.strip(), f"@{agent}\n\n{expected_body}".strip()
-                            )
-                        else:
-                            self.assertIn(
-                                f"Use the Task tool to launch the {agent} agent", task
-                            )
+                        self.assertIn(
+                            f"Use the Agent tool to launch the {agent} agent", task
+                        )
                     else:
                         self.assertEqual(native["agent"], agent)
-                    child = (
-                        selection != "unbound"
-                        and mode != "caller-context"
-                        and not (platform != "opencode" and mode == "inline")
-                    )
+                    child = selection != "unbound" and mode != "caller-context"
                     if child:
                         launch = ""
                         if platform == "opencode":
@@ -331,10 +304,15 @@ class SkillFileTests(unittest.TestCase):
                             child_task = task
                         else:
                             launch, child_task = task.split("\n## Task\n", 1)
-                            self.assertNotIn("You are a worker.", launch)
+                            self.assertNotIn("If another agent launched you, you are a worker.", launch)
                             if expected_body:
                                 self.assertNotIn(expected_body, launch)
-                        self.assertIn("You are a worker.", child_task)
+                        # Pi and Antigravity agent prompts carry the contract,
+                        # so their launch wrappers must not repeat it.
+                        if platform in ("pi", "antigravity"):
+                            self.assertNotIn("If another agent launched you, you are a worker.", child_task)
+                        else:
+                            self.assertIn("If another agent launched you, you are a worker.", child_task)
                         if selection == "donatello":
                             skill = (
                                 "review-code-follow-up"
@@ -366,11 +344,11 @@ class SkillFileTests(unittest.TestCase):
                             "Use the `spawn_agent` tool to launch",
                             "Use the `invoke_subagent` tool to launch",
                             "Use the Agent tool with",
-                            "Use the Task tool to launch",
+                            "Use the Agent tool to launch",
                         ):
                             self.assertNotIn(wrapper, child_task)
                     else:
-                        self.assertNotIn("You are a worker.", task)
+                        self.assertNotIn("If another agent launched you, you are a worker.", task)
                     if expected_body:
                         self.assertIn(expected_body, task)
 

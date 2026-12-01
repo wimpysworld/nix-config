@@ -8,13 +8,14 @@ Runs a full-project review. No arguments.
 
 Before any worker starts, load and follow the `review-report-path` skill. Create a new run for the checkout target. Write the report as `code-review.md` in the derived run directory, and use that directory for all fallback findings.
 
+### Fan-out
+
+<!-- include: project-fan-out -->
+
 ### Process
 
 1. Read `communication-rules` first unless its complete, current instructions are in this context. Apply it before writing anything.
-2. Delegate to a wide fan-out of workers, in parallel where possible. Split by directory, concern, or language so each worker has a small review surface. Recurse into nested directories when useful. First-party code only; exclude git submodules. Each worker runs this review over its own area, writes its findings to the file its packet names, and returns them. Name each file `<run-dir>/findings-<area>.md`, so no two collide.
-
-   The coordinator alone plans and dispatches this command's work. Workers complete their assigned area and return directly. They never launch agents or invoke orchestrating commands.
-
+2. Fan out to `penry` workers, per **Fan-out**. Areas can also split by concern or language. Each worker also copies its findings to the fallback file that its packet names, `<run-dir>/findings-<area>-<worker-id>.md`, so no two collide.
 3. Detect languages and target versions from project manifests and toolchain files, preferring explicit runtime declarations over inference (`go.mod`, `pyproject.toml`, `Cargo.toml`, `.tool-versions`, `.python-version`, `package.json`, etc.).
 4. Hunt first for code that can disappear, per the `yagni` skill:
    dead code, unreachable blocks, unused exports/functions, commented-out code, obsolete feature flags, dead config, unused flexibility, one-implementation interfaces, factories with one product, wrappers that only delegate, uncalled code paths, features with no caller or user, redundant tests, tests that name no defect, and tests that no gate runs. Recommend removing tests, never adding them.
@@ -30,7 +31,7 @@ Before any worker starts, load and follow the `review-report-path` skill. Create
 12. Output each improvement with a title, an implementation plan of sub-tasks sized with the `sizing` skill, a rationale, a risk rating (Low, Medium, or High, with a reason), an effort size from the `sizing` skill, and an impact rating from 1 to 10. Omit improvements rated 2 or lower, and order the rest by impact, highest first. For standard-library and native findings, add what was reimplemented, the replacement, the minimum version, and whether the project target permits it.
 13. End the report with an estimated removal summary: lines, files, and dependencies that could be deleted. Count test lines separately.
 14. Use the report path derived before fan-out.
-15. Aggregate from the findings files, each one the source of record when its worker's reply did not arrive. Write the aggregated report to the derived path, then report that path.
+15. Aggregate from the worker replies. Read a findings file only when a completed worker's reply omits its findings. Write the aggregated report to the derived path, then report that path.
 
 ### Restraint
 

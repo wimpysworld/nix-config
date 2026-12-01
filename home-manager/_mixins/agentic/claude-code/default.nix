@@ -347,24 +347,17 @@ let
     agent = "claude-code";
   };
   claudeCodeTripwireHook = event: claudeCodeTripwireAdapter.mkHook event;
-  # Teammates inherit their parent's depth and omit disallowedTools in Claude
-  # Code 2.1.269. The hook also covers their Agent calls without blocking root calls.
+  # In-process teammates apply disallowedTools but run at spawn depth zero, so
+  # the depth variable does not bind them. The hook denies Agent calls and agent
+  # CLIs from every sub-agent and teammate without blocking the root.
   claudeLeafHooks = {
     PreToolUse = lib.mkAfter [
       {
-        matcher = "^(Agent|Task)$";
+        matcher = "^(Agent|Task|Bash)$";
         hooks = [
           {
             type = "command";
-            command = "${lib.getExe pkgs.jq} -c ${lib.escapeShellArg ''
-              if (.agent_id // "") != "" then
-                {hookSpecificOutput: {
-                  hookEventName: "PreToolUse",
-                  permissionDecision: "deny",
-                  permissionDecisionReason: "Workers cannot spawn agents. Return the task to the root orchestrator."
-                }}
-              else {} end
-            ''}";
+            command = import ./agent-guard.nix { inherit lib pkgs; };
             timeout = 10;
           }
         ];

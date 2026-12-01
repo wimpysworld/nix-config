@@ -10,10 +10,9 @@ When $1 is omitted, derive the plan path from the task: `${TMPDIR:-/tmp}/agent-p
 
 ### Workflow
 
-1. Read `contribution-voice` first unless its complete, current instructions are in this context. Apply it for every phase report and every worker packet. The output tables below fix the layout; the skill governs the prose in each cell. Name the skill in each packet. Require its complete, current instructions in each worker's own context before dependent work
-2. Read the plan and resolve the phase set from $2 (one phase, or every phase when $2 is omitted)
-3. Dispatch one fresh worker per phase, in dependency order. Never give one worker two phases, a whole plan, or a multi-phase sequence. Run independent phases in parallel once their dependencies are satisfied, each in its own fresh worker. Fresh context per phase keeps attention high and implementations small
-4. Each worker loads the `yagni` skill and reads its phase's Requirements, Dependencies, Scope, Tests, Reuse candidates, Flags, and Success Criteria, then:
+1. Read the plan and resolve the phase set from $2 (one phase, or every phase when $2 is omitted)
+2. Dispatch one fresh worker per phase, in dependency order. Never give one worker two phases, a whole plan, or a multi-phase sequence. Run independent phases in parallel only when their scopes do not overlap and their dependencies are satisfied, each in its own fresh worker. Queue launches when the global worker cap is reached. Fresh context per phase keeps attention high and implementations small
+3. Each worker loads the `yagni` skill and reads its phase's Requirements, Dependencies, Scope, Tests, Reuse candidates, Flags, and Success Criteria, then:
    - Verifies dependencies are satisfied before starting
    - Checks Reuse candidates exist and are usable before writing new code
    - Implements changes, honouring Success Criteria from the plan
@@ -21,7 +20,7 @@ When $1 is omitted, derive the plan path from the task: `${TMPDIR:-/tmp}/agent-p
    - Runs the narrowest existing check that covers the change
    - Reports any other test as a deviation, not as added work
    - Reports lines added and removed, split into code and tests, for example from `git diff --numstat`
-5. Aggregate the per-phase results and report them
+4. Stop each phase worker after its report. Wait for every dispatched phase to report, then aggregate the per-phase results and report them
 
 ### Per-Phase Output
 
@@ -81,6 +80,6 @@ When $1 is omitted, derive the plan path from the task: `${TMPDIR:-/tmp}/agent-p
 
 - Process phases in dependency order; skip blocked phases and report why
 - Give every phase its own fresh worker; never batch phases into one worker
-- Dispatch independent phases in parallel, but never start a phase before its dependencies complete
+- Dispatch independent, non-overlapping phases in parallel, but never start a phase before its dependencies complete
 - Always check Reuse candidates before writing new code
 - Report deviations from the plan explicitly; never silently diverge

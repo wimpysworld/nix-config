@@ -238,7 +238,7 @@ let
     in
     {
       name = ".pi/agent/agents/${name}.md";
-      value.text = compose.composeAgentFromPrompt "pi" name (compose.adaptAgentPrompt "pi" prompt);
+      value.text = compose.composeAgentFromPrompt "pi" name prompt;
     }
   ) codingAgentDirs;
   piSkillFiles = lib.mapAttrs' (name: skill: {
@@ -677,19 +677,7 @@ let
       agentPath = ./agents + "/${name}";
       core = (compose.readHeader agentPath).common.description or "";
       body = lib.concatStringsSep "\n\n" [
-        # Moltis sub-agents spawn via `spawn_agent`, matching the Codex
-        # adaptation strings in compose.adaptAgentPrompt.
-        (lib.replaceStrings
-          [
-            "Task tool"
-            "Permitted tools: Task tool for delegation, direct conversation"
-          ]
-          [
-            "`spawn_agent` tool"
-            "Permitted tools: `spawn_agent` for delegation, direct conversation"
-          ]
-          (compose.readBody (agentPath + "/prompt.md"))
-        )
+        (compose.readBody (agentPath + "/prompt.md"))
         compose.leafWorkerContract
         ''
           ## Shared safety rules
@@ -945,16 +933,12 @@ let
   # Custom prompt support was removed from codex-rs in March 2026. Commands
   # are instead deployed as skills under $CODEX_HOME/skills/ and invoked with
   # $skill-name in the TUI. Each skill requires name and description frontmatter.
-  # For agent-bound commands the default is spawn dispatch: the generated
-  # skill instructs the parent thread to call `spawn_agent` with the owning
-  # agent as `agent_type`, preserving the coordinator and isolating the
-  # task in a fresh sub-thread. The owning agent's persona is therefore
-  # resolved at runtime by Codex's agent role config, not embedded in the
-  # skill body. Opt out of spawn dispatch by setting `spawn-agent = false`
-  # in `command.toml`; the composer then embeds the agent's `prompt.md`
-  # verbatim before the task body so the skill carries the full persona in
-  # the calling thread. Set compose.caller-context to keep the caller's context without
-  # a launch wrapper or an embedded specialist persona.
+  # For agent-bound commands the generated skill instructs the parent thread
+  # to call `spawn_agent` with the selected agent as `agent_type`, preserving
+  # the coordinator and isolating the task in a fresh sub-thread. The agent's
+  # persona is therefore resolved at runtime by Codex's agent role config, not
+  # embedded in the skill body. Set compose.caller-context to keep the
+  # caller's context without a launch wrapper.
   # The skill name itself is the bare command name, matching the Pi prompt
   # convention. The `codexCommandCollisionCheck` below guards the full native
   # and command-derived skill namespace.

@@ -195,42 +195,23 @@ let
           ]
           && builtins.isString coordinator.${key}
         ) (builtins.attrNames coordinator);
-      controlValid =
-        lib.all (
-          key:
-          lib.elem key [
-            "agent"
-            "caller-context"
-            "coordinator"
-            "claude"
-            "codex"
-            "pi"
-            "antigravity"
-          ]
-        ) (builtins.attrNames controls)
-        && builtins.isBool (controls.caller-context or false)
-        &&
-          lib.all
-            (
-              provider:
-              builtins.isAttrs (controls.${provider} or { })
-              && lib.all (
-                key:
-                lib.elem key (if provider == "claude" then [ "use-task" ] else [ "spawn-agent" ])
-                && builtins.isBool controls.${provider}.${key}
-              ) (builtins.attrNames (controls.${provider} or { }))
-            )
-            [
-              "claude"
-              "codex"
-              "pi"
-              "antigravity"
-            ];
+      unknownControls = lib.subtractLists [
+        "agent"
+        "caller-context"
+        "coordinator"
+      ] (builtins.attrNames controls);
+      opencodeSubtask =
+        filename == "command.toml"
+        && ((header.opencode or { }) ? subtask || (header.opencode or { }) ? subagent);
     in
     if unknown != [ ] then
       fail path "Unknown tables: ${lib.concatStringsSep ", " unknown}."
     else if controls ? root then
       fail path "Removed compose.root setting. Use compose.caller-context instead."
+    else if unknownControls != [ ] then
+      fail path "Unknown compose settings: ${lib.concatStringsSep ", " unknownControls}."
+    else if opencodeSubtask then
+      fail path "Removed OpenCode subtask control. Use compose.agent or compose.caller-context instead."
     else if !noNull header then
       fail path "Null metadata is not supported."
     else if nativeModels != [ ] then
@@ -243,8 +224,8 @@ let
       fail path "Invalid routing provider, field, or value."
     else if !coordinatorValid then
       fail path "compose.coordinator accepts only before-launch and after-return strings."
-    else if !controlValid then
-      fail path "Composition switches must be booleans."
+    else if !builtins.isBool (controls.caller-context or false) then
+      fail path "compose.caller-context must be a boolean."
     else if controls ? agent && !nonEmptyString controls.agent then
       fail path "compose.agent must be a non-empty string."
     else
@@ -407,9 +388,6 @@ let
           )
           ++ (native.permissions or [ ]);
       }
-    else if kind == "command" then
-      lib.removeAttrs native [ "subtask" ]
-      // lib.optionalAttrs (native ? subtask) { subagent = native.subtask; }
     else
       native;
 
@@ -461,21 +439,17 @@ let
       mode =
         if callerContext then
           "caller-context"
-        else if platform == "claude" && selectedAgent != null then
-          if header.compose.claude.use-task or true then "claude-task" else "claude-agent"
-        else if platform == "pi" && selectedAgent != null && (header.compose.pi.spawn-agent or true) then
-          "pi-agent"
-        else if
-          platform == "opencode"
-          && ((projected.subagent or false) || (selectedAgent != null && (projected.subagent or true)))
-        then
-          "opencode-subagent"
-        else if platform == "codex" && selectedAgent != null then
-          if header.compose.codex.spawn-agent or true then "codex-agent" else "codex-inline"
-        else if platform == "antigravity" && selectedAgent != null then
-          if header.compose.antigravity.spawn-agent or true then "antigravity-agent" else "antigravity-inline"
+        else if selectedAgent == null then
+          "body"
         else
-          "body";
+          {
+            claude = "claude-task";
+            pi = "pi-agent";
+            opencode = "opencode-subagent";
+            codex = "codex-agent";
+            antigravity = "antigravity-agent";
+          }
+          .${platform};
     in
     {
       inherit
@@ -485,29 +459,6 @@ let
         mode
         ;
     };
-
-  commandDispatch =
-    knownAgents: cmdName: header:
-    let
-      execution = commandExecution "codex" cmdName header;
-      inherit (execution) selectedAgent;
-      callerContext = header.compose.caller-context or false;
-      spawn = !callerContext && (header.compose.codex.spawn-agent or true);
-      route = header.routing.codex or { };
-    in
-    if selectedAgent != null && !(knownAgents ? ${selectedAgent}) then
-      throw "Unknown Codex agent ${selectedAgent} for ${cmdName}."
-    else if route != { } then
-      throw "Unsupported codex routing for command ${cmdName}."
-    else
-      {
-        inherit
-          selectedAgent
-          callerContext
-          spawn
-          ;
-        role = if callerContext then null else selectedAgent;
-      };
 
   commandPolicy =
     header:
@@ -547,7 +498,6 @@ in
     project
     renderYaml
     renderToml
-    commandDispatch
     commandExecution
     commandPolicy
     skillCompanion

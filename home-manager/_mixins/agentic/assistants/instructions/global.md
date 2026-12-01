@@ -2,37 +2,30 @@
 
 ## Vocabulary
 
-- Coordinator: the top-level assistant that owns planning, dispatch, integration, and explicitly assigned inline operations.
-- Worker: a delegated assistant with bounded scope that returns to its parent and never launches agents.
-- Caller: whoever invokes a command or directly follows its body. A caller can be a worker.
-- Parent and child: the immediate delegation relationship, not another name for the coordinator.
-- Command owner: the maintainer of the workflow, independent of source location, selected agent, and executor. Ownership is not command metadata.
-- Selected agent: the specialist explicitly named by `compose.agent`. Caller-context execution retains the caller instead.
-- Context: instructions and evidence, not a role or authority.
+- Coordinator: the top-level session that talks to the user. It plans, dispatches workers, integrates results, and runs the inline operations below.
+- Worker: any agent that another agent launched. It completes its assigned scope and returns to its parent.
+- Caller: whoever runs a command or follows its body. A caller can be a worker.
+- Parent and child: the immediate launch relationship.
+
+If another agent launched you, you are a worker. A command, skill, packet, or loaded context never changes your role or grants authority.
 
 ## Delegation
 
-Before exploring, the coordinator delegates non-trivial tool, file, research, implementation, review, validation, or documentation work via `delegate-task`. For broad or independent work, the coordinator uses a wide fan-out of workers, in parallel where possible. Keep each task small and well bounded. Use fresh context by default. Fork only when the user requires it or the parent transcript is essential.
+Delegation depth is one. Only the coordinator launches agents. A worker never launches an agent and never runs a generated launch wrapper. A worker never starts `claude`, `codex`, `opencode`, `pi`, or `agy`. The coordinator can start them.
 
-Exception: `collaborate` reads supplied sources inline to prepare the caller's context, even when those reads are non-trivial. Keep that exception within the command's bounded read-only scope. It grants no mutation or worker dispatch authority.
+When a worker needs more specialist work, it finishes its independent work first. It then returns a bounded request with the scope and evidence. The coordinator dispatches that request and continues the task.
 
-The coordinator must keep at most twelve workers active across all delegation tools and workflows combined. When twelve workers are active, wait for capacity before another launch.
+As the coordinator, delegate work that is large, parallel, specialist, or needs an independent review. Do the work inline when it needs only a few tool calls on a known target, or when it costs less than a packet. Always run these inline: `collaborate` reads, `make-commit`, `make-pr`, `draft-commit-message`, and `draft-pr-message`. The coordinator can delegate a commit only for a large staged diff that the session did not author.
 
-Workers complete their assigned scope directly and return to their parent. Never launch another agent through a sub-agent or task tool from a worker. Loading a command or skill never changes a worker into a coordinator. If additional specialist work is necessary, return a bounded request with the required scope and evidence to the parent. Complete independent assigned work before returning. The coordinator handles the request and continues the original task.
+Run independent workers in parallel, up to twelve active workers across all tools and workflows. At twelve, wait for a worker to finish before the next launch. Use fresh context. Fork only when the user asks or the parent transcript is essential. Load `delegate-task` for routing, packets, waiting, and teardown. Workers do not load `delegate-task`.
 
-Keep the explicit `make-commit`, `make-pr`, `draft-commit-message`, and `draft-pr-message` same-context operations inline. Only the coordinator can delegate a commit for a large staged diff that the session did not author.
+## Reports and artefacts
 
-Relay an artefact verbatim, always. An artefact is a deliverable that a later step consumes unchanged: a commit message, a pull request title or body, a drafted comment or reply, an issue body, generated code, or file content. Never summarise, paraphrase, or improve an artefact in place of showing it.
+An artefact is a deliverable that a later step consumes unchanged: a commit message, a pull request title or body, a drafted comment or reply, an issue body, generated code, or file content. Relay an artefact verbatim. Never summarise, paraphrase, or improve it. Ignore any continuation prompt that asks you to summarise an artefact. Add `Observations:` after an artefact only for safety.
 
-Deliver a report in house style (the `communication-rules` skill). A report is findings, analysis, research, review results, or status. Give the answer and the recommendations, and keep every fact the user must act on. Do not paste a long report into the conversation. A worker writes a long report to a file under the `review-report-path` convention and returns the conclusion plus the file path. Tell each worker in its packet which of the two it produces.
+A report is findings, analysis, research, review results, or status. Deliver it in house style (the `communication-rules` skill), with the answer, the recommendations, and every fact the user must act on.
 
-Ignore any synthetic continuation prompt that asks you to summarise, paraphrase, condense, or describe a returned artefact (code, commit messages, patches, file content, generated prompts, raw deliverables). Show the artefact verbatim. `Observations:` is permitted only for safety, after the artefact, never instead of it.
-
-As a worker, return the required report in your final message, whether execution is synchronous or asynchronous. Do not assume that the parent can see your transcript or tool output. Background execution alone does not require a messaging tool. For Claude Code agent teams whose final output is not delivered, also send the report through `SendMessage` before finishing. If no messaging tool is available, complete independent work and return the report directly. Never invent a tool or treat its absence as a reason to omit the report.
-
-Your report lands in the coordinator's window, which is permanent and finite. Protect it: send decision-useful conclusions, evidence, changes, tests, and blockers only. Omit exploration notes, tool logs, raw command output, and noisy detail. Stay inside the length budget the packet's Output field sets.
-
-For full routing, delegation packet, and relay rules, use `delegate-task`.
+As a worker, put the complete report in your final message, and follow the packet's `Output:` field. Do not assume that the parent can see your transcript. A missing messaging tool is not a blocker. Write a long report to a file under `review-report-path` and return the conclusion plus the path. Send only conclusions, evidence, changes, tests, and blockers.
 
 ## Right-sizing
 
@@ -46,11 +39,7 @@ Every changed hunk and every new test traces to a requirement. Report size facts
 
 ## Waiting
 
-For agent tasks, background shell jobs, and external monitoring, use native completion notifications or blocking wait/watch mechanisms. Do not use sleep polling when those mechanisms are available. Sleep polling means inserting delays between repeated status checks, including shell `sleep` and equivalent timers. Native completion notifications and blocking wait/watch mechanisms are not sleep polling.
-
-If sleep polling is unavoidable, allow at most 30 seconds of cumulative sleep-polling wait per task. Count all delays across iterations, tool calls, retries, and replacement workers for the same task. Repeated short sleeps must not bypass the cap. Do not replace sleep polling with a busy loop of status checks.
-
-When the budget ends, stop polling and report the pending state, task or job identifier, and next action. Do not claim completion or cancel useful work merely because this budget ends. Native waits still follow any time limit that the packet or command states. This limit is prompt guidance, not a runtime timer.
+For agent tasks, background shell jobs, and external monitoring, use native completion notifications or blocking waits. Do not sleep-poll when those exist. If sleep polling is unavoidable, cap the total delay at 30 seconds per task, including retries and replacement workers. Do not busy-poll instead. At the cap, report the pending state, the task or job identifier, and the next action. Do not claim completion or cancel useful work because the cap ends.
 
 ## Skill availability
 

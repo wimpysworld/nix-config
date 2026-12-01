@@ -363,11 +363,28 @@ let
           ];
         }
       ]);
+  # Codex sends `agent_id` only from a spawned sub-agent. V2 serialises its
+  # spawn tool as `collaborationspawn_agent`, so the matcher takes the suffix.
+  codexLeafHookEvents = {
+    PreToolUse = [
+      {
+        matcher = "^(Agent|Bash|.*spawn_agent)$";
+        hooks = [
+          {
+            type = "command";
+            command = import ../claude-code/agent-guard.nix { inherit lib pkgs; };
+            timeout = 10;
+          }
+        ];
+      }
+    ];
+  };
   # Several sources register the same events, so their groups concatenate.
   codexHookEvents = lib.zipAttrsWith (_event: lib.concatLists) [
     (lib.optionalAttrs communicationRules.enable codexTripwireHookEvents)
     codexHerdrHookEvents
     codexHerdrDispModelHookEvents
+    codexLeafHookEvents
   ];
   codexHookStateEntriesForConfigPath =
     configPath:
@@ -479,7 +496,8 @@ let
       # current default rather than changing behaviour. There is no environment
       # variable equivalent. See https://developers.openai.com/codex/memories
       memories = false;
-      # V1 enforces agents.max_depth. V2 ignores that limit.
+      # These keys do not select V1: the model catalogue picks V2 for the
+      # configured models. See the PreToolUse guard in codexLeafHookEvents.
       multi_agent = true;
       multi_agent_v2 = false;
       skill_mcp_dependency_install = false;
@@ -514,7 +532,8 @@ let
     model_reasoning_effort = "medium";
     service_tier = "default";
 
-    # Bound Codex subagent fan-out.
+    # Bound Codex subagent fan-out. Only V1 enforces max_depth. V2 ignores it,
+    # so codexLeafHookEvents holds workers at depth one.
     agents = {
       max_concurrent_threads_per_session = 12;
       max_depth = 1;
