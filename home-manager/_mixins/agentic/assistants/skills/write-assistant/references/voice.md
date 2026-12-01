@@ -14,12 +14,12 @@ Imperative beats descriptive. Specific beats vague. Examples below.
 
 ## Specific vs vague
 
-| Don't                          | Do                                             |
-| ------------------------------ | ---------------------------------------------- |
-| "Recent files."                | "Files changed in the last 5 commits."         |
-| "When appropriate, add tests." | "Add a unit test for every new exported func." |
-| "Reasonable response length."  | "Response ≤400 words for review tasks."        |
-| "High-impact changes."         | "Changes that reduce p99 latency by ≥10%."     |
+| Don't                          | Do                                                   |
+| ------------------------------ | ---------------------------------------------------- |
+| "Recent files."                | "Files changed in the last 5 commits."               |
+| "When appropriate, add tests." | "Add one regression test that fails before the fix." |
+| "Reasonable response length."  | "Response ≤400 words for review tasks."              |
+| "High-impact changes."         | "Changes that reduce p99 latency by ≥10%."           |
 
 ## Decision criteria
 

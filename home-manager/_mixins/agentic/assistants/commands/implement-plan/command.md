@@ -13,19 +13,26 @@ When $1 is omitted, derive the plan path from the task: `${TMPDIR:-/tmp}/agent-p
 1. Read `contribution-voice` first unless its complete, current instructions are in this context. Apply it for every phase report and every worker packet. The output tables below fix the layout; the skill governs the prose in each cell. Name the skill in each packet. Require its complete, current instructions in each worker's own context before dependent work
 2. Read the plan and resolve the phase set from $2 (one phase, or every phase when $2 is omitted)
 3. Dispatch one fresh worker per phase, in dependency order. Never give one worker two phases, a whole plan, or a multi-phase sequence. Run independent phases in parallel once their dependencies are satisfied, each in its own fresh worker. Fresh context per phase keeps attention high and implementations small
-4. Each worker reads its phase's Dependencies, Scope, Reuse candidates, Flags, and Success Criteria, then:
+4. Each worker loads the `yagni` skill and reads its phase's Requirements, Dependencies, Scope, Tests, Reuse candidates, Flags, and Success Criteria, then:
    - Verifies dependencies are satisfied before starting
    - Checks Reuse candidates exist and are usable before writing new code
    - Implements changes, honouring Success Criteria from the plan
-   - Runs tests after the phase
+   - Writes only the tests that the plan assigns to the phase
+   - Runs the narrowest existing check that covers the change
+   - Reports any other test as a deviation, not as added work
+   - Reports lines added and removed, split into code and tests, for example from `git diff --numstat`
 5. Aggregate the per-phase results and report them
 
 ### Per-Phase Output
 
 ```markdown
-## Phase [phase.number] - [Name]
+## Phase [ID] - [Name]
 
 **Reuse:** [What was reused from plan's Reuse field, or "None specified"]
+
+**Tests:** [Tests written from the plan's Tests field, or "None"]
+
+**Size:** Code +[added] -[removed]; tests +[added] -[removed]
 
 **Changes:**
 | File | Change |
@@ -44,24 +51,30 @@ When $1 is omitted, derive the plan path from the task: `${TMPDIR:-/tmp}/agent-p
 ### Example
 
 <example>
-## Phase 1.2 - Implement token generation service
+## Phase 1 - Token verification middleware
 
-**Reuse:** `src/utils/crypto.ts` - used existing `generateSecret()` for token signing
+**Reuse:** `src/middleware/validate.ts` - followed its error handling
+
+**Tests:** The Test plan entry for missing, tampered, and expired tokens
+
+**Size:** Code +84 -3; tests +41 -0
 
 **Changes:**
 
 | File | Change |
 |------|--------|
-| `src/services/auth/token.ts` | Created with sign/verify/refresh using existing crypto utils |
-| `src/services/auth/token.test.ts` | Unit tests for all three functions |
+| `src/middleware/auth.ts` | Rejects requests without a valid, unexpired token with 401 |
+| `src/middleware/auth.test.ts` | Boundary cases from the Test plan |
+| `src/routes/index.ts` | Applies the middleware to protected routes |
 
 **Verification:**
 
 | Success Criterion | Result |
 |--------------------|--------|
-| Unit tests pass for sign/verify/refresh | ✅ Pass |
+| A request without a valid token returns 401 | ✅ Pass |
+| Existing route tests pass | ✅ Pass |
 
-**Flags addressed:** 🔍 Token expiry set to 24h based on pattern in session.ts
+**Flags addressed:** ⚠️ Checked every route in `src/routes/index.ts`; public routes stay unprotected
 </example>
 
 ### Constraints

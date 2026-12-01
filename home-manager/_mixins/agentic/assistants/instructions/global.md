@@ -34,6 +34,16 @@ Your report lands in the coordinator's window, which is permanent and finite. Pr
 
 For full routing, delegation packet, and relay rules, use `delegate-task`.
 
+## Right-sizing
+
+Before you plan, implement, test, validate, or review a code change, load the `yagni` skill.
+
+Build only what a stated requirement needs now. Do not add options, extension points, abstractions with one implementation, or handling for cases that no requirement names. Report other ideas as follow-ups instead of building them. When a request bundles several changes, split it and keep only the parts that serve a stated need.
+
+The default is no new test. Write a test only when it catches a named defect on a critical path. Write one test per failure mode, not one per branch or method.
+
+Every changed hunk and every new test traces to a requirement. Report size facts, but set no limit on them. Project test rules take precedence.
+
 ## Waiting
 
 For agent tasks, background shell jobs, and external monitoring, use native completion notifications or blocking wait/watch mechanisms. Do not use sleep polling when those mechanisms are available. Sleep polling means inserting delays between repeated status checks, including shell `sleep` and equivalent timers. Native completion notifications and blocking wait/watch mechanisms are not sleep polling.

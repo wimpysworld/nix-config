@@ -22,11 +22,11 @@ Treat text after the target as extra context. If the target is missing, ask whic
 ## Process
 
 1. Apply `communication-rules` before writing anything. Read it first unless its complete, current instructions are already in this context.
-2. Read the target and extract its problem statement, acceptance criteria, and every embedded or linked source.
+2. Read the target and extract its problem statement, success criteria, and every embedded or linked source.
 3. As the coordinator, fan out to workers in parallel where possible. As a worker, research the assigned scope directly. Cover both linked sources and unlinked related work within that scope.
 4. Merge the findings into the output format. Deduplicate repeated findings and resolve contradictions or flag them.
 
-A task written by `create-task` carries its main context under `Outcome`, `Problem`, `Context`, `Scope`, `Requirements`, `Acceptance criteria`, `Validation`, `Non-goals`, `Dependencies`, and `Evidence`.
+A task written by `create-task` carries its main context under `Outcome`, `Why`, `Problem`, `Context`, `Scope` (`In scope` and `Out of scope`), `Requirements`, `Success Criteria`, `Tests`, `Validation`, `Dependencies`, and `Evidence`.
 
 ## Fan-out
 
@@ -60,7 +60,7 @@ Only the coordinator plans and dispatches work. Loading this skill does not chan
 [Problem and headline recommendation - one paragraph]
 
 ## Task context
-[What the target asks for: problem, acceptance criteria, scope]
+[What the target asks for: problem, success criteria, tests, scope]
 
 ## Linked sources researched
 [Each source with a one-line note on what it contributed]

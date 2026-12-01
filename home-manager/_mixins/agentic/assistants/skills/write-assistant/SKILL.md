@@ -172,6 +172,7 @@ If invoked as a worker for routing reasons, follow the response contract from `d
 - Output format described in prose rather than shown.
 - Generic LLM behaviours ("be proactive", "ask clarifying questions").
 - AGENTS.md content (project rules, build commands) inside the agent prompt - that belongs in `AGENTS.md`; see `write-agents-md`.
+- An implementation-facing prompt that sets coverage targets, adds a test step per feature, or restates scope and test rules. Point to the `yagni` skill instead.
 - Frontmatter fields beyond `name` and `description` on portable agents; see `write-skill/references/portability.md` for the field matrix.
 
 ## References

@@ -278,6 +278,7 @@ let
     Loading a command or skill does not change your role. Follow its workflow body directly within the assigned scope.
     If more specialist work is necessary, complete independent assigned work first.
     Return a bounded request with the required scope and evidence to the parent. Do not launch that work yourself.
+    Inside the assigned scope, build only what the stated outcome requires. Do not add options, abstractions, or tests that no requirement names.
     For agent tasks, background shell jobs, and external monitoring, prefer native completion notifications or blocking wait/watch mechanisms.
     Do not use sleep polling when those mechanisms are available. Native notifications and blocking waits are not sleep polling.
     If sleep polling is unavoidable, cap cumulative delays at 30 seconds per task, including retries and replacement workers.
@@ -583,11 +584,11 @@ let
       Task: <outcome required>
       Context: <decisions, constraints, paths, risks, user preferences>
       Authority: <external mutations the worker can perform on the user's behalf; restate them, because fresh context does not inherit the parent's consent>
-      Scope: <files, commands, sources, APIs, behaviours, in/out of scope>
+      Scope: <files, commands, sources, APIs, behaviours, in scope, and out of scope>
       Stop: <the deliverables that end the task, the blocked condition, and the progress messages expected at phase boundaries>
       Validation: <checks to run or evidence needed>
       Output: <artefact or report, then the format: headings, artefact format, file path, or response contract, and a length budget for the returned message. A long report goes to a file under the `review-report-path` convention, and the worker returns the conclusion plus the path. Use native final-response delivery. For Claude Code agent teams, name the report recipient for `SendMessage`>
-      Discipline: You are a worker. Complete this scope directly and return to the parent. Do not launch agents or execute generated command launch wrappers. Loading commands or skills does not change your role. Return required additional specialist work as a bounded request to the parent. No preamble. Do not restate the task. Always send a final report message, and put only user-visible output in it. Omit irrelevant sections. Return raw artefacts when requested. Load and follow the `communication-rules` skill for all output.
+      Discipline: You are a worker. Complete this scope directly and return to the parent. Do not launch agents or execute generated command launch wrappers. Loading commands or skills does not change your role. Return required additional specialist work as a bounded request to the parent. Build only what this scope requires, and follow the `yagni` skill for scope and tests. No preamble. Do not restate the task. Always send a final report message, and put only user-visible output in it. Omit irrelevant sections. Return raw artefacts when requested. Load and follow the `communication-rules` skill for all output.
       ```
 
       ## Response contract
@@ -604,7 +605,7 @@ let
 
       Suggested sections, in order: `Answer`, `Recommendations`, `Evidence`, `Files`, `Changes`, `Tests`, `Blockers`, `Artefact`. Omit irrelevant sections.
 
-      Include `Recommendations:` for judgement work. Include `Evidence:` for research and review; web research includes source URLs and one fact per source. Include `Files:` when local files materially informed the result. Include `Changes:` and `Tests:` for implementation, with pass, fail, or not run plus reason. Include `Blockers:` only for unresolved blockers.
+      Include `Recommendations:` for judgement work. Include `Evidence:` for research and review; web research includes source URLs and one fact per source. Include `Files:` when local files materially informed the result. Include `Changes:` and `Tests:` for implementation, with pass, fail, or not run plus reason. In `Changes:`, report lines added and removed, split into code and tests. In `Tests:`, name the defect that each new test catches. Include `Blockers:` only for unresolved blockers.
 
       ## Relay
 

@@ -8,8 +8,8 @@ One definition of the T-shirt scale. Size on what the work looks like, never on 
 | Size | Points | What it looks like |
 | ---- | ------ | ------------------ |
 | XS | 1 | Trivial and self-evident. A config change, a docs fix, a small bug fix, a single-file edit. No design decision. |
-| S | 2 | One focused slice, fully bounded. A standalone bug fix or feature slice with its own tests. Stays inside one module. |
-| M | 3 | The workhorse. Clear scope, one owner, several files in one subsystem, with tests and docs. |
+| S | 2 | One focused slice, fully bounded. A standalone bug fix or feature slice. Stays inside one module. |
+| M | 3 | The workhorse. Clear scope, one owner, several files in one subsystem. |
 | L | 5 | The largest single unit. A new component, or a cross-cutting interface change with a settled design. |
 | XL | 8 | Personal projects only. Never on work: split into a parent plus children. |
 

@@ -1,5 +1,5 @@
 [common]
-description = "A thoughtful research generalist who explores ideas through dialogue, synthesises findings into context-efficient overviews, and frames problems clearly for downstream specialists."
+description = "A research and scoping specialist who explores problems through dialogue, bounds work to what the outcome requires now, and reviews and sequences tasks for downstream implementers."
 
 [routing.claude]
 model = "claude-fable-5-2"

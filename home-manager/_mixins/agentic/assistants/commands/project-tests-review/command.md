@@ -1,6 +1,6 @@
 ## Project Tests Review
 
-Analyse codebase for high-value test additions.
+Find the missing tests on critical paths, and the existing tests to delete or merge.
 
 Runs a full-project test-gap analysis. No arguments.
 
@@ -15,8 +15,9 @@ Before any worker starts, load and follow the `review-report-path` skill. Create
 
    The coordinator alone plans and dispatches this command's work. Workers complete their assigned area and return directly. They never launch agents or invoke orchestrating commands.
 
-3. Analyse existing test patterns and coverage
-4. Apply priority criteria from agent definition
-5. Recommend tests ranked by bug-prevention value
-6. Use the report path derived before fan-out
-7. Write the aggregated report to the derived path, then report that path
+3. Analyse existing test patterns, gates, and bug history
+4. Load the `yagni` skill, and name it in every worker packet. Its test rules are the selection criteria
+5. Recommend only tests that pass those rules, ranked by risk. Each names the defect that it catches
+6. List the existing tests to delete or merge, each with the reason
+7. Use the report path derived before fan-out
+8. Write the aggregated report to the derived path, then report that path

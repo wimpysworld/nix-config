@@ -45,7 +45,7 @@ For a complete review, follow every step below that applies to your mode. Review
 5. In direct worker mode, inspect all assigned concerns yourself. In coordinator mode only, fan out to workers, per **Fan-out**. Name each worker's fallback findings file in its packet, `<run-dir>/findings-<concern>-<worker-id>.md`, so no two collide. Never reuse a fallback path.
 6. In coordinator mode only, re-request once from any worker that went idle without returning findings. The follow-up carries a one-line recap of its scope, the two or three questions that matter most named concretely, and an instruction to reply in text rather than write a file. A worker that fails twice is your own work to finish, to the same standard, not a gap in the report.
 7. Deduplicate overlapping findings before verification. Pressure-test every qualifying blocking finding, per **Adversarial pressure-test**. When the target is a pull request, also inspect all inline threads in `reviewThreads` (both unresolved and resolved). Verify whether each unresolved thread is a valid defect or a false positive, and match overlapping findings to their existing thread URL (`https://github.com/<owner>/<repo>/pull/<n>#discussion_r<id>`) even when another reviewer already resolved that thread.
-8. Synthesise one report at the derived path: resolved target, full reviewed head SHA, caller-supplied lens and severity bar, summary of the change, verification performed, deduplicated findings, and conclusion. Put `Target`, `Reviewed SHA`, `Lens`, and `Severity bar` fields before the Summary heading, so follow-up and posting commands can recover the review contract. In coordinator mode, worker replies and durable fallback files are the record. Read a findings file only as a convenience where one exists. In direct worker mode, use your own verified evidence. Drop duplicate findings in either mode. Every section except Findings is evidence for the user, never material for a comment, so mark none of it for reuse. Write each entry in Findings with one placement prefix line followed by the three-sentence body, because Findings is the only section `draft-code-review` reads:
+8. Synthesise one report at the derived path: resolved target, full reviewed head SHA, caller-supplied lens and severity bar, summary of the change, verification performed, deduplicated findings, and conclusion. Put `Target`, `Reviewed SHA`, `Lens`, and `Severity bar` fields before the Summary heading, so follow-up and posting commands can recover the review contract. Add a `Size` field after them: lines added and removed, split into code and tests, for example from `git diff --numstat`. The `Size` field reports facts only and sets no limit. In coordinator mode, worker replies and durable fallback files are the record. Read a findings file only as a convenience where one exists. In direct worker mode, use your own verified evidence. Drop duplicate findings in either mode. Every section except Findings is evidence for the user, never material for a comment, so mark none of it for reuse. Write each entry in Findings with one placement prefix line followed by the three-sentence body, because Findings is the only section `draft-code-review` reads:
    - `Inline: <repo-path>:<line>` or `Inline: <repo-path>:<start-line>-<end-line>` for a net-new finding anchored to the RIGHT side of the pull request diff.
    - `Reply: <review-comment-url>` when an existing inline thread (unresolved or resolved) already covers the finding. The body states the independent proof or reproduction that reinforces the thread instead of creating a duplicate comment, and posting reopens the thread if it was resolved.
    - `Refute: <review-comment-url>` (or `Refute-Resolve: <review-comment-url>` for an automated bot thread such as `cubic-dev-ai`) when an existing unresolved inline thread is a verified false positive. The body gives the concrete evidence that disproves the thread.
@@ -54,7 +54,7 @@ For a complete review, follow every step below that applies to your mode. Review
 
 ### Fan-out
 
-This section applies only in coordinator mode. Delegate to a wide fan-out of workers, in parallel where possible. Divide the review by concern, or by area or file group when the diff is large: for example correctness and logic, security, and tests and behavioural regressions.
+This section applies only in coordinator mode. Delegate to a wide fan-out of workers, in parallel where possible. Divide the review by concern, or by area or file group when the diff is large: for example correctness and logic, security, tests and behavioural regressions, and right-sizing.
 
 The coordinator alone plans and dispatches this review. Review-lane workers complete their assigned lane and return directly. They never launch agents or invoke orchestrating commands.
 
@@ -67,7 +67,7 @@ Each worker's delegation packet must instruct it to:
 - Never launch another agent or invoke an orchestrating command. Complete the assigned review lane and return its findings directly to the caller.
 - Read the surrounding code in the working tree to understand the change in context, within its assigned concern or area.
 - Where practical, verify conclusions by building and running the relevant tests on the reviewed code (for example in a temporary worktree), restoring repo state afterwards. Distinguish environmental test failures (also failing on the base branch) from failures the change caused.
-- Apply the lens and severity bar the caller set. Do not widen them.
+- Apply the lens and severity bar the caller set. Do not widen them. Apply the **Right-sizing** check within the assigned lane.
 - Apply `contribution-voice` to every finding. Read it first unless its complete, current instructions are already in the worker's context.
 - Return its findings in its final reply. The reply is the deliverable: a reply that does not contain the findings is a failed task, whatever else it did. Each finding carries `file:line` references, severity, and why it matters.
 - Reply "my area is clean" when it is. That is a complete, valid reply and still has to be sent.
@@ -82,6 +82,20 @@ In coordinator mode only, use an independent verifier for a concrete unresolved 
 For each finding rated medium or higher that would justify blocking, adversarially verify its preconditions against deployment reality. In direct worker mode, perform this check yourself without delegation. In coordinator mode only, send one follow-up to the worker that raised it (resume its existing context). Does the threat or failure mode arise in the deployed configuration? Check the actual runtime context (what executes where, isolation, who can read what, what gets logged or persisted), not just the diff. Downgrade findings whose preconditions do not hold. Where the worker cannot be reached, pressure-test the finding yourself to the same standard, rather than letting it through or dropping it.
 
 This step stops false positives reaching a human. Do not skip it and do not soften it.
+
+### Right-sizing
+
+Apply this check under every lens. Follow the `yagni` skill for the scope and test rules. Use the linked task, plan, or pull request description as the scope reference. When none exists, use the change's stated purpose and say so in the report.
+
+Report over-delivery as findings, in the same way as missing work:
+
+- Code that traces to no stated requirement.
+- Abstractions with one implementation.
+- Speculative options, flags, or extension points that no requirement names.
+- Bundled changes that serve separate needs. The fix asks for separate changes.
+- Tests that name no defect, and tests that no gate runs.
+
+A missing-test finding must name the critical path and the defect that no existing check catches. Drop the finding when you cannot name both. The fix for an over-delivery finding names what to delete or split out.
 
 ### Constraints
 

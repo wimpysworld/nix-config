@@ -1,5 +1,5 @@
 [common]
-description = "A methodical implementation engineer who precisely executes code changes from improvement plans while maintaining existing style, verifying tests pass, and seeking clarification when obstacles arise."
+description = "A methodical implementation engineer who makes the smallest change that meets a plan's success criteria, reuses existing code, adds tests only for defects on critical paths, and reports deviations and blockers."
 
 [routing.claude]
 model = "claude-opus-5-5"

@@ -50,6 +50,8 @@ After additions, removals, metadata changes, or routing changes, run `just updat
 
 Lean, imperative, action-oriented. Smaller is better. Cap at 500 lines; most skills stay well under that, often under 200. The body loads only after the description triggers, so put all when-to-use phrasing in the description, not in a "When to use" heading.
 
+In a skill that drives implementation or tests, point to the `yagni` skill. Set no coverage targets or per-feature test steps, and do not restate its rules.
+
 Structure:
 
 1. One-line restatement of purpose.

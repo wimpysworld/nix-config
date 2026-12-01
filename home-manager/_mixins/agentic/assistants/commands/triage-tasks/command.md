@@ -27,10 +27,11 @@ The two sweeps differ in coverage, so report them apart: the assignee sweep is w
 
 1. Load and apply the `research-task` skill to the issue key. Perform its research here without its agent fan-out. Preserve its research scope and evidence requirements.
 2. Read and follow the `update-task` workflow body with the exact issue key in this same context. Ignore its generated launch wrapper. `research-task` does not update the task or tracker automatically. Consume this worker's research directly, without requiring an intermediate report file. Complete both phases without launching another agent.
-3. Where the research concludes the issue is a duplicate, is obsolete, or should be dropped, report that as a recommendation and change nothing.
-4. Return a short report only: issue key, what changed, the new status, and any recommendation. No research detail.
-5. Send one progress message to the parent when research completes and `update-task` starts.
-6. Hard deadline 20 minutes for the issue. On reaching it, report the issue key and what is done, then stop.
+3. Keep the updated scope to the problem that the issue reports. Put researched extras, options, and related improvements under `Out of scope` or in the report as a follow-up recommendation. Never add them to `Scope`, `Requirements`, or `Success Criteria`.
+4. Where the research concludes the issue is a duplicate, is obsolete, or should be dropped, report that as a recommendation and change nothing.
+5. Return a short report only: issue key, what changed, the new status, and any recommendation. No research detail.
+6. Send one progress message to the parent when research completes and `update-task` starts.
+7. Hard deadline 20 minutes for the issue. On reaching it, report the issue key and what is done, then stop.
 
 Human invocation of this command is consent to research and update the issues in the batch, and nothing else: no cancelling, no closing, no creating issues, no GitHub, no Slack. State that authority in every worker packet, as `delegate-task` requires, and name `research-task` and `update-task` in it.
 

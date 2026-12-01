@@ -26,7 +26,7 @@ Load the `sizing` skill for the size scale; never estimate in days or weeks.
 
 **3. Score the candidates.** The candidates are the user's other open issues in the named projects. Score impact in this order: the user's stated theme, then Linear priority, then what the issue unblocks through its blocking relations, then the project's status and target date. Give every pick a one-line reason that names its strongest criterion.
 
-**4. Fit.** Order the candidates by impact score and fill the remaining target with their sizes. Candidates that do not fit go below the line as alternates, still in impact order. An unestimated candidate never enters the fit list; list unestimated candidates separately for the user to size first.
+**4. Fit.** Order the candidates by impact score and fill the remaining target with their sizes. Candidates that do not fit go below the line as alternates, still in impact order. An unestimated candidate never enters the fit list; list unestimated candidates separately for the user to size first. A candidate sized XL, or one whose description leaves the design open, never enters the fit list either. List it as needing a split or a spike, per the `sizing` rules.
 
 **5. Report** per the output template.
 
@@ -68,6 +68,10 @@ Needs a size before it can be fitted:
 
 * <Issue key> <Issue title>.
 
+Needs a split or a spike before it can be fitted:
+
+* <Issue key> <Issue title> - <XL, or design open>. <Split into a parent plus children, or file a spike.>
+
 Data note: <n> completions in the window carry no estimate and counted zero: <keys>. These pre-date sizing and age out of the window.
 
 Handoff: run `work-order-create <cycle number>` with <fitted issue keys>.
@@ -79,5 +83,6 @@ Handoff: run `work-order-create <cycle number>` with <fitted issue keys>.
 - Calculate the capacity live on every run. Never reuse a remembered number.
 - The four-week window and the 0.6 factor are the method's only constants. Never hard-code a velocity, a point value, or a cycle length.
 - An unestimated issue never enters the fit list.
+- An XL issue, or an issue with an open design, never enters the fit list.
 - Never estimate in days or weeks.
 - British spelling. No hedging language.

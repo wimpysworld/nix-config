@@ -9,10 +9,10 @@ Input: $ARGUMENTS is a Linear issue key or URL, a GitHub issue URL or `owner/rep
 1. Read the whole task before judging. Load the `task-tracker` skill, resolve the tracker from $ARGUMENTS, and read the task as its reference describes. Read local files from disk.
 2. For a parent tracking issue, also read every child named in `Child issues`.
 3. Check material claims against the codebase, the sources under `Evidence`, and current docs where needed.
-4. Judge each area below.
-5. Decide whether an implementer can start without further research and without new product or architecture decisions.
+4. Load the `yagni` skill, then judge each area below.
+5. Decide whether an implementer can start without further research and without new product or architecture decisions, and whether the task asks for more than the Outcome needs.
 
-A standalone or child task body uses these headings, in order: `Outcome`, `Why`, `Problem`, `Context`, `Scope` with `In scope` and `Out of scope`, `Requirements`, `Success Criteria`, `Validation`, `Dependencies`, `Evidence`. A parent uses `Outcome`, `Why`, `Problem`, `Context`, `Scope` with `In scope` and `Out of scope`, `Shared decisions`, `Child issues`, `Success Criteria`, and `Evidence`. `Outcome`, `Why`, `Scope`, and `Success Criteria` are mandatory. The rest appear only when there is real content, so a missing optional section is a finding only when its absence leaves the implementer guessing.
+A standalone or child task body uses these headings, in order: `Outcome`, `Why`, `Problem`, `Context`, `Scope` with `In scope` and `Out of scope`, `Requirements`, `Success Criteria`, `Tests`, `Validation`, `Dependencies`, `Evidence`. A parent uses `Outcome`, `Why`, `Problem`, `Context`, `Scope` with `In scope` and `Out of scope`, `Shared decisions`, `Child issues`, `Success Criteria`, and `Evidence`. `Outcome`, `Why`, `Scope`, and `Success Criteria` are mandatory. `Tests` is also mandatory in a standalone or child body. The rest appear only when there is real content, so a missing optional section is a finding only when its absence leaves the implementer guessing.
 
 | Area | Question |
 | ---- | -------- |
@@ -22,7 +22,9 @@ A standalone or child task body uses these headings, in order: `Outcome`, `Why`,
 | Context | Does it state the existing behaviour and constraints that the work must preserve or build on? |
 | Scope | Do `In scope` and `Out of scope` bound the work, with no hidden work that the Outcome implies but the Scope omits? |
 | Requirements | Where present, are the rules numbered, testable, and free of overlap with Scope? |
+| Right-sizing | Does every requirement, criterion, and test serve the Outcome as stated now? Flag requirements for speculative needs, bundled changes that need splitting, work that no Outcome needs, and tests that name no defect. Each flag needs a cut, a split, or a move to `Out of scope`. |
 | Success Criteria | Are they observable and independently checkable, rather than restatements of the Scope? |
+| Tests | For a standalone or child task, does it list each critical path that needs a new test, with the defect that the test catches, or state "No new tests" with a reason? |
 | Validation | Where commands are needed, do they exist and run in this repository? |
 | Dependencies | For a cohort member, are the stated edges consistent with the parent's order? |
 | Evidence | Can an implementer start from it without doing fresh research? |
@@ -56,5 +58,6 @@ Omit empty table rows. If there are no findings, state "No blocking gaps found" 
 - Review task quality, not implementation mechanics. Do not design the solution.
 - Do not compare an implementation diff against the task.
 - Do not invent findings. Every finding must cite task text, repository evidence, a linked source, or current research.
-- P0 blocks an implementer. P1 misdirects one. P2 is worth fixing but neither.
+- A smaller task is a valid fix. Recommend cutting, splitting, or deferring work as readily as adding it.
+- P0 blocks an implementer. P1 misdirects one, or adds work that no stated outcome needs. P2 is worth fixing but neither.
 - British spelling. No hedging language.

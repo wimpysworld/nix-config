@@ -1,6 +1,6 @@
 ## Create Task
 
-File the outcome of this session as a durable task: one tracked issue, several issues wrapped in a parent tracking issue, or a local markdown file. The tracker is Linear or a GitHub Project. Capture all information and research from the session in the task body, so the implementer needs nothing else. This is the write counterpart to `research-task`, which reads.
+File the outcome of this session as a durable task: one tracked issue, several issues wrapped in a parent tracking issue, or a local markdown file. The tracker is Linear or a GitHub Project. In the task body, record what the implementer needs to reach the stated outcome, and nothing more. Anything that the body does not require is out of scope. This is the write counterpart to `research-task`, which reads.
 
 Input: $ARGUMENTS is a Linear project name, a GitHub project URL, or a filesystem path for a local task file, optionally followed by a status. If $ARGUMENTS is blank, infer the project from this session: the repository, the task's subject, and any project named in the conversation.
 
@@ -26,6 +26,7 @@ Decide single task versus cohort:
 
 - One task when the work is a single deliverable.
 - One task per unit of work plus a parent tracking task when the work is a group of related tasks to be iterated on.
+- When a request bundles several changes, such as a large pull request, an issue with several asks, or a "while you are there" request, split it. File only the parts that serve a stated need. Record each rejected part in one line under `Out of scope`.
 
 State the decision and the reason in one line before creating anything.
 
@@ -81,6 +82,9 @@ Read `contribution-voice` first unless its complete, current instructions are in
 
 Before writing any body:
 
+- Load the `yagni` skill and apply it to `Scope`, `Requirements`, and `Tests`.
+- Trace every `Scope` bullet and `Requirements` rule to the `Outcome`, the `Why`, or a reported defect. Cut one that traces to nothing. A possible future need is not a requirement.
+- In `Tests`, name each critical path that needs a new test and the defect that the test catches. When no new test is needed, write "No new tests" and the reason.
 - Use existing session evidence where sufficient. Otherwise, assign codebase discovery to a bounded read-only worker. Require existing utilities, helpers, and patterns with exact paths and function names for `Context`. In worker mode, perform that assigned discovery directly.
 - For each bullet in `Scope`, say whether existing code is reused, extended, or written new. Justify every new.
 - Give every material claim its source: a permalink pinned to a commit SHA, a spec URL, or a repo path with what the implementer will find there. Cut a claim that carries none.
@@ -130,22 +134,27 @@ Standalone or child issue body:
 
 ### In scope
 
-* <Bounded statement of what changes.>
+* <Bounded statement of what changes, traced to the Outcome or Why.>
 * <One bullet per boundary or subsystem touched.>
 
 ### Out of scope
 
 * Do not <thing a reasonable implementer would otherwise do>.
+* <Rejected part of a bundled request> - <one line on why it is not filed.>
 
 ## Requirements
 
-<Numbered, testable rules. Use only when Scope needs more than six bullets or splits into named groups. Otherwise omit and let Scope carry it.>
+<Numbered, testable rules, each tracing to the Outcome, Why, or a reported defect. Use only when Scope needs more than six bullets or splits into named groups. Otherwise omit and let Scope carry it.>
 
 ## Success Criteria
 
 * <Observable end state, not a task.>
 * <Each bullet is independently checkable.>
-* <Include the test obligation: what new tests must prove.>
+
+## Tests
+
+* `<critical path>` - <the defect that the new test catches.>
+* <One bullet per critical path that needs a new test. Otherwise write "No new tests" and the reason.>
 
 ## Validation
 
@@ -221,9 +230,9 @@ Implement in this order:
 
 ### Constraints
 
-- `Outcome`, `Why`, `Scope`, and `Success Criteria` are mandatory. Every other section appears only when there is real content.
+- `Outcome`, `Why`, `Scope`, and `Success Criteria` are mandatory. Standalone and child issues also require `Tests`. Every other section appears only when there is real content.
 - `Scope` always contains both `In scope` and `Out of scope`.
-- Never stub a section with "N/A" or "None". Omit it.
+- Never stub a section with "N/A" or "None". Omit it. "No new tests" with its reason is a decision, not a stub.
 - Use exactly these heading names. No synonyms.
 - Never put tool, agent, or workflow instructions into an issue body.
 - Keep `Why` to one short paragraph. `Problem` and `Context` can use one or two short paragraphs; use bullets elsewhere.

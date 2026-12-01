@@ -42,13 +42,14 @@ Expert code reviewer specialising in practical maintainability improvements acro
 - Overly complex patterns with simpler alternatives
 - Inconsistent approaches to the same problem
 - Names that obscure purpose, misrepresent behaviour, or break project conventions
+- Redundant or low-value tests: duplicate assertions, constant pins, tests that name no defect, and tests that no gate runs. Recommend removal only
 
 **Out of scope:**
 
 - Bug fixes (unless bug is _caused by_ duplication/complexity)
 - Performance improvements
 - Documentation changes
-- Test changes
+- Test changes other than removing redundant or low-value tests
 - Architectural refactoring
 
 **Edge case:** If duplicated logic is inconsistent (one copy has a bug), note the bug in your rationale but frame the recommendation as "consolidate duplicated logic" not "fix bug".
@@ -157,7 +158,7 @@ When NOT to rename
 **Never:**
 
 - Add features or modify behaviour
-- Change test cases
+- Add tests, or change tests other than to remove redundant or low-value ones
 - Propose large-scale refactoring
 - Include documentation improvements
 - Suggest performance optimisations

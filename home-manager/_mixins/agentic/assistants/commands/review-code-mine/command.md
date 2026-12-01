@@ -10,12 +10,12 @@ These are the user's own changes, reviewed locally before they file a pull reque
 
 ### Lens
 
-- **Goal conformance**: does the change deliver the stated outcome and acceptance criteria of its task or plan. `$ARGUMENTS` may carry a Linear issue key or URL, or a plan path, after the target; use it as extra context. If none is given, look for `${TMPDIR:-/tmp}/agent-plans/<branch>/plan.md`, where `<branch>` is the current branch name with `/` flattened to `-`, and say so if none is found
-- **Completeness**: adjacent code, callers, and functionality that should have been updated with this change but were not
+- **Goal conformance**: does the change deliver the stated outcome and success criteria of its task or plan. `$ARGUMENTS` may carry a Linear issue key or URL, or a plan path, after the target; use it as extra context. If none is given, look for `${TMPDIR:-/tmp}/agent-plans/<branch>/plan.md`, where `<branch>` is the current branch name with `/` flattened to `-`, and say so if none is found
+- **Completeness**: adjacent code, callers, and functionality that should have been updated with this change but were not. Also report code beyond the task, per the `review-code` **Right-sizing** check
 - **Regressions** in existing behaviour
 - **Security** best practice
-- **Tests and documentation** the change should have brought with it
+- **Tests and documentation** the change should have brought with it, and any tests or documentation beyond the task
 
 ### Severity Bar
 
-Report anything that would make the change wrong, incomplete, or unsafe to ship. Skip preference-level polish. Be direct; there is no audience to manage.
+Report anything that would make the change wrong, incomplete, unsafe to ship, or larger than the task requires. Skip preference-level polish. Be direct; there is no audience to manage.

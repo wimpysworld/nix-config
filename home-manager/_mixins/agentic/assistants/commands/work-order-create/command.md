@@ -23,6 +23,8 @@ Steps 1-6 prepare a read-only proposal. Do not call mutation tools before approv
 - File overlap named in the descriptions. Two issues that edit the same package or files never share a wave, and they stay separate pull requests. Never merge them into one.
 - The user's stated priority theme for the cycle, for example "CI fixes first". Ask for the theme when the user gave none.
 
+Never order an issue sized XL, or an issue whose description leaves the design open. List it in the proposal as needing a split or a spike, per the `sizing` rules, with the reason. The user decides at the gate.
+
 **4. Draft the document.** Follow the `work-order-format` skill for the title, the parent, the wave headings, and the section order. Never a bare team-wide title: the document orders one person's work, and a team-wide title misleads every other reader.
 
 The body lists each wave with its dependency line, the issues in it with a size and a one-line reason, the hard sequencing constraints under `## Sequencing`, and any timing caveat under `## Timing`.
@@ -88,6 +90,8 @@ Document: <url>
 | 1    | <keys> |
 
 Scheduled: <issues moved into the cycle, or none>
+
+Not ordered, needs a split or a spike: <keys and reason, or none>
 ```
 
 ### Constraints

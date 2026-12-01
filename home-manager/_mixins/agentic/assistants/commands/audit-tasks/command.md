@@ -54,6 +54,7 @@ Each Penfold worker must:
 - Decide current relevance: Yes for supported remaining in-scope work, No for supported obsolete, duplicate, resolved, or excluded work.
 - Return Unknown when missing access, contradictory evidence, or unverified deployment prevents a decision. Absence of evidence is never No.
 - Size only remaining work with `sizing`, using the live estimate mapping, never days or weeks.
+- Mark any part of a relevant issue's remaining scope that has no current requirement as speculative. Size only the required part, and propose moving the speculative part to `Out of scope` in the draft comment.
 - Leave parent tracking issues unestimated, and avoid counting child work again in the parent.
 - Propose priority from the live taxonomy using impact, dependencies, and urgency, with a short reason.
 - Use the highest supported child priority for a tracking parent. Treat incomplete child evidence as a gap.

@@ -12,9 +12,9 @@ These are pull requests from community contributors to the user's personal proje
 
 All of equal weight:
 
-- **Correctness and completeness**: does it do what it claims, and is the implementation finished rather than partial or happy-path only
+- **Correctness and completeness**: does it do what it claims, and is the implementation finished rather than partial or happy-path only. Also report features beyond the stated purpose, per the `review-code` **Right-sizing** check. When a contribution bundles several features, ask the contributor to split them into separate changes
 - **Regressions** in existing behaviour
-- **Tests**: missing or wrong tests for the new behaviour
+- **Tests**: missing or wrong tests for the new behaviour, and tests beyond the stated purpose
 - **Documentation**: missing docs for user-facing changes
 - **Deliberately malicious code**: obfuscated logic, unexpected network calls, exfiltration of secrets or environment, dependency additions that pull unvetted code, install or build hooks, CI changes that widen permissions or leak secrets, and anything whose stated purpose does not match its effect
 
@@ -22,7 +22,7 @@ Inspect the code directly for every listed malicious-code threat.
 
 ### Severity Bar
 
-Report defects, gaps, and trust concerns. Skip style and naming preferences unless they will confuse future maintainers. Say plainly when a contribution is clean.
+Report defects, gaps, trust concerns, and over-delivery. Skip style and naming preferences unless they will confuse future maintainers. Say plainly when a contribution is clean.
 
 ### Restraint
 

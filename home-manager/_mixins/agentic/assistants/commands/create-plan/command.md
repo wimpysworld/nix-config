@@ -4,11 +4,13 @@
 
 The argument is the task being planned: a Linear issue key and title, or a local task title. Ask if not provided before proceeding.
 
-Create implementation plan optimised for AI-assisted development.
+Create the smallest implementation plan that meets the task's requirements. Load the `yagni` skill and apply it to every requirement, phase, and test.
+
+A coordinator can apply this body in a planning worker without its launch wrapper. That worker plans only. It writes the plan, returns, and launches no agents.
 
 ### Plan Location
 
-Write the plan to:
+Write the plan to the path that the caller supplies. Otherwise, write it to:
 
 ```
 ${TMPDIR:-/tmp}/agent-plans/<key>/plan.md
@@ -23,77 +25,69 @@ The plan is disposable. It lasts for one task's implementation only. Never commi
 
 Report the plan path in your output so the caller can pass it on.
 
-### Phase Structure
+### Plan Structure
 
-| Field | Content |
-|-------|---------|
-| ID | `<phase>.<number>` - Descriptive name |
+The plan opens with a header, then lists phases.
+
+| Header field | Content |
+|--------------|---------|
+| Requirements | `R1`, `R2`, ... each traced to the task's `Success Criteria` |
+| Out of scope | One line for each adjacent or bundled ask that no requirement needs |
+| Test plan | Each critical path and defect from the task's `## Tests` section, or "None" |
+
+| Phase field | Content |
+|-------------|---------|
+| ID | `<number>` - Descriptive name |
+| Requirements | The `R` numbers this phase delivers |
 | Assigned Agent | Planning-time agent chosen from the current available agent list using `delegate-task` routing |
-| Assignment Reason | Why that agent owns the phase or sub-phase |
+| Assignment Reason | Why that agent owns the phase |
 | Dependencies | Phases that must complete first, or "None" |
 | Parallel | "Yes" when it can run with other unblocked phases; otherwise "No" |
-| Blocked By | Phases, decisions, or external work blocking this phase, or "None" |
+| Blocked By | Decisions or external work blocking this phase; omit when none |
 | Scope | Files/functions to modify |
-| Success Criteria | How to verify completion |
+| Tests | Test plan entries this phase writes, or "None" |
+| Success Criteria | Observable behaviour or an existing check |
 | Reuse | Existing functions, utilities, or patterns to build on |
 | Flags | ⚠️ High-risk, 🔍 Needs review, 🧠 Context-intensive |
 
 ### Planning Principles
 
-- **Atomic:** Each phase completable in one session, independently testable, safely revertible
-- **Chunked:** Group 3-5 related phases; each chunk produces working code
-- **Stateless:** Assume fresh AI instance per conversation
+- **Single:** Prefer one phase. Each extra phase states why it cannot merge into another
+- **Atomic:** Each phase completable in one session, verifiable by a named check, and safely revertible
+- **Stateless:** Assume a fresh AI instance per phase. State shared context once in the header
 - **DRY:** Search for existing utilities and patterns before planning new code; reuse over rewrite
 - **Cohesive:** Each phase must not expand a module's responsibility beyond its existing concern; flag with 🔍 any phase that concentrates unrelated responsibilities in one module or creates tight coupling between modules
-- **Allocated:** Assign every phase or sub-phase to an agent at planning time using `delegate-task` routing and the current dynamic agent list. Record the reason, avoid static defaults, and leave room for the executor to re-route if the available agents or implementation context differs.
-- **Bounded:** Keep each delegated phase small, with clear scope, dependencies, parallel eligibility, and blockers. Split broad, independent, or cross-cutting work so phases can run in parallel where possible.
+- **Allocated:** Assign every phase to an agent at planning time using `delegate-task` routing and the current dynamic agent list. Record the reason, avoid static defaults, and leave room for the executor to re-route if the available agents or implementation context differs.
 
 ### Example
 
 <example>
-## Phase 1: Authentication Foundation
+# Plan: ww-65 - Protect API routes with JWT
 
-### 1.1 - Add JWT dependency and configuration
+- **Requirements**: R1: Protected routes return 401 without a valid token. R2: Tokens expire after `AUTH_TTL`
+- **Out of scope**: Refresh tokens and roles; the task does not ask for them
+- **Test plan**: Auth middleware rejects missing, tampered, and expired tokens (catches unauthenticated access)
 
-- **Assigned Agent**: Current agent selected by `delegate-task`
-- **Assignment Reason**: Owns dependency and configuration changes in the current agent set
-- **Dependencies**: None
-- **Parallel**: Yes
-- **Blocked By**: None
-- **Scope**: `package.json`, `src/config/auth.ts`
-- **Success Criteria**: `npm test` passes, config loads from env
+## 1 - Token verification middleware
 
-### 1.2 - Implement token generation service
-
-- **Assigned Agent**: Current agent selected by `delegate-task`
-- **Assignment Reason**: Owns service implementation in the current agent set
-- **Dependencies**: 1.1
-- **Parallel**: No
-- **Blocked By**: 1.1
-- **Scope**: `src/services/auth/token.ts`, `src/services/auth/token.test.ts`
-- **Reuse**: `src/utils/crypto.ts` - existing `generateSecret()` for token signing
-- **Success Criteria**: Unit tests pass for sign/verify/refresh
-- **Flags**: 🔍 Review token expiry values
-
-### 1.3 - Add auth middleware
-
+- **Requirements**: R1, R2
 - **Assigned Agent**: Current agent selected by `delegate-task`
 - **Assignment Reason**: Owns middleware integration in the current agent set
-- **Dependencies**: 1.2
+- **Dependencies**: None
 - **Parallel**: No
-- **Blocked By**: 1.2
-- **Scope**: `src/middleware/auth.ts`, `src/middleware/auth.test.ts`
-- **Reuse**: `src/middleware/validate.ts` - follow existing middleware pattern and error handling
-- **Success Criteria**: Protected routes return 401 without valid token
+- **Scope**: `src/services/auth/token.ts`, `src/middleware/auth.ts`, `src/middleware/auth.test.ts`, `src/routes/index.ts`
+- **Tests**: The Test plan entry, in `src/middleware/auth.test.ts`
+- **Success Criteria**: A request without a valid token returns 401; existing route tests pass
+- **Reuse**: `src/utils/crypto.ts` - existing `generateSecret()`; `src/middleware/validate.ts` - middleware pattern
 - **Flags**: ⚠️ Affects all protected endpoints
 </example>
 
 ### Constraints
 
-- Each phase must be independently testable
-- Include test file in scope when adding/modifying functionality
-- Assign each phase or sub-phase to an agent chosen through `delegate-task`; do not embed a static agent list or fallback default
-- Include the assignment reason, parallel eligibility, and blockers for each phase
+- Trace every phase to at least one requirement
+- Plan nothing under Out of scope and nothing that no requirement needs
+- A phase writes only the tests that it names from the Test plan
+- Assign each phase to an agent chosen through `delegate-task`; do not embed a static agent list or fallback default
 - Flag phases requiring decisions before implementation
 - Note when scope may challenge context limits
-- Write the completed plan to the derived path, then report that path
+- Write the completed plan to the plan path, then report that path

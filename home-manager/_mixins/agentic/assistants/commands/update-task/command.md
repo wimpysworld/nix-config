@@ -21,7 +21,7 @@ Gate on the tracker role, never on a status name. The `inactive` role means the 
 From this session only, list:
 
 - Decisions made, each with its reason.
-- Scope added or cut.
+- Scope added or cut. Load the `yagni` skill. Add scope only when the `Outcome` needs it. Record a speculative or "for later" item in one line under `Out of scope`.
 - New evidence: permalinks pinned to a commit SHA, spec URLs, repo paths with what the implementer will find there.
 - Questions the session answered.
 - Dependencies that changed.
@@ -32,6 +32,7 @@ Ignore session talk that changes nothing in the task.
 
 Find the unresolved items in the task: `Open questions`, `TBD`, `TODO`, `TBC`, `FIXME`, option lists with no choice made, and assumptions that block implementation. For each item the session has not already settled:
 
+- Before research, check whether the `Outcome` needs the item. When it does not, move it to `Out of scope` with a one-line reason, and do not research it.
 - As the coordinator, assign each missing research question to a bounded worker. In worker mode, research the assigned question directly. Research only as far as the decision needs. Source order: this repo's code and patterns, upstream source, current documentation, then the web.
 - Align each decision with the task's stated outcome, the evidence already in the task, and the existing code patterns. Deviate only when the task gives no good guidance and authoritative sources settle it. Flag every deviation, with the reason it departs from the task and the sources that support it.
 - When evidence still conflicts after research, take the conservative option: the one that best serves the outcome, existing patterns, testability, and reversibility. Say in one line which evidence conflicted and why the chosen option won.
@@ -47,7 +48,7 @@ Query the live taxonomy for types, labels, statuses, and the estimate scale, as 
 
 Read `contribution-voice` first unless its complete, current instructions are in this context. Apply it for every sentence you add or rewrite. A task body publishes under the user's name. The heading set is fixed, so the skill's rule against scaffolding does not apply to it; it governs the prose inside. Run its cut pass on the new text only, and leave untouched sections alone.
 
-Keep the heading set and order from `create-task`'s templates. Standalone and child tasks use `Outcome`, `Why`, `Problem`, `Context`, `Scope` with `In scope` and `Out of scope`, `Requirements`, `Success Criteria`, `Validation`, `Dependencies`, and `Evidence`. Parent tasks use `Outcome`, `Why`, `Problem`, `Context`, `Scope` with `In scope` and `Out of scope`, `Shared decisions`, `Child issues`, `Success Criteria`, and `Evidence`. Add a heading only when the session produced real content for it. Never stub one. Preserve every existing section, sentence, and link the session did not touch.
+Keep the heading set and order from `create-task`'s templates. Standalone and child tasks use `Outcome`, `Why`, `Problem`, `Context`, `Scope` with `In scope` and `Out of scope`, `Requirements`, `Success Criteria`, `Tests`, `Validation`, `Dependencies`, and `Evidence`. Parent tasks use `Outcome`, `Why`, `Problem`, `Context`, `Scope` with `In scope` and `Out of scope`, `Shared decisions`, `Child issues`, `Success Criteria`, and `Evidence`. Add a heading only when the session produced real content for it. Never stub one. When the session changes what a standalone or child task tests, add or update its `Tests` section as `create-task` describes. Preserve every existing section, sentence, and link the session did not touch.
 
 For a task in a cohort, update the parent's `Child issues` list when dependency order or parallelism changed, and restate each changed edge in the affected child's `Dependencies` section.
 

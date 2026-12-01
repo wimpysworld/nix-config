@@ -1,0 +1,3 @@
+[common]
+name = "yagni"
+description = "Use when planning, implementing, testing, validating, or reviewing any code change, including features, fixes, refactoring, performance work, and documentation. Defines what to build now and what to skip, when a change needs no new test, how to pick the few tests that guard critical paths, the traceability check, and how to report size. Use even if the user only says 'add tests', 'write a plan', 'implement this', 'is this tested', or 'review this change'."

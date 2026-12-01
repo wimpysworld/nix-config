@@ -104,6 +104,8 @@ Only `before-launch` and `after-return` are valid keys. Both accept strings, inc
 
 The composer reads these fields from the command source, regardless of the selected agent. Claude Code, Pi, and Codex launch wrappers place both instructions before `## Task`, outside the worker body and native metadata. `after-return` describes what the coordinator does after the worker returns. These fields are prose, not executable hooks or role grants.
 
+For a command that plans, implements, validates, or reviews code, name the `yagni` skill in the body, not only in `before-launch` or `after-return`, because caller-context execution bypasses those fields and drops the selected agent. Set no coverage targets or per-feature test steps, and do not restate the skill.
+
 Caller-context execution and per-provider inline modes bypass both fields. Direct workflow body reuse is unchanged. OpenCode native binding cannot run coordinator preparation or continuation steps. Keep required explicit-context checks and watch handover instructions in its shared worker body. Do not add a simulated wrapper.
 
 ### Discovery and defaults
