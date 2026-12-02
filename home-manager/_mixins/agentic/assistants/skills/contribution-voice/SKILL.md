@@ -33,7 +33,7 @@ Over budget is a defect, not a style preference. Cut until it fits. If it will n
 
 ## The Cut Pass
 
-The house-style cut pass applies here too, and it is mandatory. Removing words is what makes text read as human; polishing adds them.
+Run this pass on every draft before it is published, and it is mandatory. Cut every sentence that adds no needed answer, reason, action, or evidence. Removing words is what makes text read as human; polishing adds them.
 
 These items survive a careless pass, so cut them by name:
 

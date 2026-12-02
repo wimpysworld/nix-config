@@ -145,7 +145,9 @@ let
       projected
       // {
         name = agentName;
-        developer_instructions = readBody (agentPath + "/prompt.md");
+        # A role's developer_instructions replace the global value that
+        # carries the house style, so append the house style here.
+        developer_instructions = "${readBody (agentPath + "/prompt.md")}\n\n${houseStyleBody}";
       }
     );
 

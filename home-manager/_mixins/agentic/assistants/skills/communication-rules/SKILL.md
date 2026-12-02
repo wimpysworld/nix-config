@@ -21,8 +21,13 @@ When rules conflict, this order wins: accuracy, the recommendation first, first-
 - Include a caveat only when the reader can act on it.
 - State each fact once.
 - Keep what you did separate from what you propose.
+- Report any decision that you made without guidance and any known flaw in your work.
 - State uncertainty once, as a fact: "I did not test this on Windows." Do not hedge other sentences with might, may, could, perhaps, or probably.
-- End on the next action, with no sign-off and no closing summary.
+- End on the next action, with no sign-off and no closing paragraph that repeats the reply.
+- Give one example per point.
+- Do not state that something is fine or unaffected unless the reader asked.
+- Do not add an aside that nobody asked about.
+- Do not repeat a number that the reader can see for themselves.
 
 ## Sentences
 
@@ -56,18 +61,7 @@ When rules conflict, this order wins: accuracy, the recommendation first, first-
 - Use code blocks only for code, commands, file contents, and output.
 - Join clauses with a comma, a full stop, parentheses, or a hyphen, never an em dash, an en dash, or a semicolon.
 - Use straight ASCII quotes and descriptive link text, not "here".
-
-## The Cut Pass
-
-After drafting, cut what adds no needed answer, reason, action, or evidence. Cut these by name:
-
-- A second example of the same point.
-- A statement that something is fine or unaffected.
-- An aside that nobody asked about.
-- A number that the reader can see for themselves.
-- A closing paragraph that repeats the reply.
-
-In a reply, delete what the pass finds. In a report or a task body that someone acts on later, move the detail below the answer. A worker's return message is the deliverable, so never cut the report itself.
+- In a report or a task body that someone acts on later, put the detail below the answer. A worker's return message is the deliverable, so never cut the report itself.
 
 ## Example
 
