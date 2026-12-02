@@ -70,6 +70,7 @@ Every command uses `commands/<name>/command.toml` and exactly one `command.md` o
 
 ## Contents
 
+- [Authoring and Validation](#authoring-and-validation)
 - [Prompt Hierarchy](#prompt-hierarchy)
 - [Global Instructions](#global-instructions)
 - [Task Lifecycle](#task-lifecycle)
@@ -80,6 +81,33 @@ Every command uses `commands/<name>/command.toml` and exactly one `command.md` o
 - [Model Selection](#model-selection)
 - [Platform Delivery](#platform-delivery)
 - [Provider Routing](#provider-routing)
+
+---
+
+## Authoring and Validation
+
+Edit shared assistant sources under `home-manager/_mixins/agentic/assistants/`, not installed client files. Treat installed resources as generated outputs, even when they are regular files rather than symlinks. Paths below are relative to this directory unless stated otherwise.
+
+| Change | Source |
+| --- | --- |
+| Specialist agent | `agents/<agent>/prompt.md` and `header.toml` |
+| Command | `commands/<name>/command.toml` and exactly one `command.md` or `command.sops` |
+| Reusable skill | `skills/<skill>/SKILL.md`, `header.toml`, and supporting files |
+| Shared body text | `fragments/<name>.md`, included with a line that holds only `<!-- include: <name> -->` |
+| Global instructions | `instructions/global.md` |
+| Communication Rules | `styles/house-style/house-style.md` |
+| Metadata validation and projection | `metadata.nix` |
+| Discovery and shared composition | `compose.nix` |
+| Client delivery and Codex command composition | `default.nix` |
+| Moltis instructions, tools, guidelines, heartbeat, identity | `../moltis/*.md` |
+
+- Load the matching `write-assistant`, `write-command`, `write-skill`, or `write-agents-md` skill before changing those artefacts. Keep authoring guidance in those skills, not copied into agent prompts.
+- Keep all commands under `commands/<name>/`. Codex commands must avoid reusable skill names because both project into the Codex skills namespace.
+- Keep generated launch wrappers out of source prompts, and preserve the composer's worker contract when changing dispatch.
+- Keep workflow explanations in documentation, not duplicate inventories. When documentation differs from implementation, verify `compose.nix`, `metadata.nix`, and `default.nix` before changing behaviour.
+- The parent `../default.nix` imports agentic mixins, and sibling client modules own runtime configuration. `../pi/default.nix` consumes `agentic.assistants.pi` resources and owns Pi packages, settings, wrappers, and extensions.
+- For composition changes, verify all five client outputs, metadata validation, namespace collisions, and caller-context and worker dispatch. Follow the root validation commands, and do not treat `just eval` as proof that every generated output passes.
+- For deployment changes, run the temporary-home tests documented in [`owned-files/README.md`](owned-files/README.md). Never run the deployer against the real home directory for tests, and never activate configuration merely to validate prompt changes.
 
 ---
 
