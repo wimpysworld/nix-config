@@ -12,7 +12,7 @@ narrow write helpers:
 
 - `gh-bot-merge [--dry-run] <pr-url>` approves and squash-merges an eligible pull request.
 - `gh-workflow-approve <owner>/<repo> <run-id>` approves one held `pull_request` workflow run.
-- `gh-security-release-tag [--dry-run] [--allow-patch-over-feat] <owner>/<repo> <tag> <commit-sha>` pushes one verified, annotated security release tag. The tag keeps the prefix of the latest release. The flag permits the next patch tag over `feat:` commits, and only when the operator records that version.
+- `gh-security-release-tag [--dry-run] [--allow-patch-over-feat] <owner>/<repo> <tag> <commit-sha>` pushes one verified, annotated security release tag. The tag keeps the prefix of the latest release. The flag permits the next patch tag over `feat:` commits. The helper does not check who set the flag. The Moltis GitHub companion passes it only when a verified operator comment on the Linear release issue records `release-version: <x.y.z>`. Never pass the flag on your own.
 - `gh-notification-dismiss <thread-id>` dismisses one notification.
 - `gh-code-scanning-dismiss` dismisses an authorised alert.
 - `gh-release-notes-edit` updates an existing release's notes body.
