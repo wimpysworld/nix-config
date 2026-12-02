@@ -11,6 +11,7 @@ These examples show native formats. In this repository, put metadata and routing
 | OpenCode 2 | `description`, `mode: subagent` | Nothing. The house style arrives through the instructions file | `[opencode.permission]` |
 | Pi | `description` | Worker contract, safety rules, house style | Global `maxSubagentDepth = 1` in `../pi/shared.nix` |
 | Antigravity | `name`, `description`, `tools` | Worker contract, safety rules, house style | `[antigravity] tools` |
+| Moltis | `name`, and `deny_tools` with the same list for every agent | Worker contract, safety rules, MCPorter instructions, house style | Prose only. A caller's `deny_tools` argument replaces the list |
 
 This table restates composer behaviour in `compose.nix`, `metadata.nix`, and `default.nix`. Check those files when the composer changes.
 
@@ -73,3 +74,17 @@ The body replaces the Pi base prompt (`prompt_mode = "replace"`). The composer s
 ## Antigravity agent
 
 Markdown with YAML frontmatter. The body is the system prompt. Required: `name`, `description`. The planner reads `description` to decide delegation. The composer sets `mainAgent: false`, `subagent: true`, and the seven documented tools (`read_file`, `write_file`, `edit_file`, `run_command`, `manage_task`, `search_web`, `send_message`). Override `tools` in `[antigravity]` only with documented names, because an unknown name can hang the subagent. No field sets the thinking level. Do not use a built-in agent name.
+
+## Moltis preset
+
+The composer installs each agent as the spawn preset `~/.moltis/agents/<name>.md`. The worker prompt is "You are {name}." and a fixed sentence, then `Task:`, `Context:`, and last the body. A Moltis worker gets no `AGENTS.md`, no `TOOLS.md`, no project context, and no skills catalogue. Name each required skill exactly in the body, because the worker can load a skill only by its name.
+
+Models for the Moltis lanes are set only on the TOML presets in `home-manager/_mixins/agentic/moltis/default.nix`. A TOML preset with the same name as a Markdown agent wins, which is why the reserved names in `SKILL.md` exist.
+
+## Moltis main agent files
+
+These files are prompts for the main Moltis agent, not for a worker. Edit the sources in `home-manager/_mixins/agentic/moltis/`, never the installed copies.
+
+- `IDENTITY_<HOST>.md` holds frontmatter only: `name`, `emoji`, and `theme`, one line each. Moltis splits each line at the first colon, with no YAML parsing, and renders "Your name is {name} {emoji}. Your theme: {theme}."
+- `SOUL` comes from the keys `SOUL_<HOST>` and `SOUL_ALL` in `secrets/moltis.yaml`. Edit it with `sops secrets/moltis.yaml`. Moltis injects it whole under `## Soul`, with no size limit, and only in private contexts.
+- `HEARTBEAT.md` has three Nix placeholders: `@AGENT_NAME@`, `@SCHEDULE_DAY_NAME@`, and `@SCHEDULE_DOW@`. The internal heartbeat timer is off. The model reads the file with its file tool when the GitHub companion tells it to.

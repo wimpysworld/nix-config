@@ -11,12 +11,14 @@ Per-client rules for AGENTS.md and its legacy variants. Use this to know which f
 | OpenCode | The global file, then every `AGENTS.md` from the workspace up to the home directory. `CLAUDE.md` only in a directory with no `AGENTS.md` | Upwards at start. Files below the workspace when the agent reads that area | Combined, with no conflict resolution | None documented | None documented |
 | Pi | `AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md` (and upper-case `.MD` forms) | Agent directory, working directory and its parents. Never child directories | `AGENTS.override.md` replaces the same-directory file | None documented | Loads regardless of project trust |
 | Antigravity | Workspace `AGENTS.md` and `GEMINI.md`, always on. `.agents/rules/*.md` with a `trigger`. Global `~/.gemini/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.gemini/config/AGENTS.md`, `~/.gemini/config/GEMINI.md`, `~/.gemini/config/rules/*.md` | Workspace folder only. Never subfolders | Cumulative. The rules section has precedence over other instructions | 24,000 bytes per file after `@[label](path)` expansion, cut on line boundaries. Always-on and global rules share 20,000 tokens, and the largest are demoted to file pointers | A missing or invalid `trigger` discards a rule silently |
+| Moltis | Per directory: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.cursorrules`. In the project directory only: `.claude/rules/*.md`, `.cursor/rules/*.md` and `*.mdc`. Only in a session that is bound to a project | Project directory up to the filesystem root. Never below the project directory | Outermost first. No `@AGENTS.md` expansion, so a shim and its target load as two files | 8,000 characters for all files together. Moltis keeps the start and cuts the end, with a notice | Loads only in a private context. A shared room gets no project files |
 
 Client notes:
 
 - Claude Code does not read `AGENTS.override.md` or `AGENTS.local.md`. A `CLAUDE.local.md` alone stops it from reading `AGENTS.md`.
 - A `pi-subagents` worker receives no project instruction file unless its agent sets `inheritProjectContext`.
 - Antigravity inlines only `@[label](path)` includes. A bare `@filename` does not inline.
+- A spawned Moltis worker receives no project instruction file. It reads one with a tool only when its prompt says so.
 
 ## Legacy and migration sources
 
@@ -56,6 +58,6 @@ Plus any file referenced by:
 ## Conflict and precedence rules
 
 - User instructions override every instruction file on every client.
-- Only Codex lets a closer file override the root. Claude Code, OpenCode, Pi and Antigravity combine the levels without resolving conflicts, so treat every level as additive.
+- Only Codex lets a closer file override the root. Claude Code, OpenCode, Pi, Antigravity and Moltis combine the levels without resolving conflicts, so treat every level as additive.
 - Codex and Pi `AGENTS.override.md` replaces the `AGENTS.md` at the same level.
 - Claude Code `CLAUDE.local.md` is gitignored by convention. Use it for per-developer additions, not shared rules.

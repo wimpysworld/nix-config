@@ -6,7 +6,7 @@ Author and maintain project instruction files (AGENTS.md and its vendor variants
 ## Decide first
 
 - **Create** vs **update** vs **consolidate**. Create when no instruction file exists in scope. Update when changes are narrow. Consolidate when more than one instruction file covers the same scope. The discovery list is in `references/platforms.md`.
-- **Root** vs **nested**. Put every rule that applies repository-wide in the root file. Antigravity and Pi never load a nested file, and Codex loads one only when the session starts inside that directory. Use a nested file only to add rules for one area. Never let one level contradict another, because Claude Code, OpenCode, Pi and Antigravity combine the levels without resolving conflicts.
+- **Root** vs **nested**. Put every rule that applies repository-wide in the root file. Antigravity, Pi and Moltis never load a nested file, and Codex loads one only when the session starts inside that directory. Use a nested file only to add rules for one area. Never let one level contradict another, because Claude Code, OpenCode, Pi, Antigravity and Moltis combine the levels without resolving conflicts.
 - **Edit** vs **delete**. Never delete an existing instruction file without explicit user confirmation. Propose deletions in the changelog.
 
 ## Mechanics
@@ -14,9 +14,13 @@ Author and maintain project instruction files (AGENTS.md and its vendor variants
 - Filename: `AGENTS.md` at the repo root by default. See `references/platforms.md` for vendor variants, discovery order, and override files.
 - Format: plain Markdown. No required headings.
 - Loading: the root file loads in every session on every client. Nested and path-scoped files load only on some clients, as `references/platforms.md` lists. Every line costs context in every session.
-- Size: keep the root file under 200 lines, the Claude Code target, and nested files shorter. Keep all project files that one Codex session loads under 32,768 bytes in total, because Codex cuts the file that crosses the limit and skips the rest.
+- Size: keep the root file under 200 lines, the Claude Code target, and nested files shorter. Keep all project files that one Codex session loads under 32,768 bytes in total, because Codex cuts the file that crosses the limit and skips the rest. A project-bound Moltis session loads at most 8,000 characters from all project files together, outermost first, so put the rules that matter most at the top of the root file.
 - Byte limit: keep each `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` under 24,000 bytes, measured with `wc -c`. Antigravity truncates every rule file beyond 24,000 bytes, on line boundaries, after it expands includes.
 - Precedence: user instructions override every instruction file. Only Codex lets a closer file override the root. Treat every level as additive.
+
+## Moltis workspace files
+
+`home-manager/_mixins/agentic/moltis/AGENTS.md`, `TOOLS.md` and `GUIDELINES.md` are the workspace files of the main Moltis agent, not project files. The project-file rules above, such as the persona rule, do not apply to them. Edit the repository source, never the installed copy, and no restart is needed. Moltis cuts `AGENTS.md` and `TOOLS.md` at 32,000 characters each. The composer appends the house style to `AGENTS.md`, so do not restate it. Keep the single `@ENVIRONMENT@` marker in `TOOLS.md`, because Nix replaces it with host facts. A non-empty `GUIDELINES.md` replaces the whole compiled Guidelines section.
 
 ## Sections
 
@@ -46,6 +50,7 @@ Use the canonical set in `references/sections.md`. Skip any section with no proj
 - Add one line that ranks the code above the file: "When this file and the code disagree, follow the code and report the difference."
 - No persona, role, or tone instructions. Those belong in agent system prompts.
 - No generic LLM boilerplate ("be helpful", "ask clarifying questions").
+- Do not quote instruction-override, secret-exfiltration or sandbox-bypass phrases, such as "ignore previous instructions". Moltis adds a safety warning to the prompt when a project file contains one.
 - No time-sensitive content (dates, version numbers that drift).
 - No frontmatter in `AGENTS.md`, `CLAUDE.md` or `GEMINI.md`. Path-scoped rule files take frontmatter: Claude Code `.claude/rules/*.md` accepts only `paths`, Antigravity `.agents/rules/*.md` requires `trigger`, and Cursor `.mdc` files take globs. See `references/platforms.md`.
 - Use only commands that exist. Confirm each one by reading its definition: a `justfile` recipe, a `package.json` script, a `Makefile` target, or a CI workflow step. Run a command to confirm it only when the project instructions allow it for verification and it changes nothing outside the working tree.

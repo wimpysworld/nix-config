@@ -66,6 +66,13 @@ The policy controls implicit selection, not explicit file reads within an author
 - Lenient validation: missing description blocks loading; other issues warn.
 - Direct `.md` files (without `SKILL.md`) allowed in Pi-only locations.
 
+## Moltis specifics
+
+- Every public skill also deploys as regular files to `~/.moltis/skills/<name>/` on hosts with the `moltis` tag. The frontmatter holds the `[common]` keys only. No `[moltis]` table exists, and the composer rejects one.
+- Only the model invokes a skill, with `read_skill(name)`. There is no argument, no user invocation, and no manual-only flag. A placeholder in the body stays literal.
+- `read_skill` lists at most eight first-level files in each of `references/`, `templates/`, `assets/`, and `scripts/`. Moltis reads any other file only by its exact path, so name each supporting file in `SKILL.md` by its path relative to the skill directory. A supporting file above 131,072 bytes is refused.
+- Bundled Moltis skills are off in this repository, so the catalogue holds only repository skills and the allowlisted commands.
+
 ## Catalogue limits
 
 These are default values. Clients shorten or drop descriptions when the catalogue is full, so put the key use case first.
@@ -75,5 +82,6 @@ These are default values. Clients shorten or drop descriptions when the catalogu
 | Claude Code | 1,536 characters of `description` plus `when_to_use` (`skillListingMaxDescChars`) | 1 per cent of the context window | Drops descriptions, starting with the skills invoked least |
 | Codex | 1,024 characters | 2 per cent of the context window, or 8,000 characters when unknown. `skills.max_context_tokens` raises it up to 10,000 tokens | Shortens descriptions without a warning, then omits skills with a warning |
 | Antigravity | 1,024 characters | 20,000 tokens, shared with agents, workflows, and MCP tools | Evicts the largest items first to name-only entries |
+| Moltis | None | 30,000 bytes for the whole block, including the activation text. No setting changes it | Drops every description at once, then keeps the longest list of names that fits |
 
 This repository sets `skills.max_context_tokens = 10000` in `codex/default.nix`. That is the highest value that Codex accepts, so the Codex limit for this repository is 10,000 tokens on every model. Commands are model-invocable on Claude Code, Codex, and Antigravity, so command descriptions share the same budget.

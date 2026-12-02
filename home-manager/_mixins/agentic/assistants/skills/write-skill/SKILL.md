@@ -32,7 +32,7 @@ In this repository, author metadata in `header.toml`, not in the Markdown body. 
 
 Use `[common] description` for the shared description. Skills require an explicit `[common] name` that matches the directory. Portable `license`, `compatibility`, and `metadata` also belong in `[common]`. Keep `SKILL.md` body-only, including nested API skills.
 
-Use `[claude]`, `[opencode]`, `[codex]`, `[pi]`, and `[antigravity]` for native non-model fields. Antigravity receives only `name`, `description`, `license`, `compatibility`, and `disable-model-invocation`. Ordinary skills remain model-neutral. The composer rejects non-empty skill routing for Claude Code, Codex, and Pi. OpenCode skill routing remains rejected.
+Use `[claude]`, `[opencode]`, `[codex]`, `[pi]`, and `[antigravity]` for native non-model fields. Antigravity receives only `name`, `description`, `license`, `compatibility`, and `disable-model-invocation`. Moltis has no provider table and receives only `[common]` keys. Ordinary skills remain model-neutral. The composer rejects non-empty skill routing for Claude Code, Codex, and Pi. OpenCode skill routing remains rejected.
 
 Agent headers are the sole routing default source for Claude Code, Codex, and Pi. Use an agent-backed command when a workflow needs an agent's defaults. Skill invocation and supporting reads never change the caller's model. Explicit launch-time child model, thinking, or effort overrides remain supported.
 
@@ -46,7 +46,7 @@ Use the generated [skill catalogue](../README.md) for descriptions and source de
 
 After additions, removals, metadata changes, or routing changes, run `just update-assistant-catalogue`, then `just check-assistant-catalogue`. These shared recipes update and check all three catalogues. Edit source metadata, never generated rows. Never decrypt bodies for catalogue generation. Keep workflow explanations in authoring documentation, not duplicate inventories.
 
-Keep the Codex skill catalogue, which holds every skill and command, at or under 10,000 tokens. Above that limit, Codex shortens descriptions without a warning, and this repository already sets the highest budget that Codex accepts. After adding a skill or command, run the catalogue check in `references/evaluations.md`.
+Keep the Codex skill catalogue, which holds every skill and command, at or under 10,000 tokens. Above that limit, Codex shortens descriptions without a warning, and this repository already sets the highest budget that Codex accepts. Keep the Moltis catalogue at or under 30,000 bytes. Above that limit, Moltis drops every description at once and the model routes by name alone. Bundled Moltis skills are off in this repository. After adding a skill or command, run the catalogue check in `references/evaluations.md`.
 
 ## Body
 
@@ -79,6 +79,7 @@ Structure:
 ```
 
 - Reference files link **one level deep** from `SKILL.md`. No nested reference chains.
+- Name each supporting file by its path relative to the skill directory. Moltis lists only eight first-level files per directory and reads the others only by exact path.
 - Reference files >100 lines need a table of contents at the top.
 - Use forward-slash paths.
 - Do not bundle `README.md`, `CHANGELOG.md`, or installation guides inside a skill - skills are for agents, not humans.
@@ -150,5 +151,5 @@ If invoked as a worker for routing reasons, follow the packet's `Output:` field.
 
 ## References
 
-- `references/portability.md` - frontmatter fields, catalogue limits, and client specifics for Claude Code, Codex, OpenCode, Pi, and Antigravity. Read it when setting a native field or targeting one client.
+- `references/portability.md` - frontmatter fields, catalogue limits, and client specifics for Claude Code, Codex, OpenCode, Pi, Antigravity, and Moltis. Read it when setting a native field or targeting one client.
 - `references/evaluations.md` - trigger, body, and catalogue checks.

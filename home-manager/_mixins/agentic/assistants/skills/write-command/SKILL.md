@@ -1,7 +1,7 @@
 
 # Write Command
 
-Author and maintain commands for Claude Code, OpenCode, Pi, Codex and Antigravity. One artefact, two flows: create from scratch or update in place.
+Author and maintain commands for Claude Code, OpenCode, Pi, Codex, Antigravity and Moltis. One artefact, two flows: create from scratch or update in place.
 
 ## Decide first
 
@@ -9,7 +9,7 @@ Author and maintain commands for Claude Code, OpenCode, Pi, Codex and Antigravit
 - **Long command choice.** When a command is likely to exceed 100 lines, decide before you edit: keep it inline, or use a thin command plus a skill. Recommend a skill only when the guidance has reuse outside this command. As a worker, put the question and your recommendation in your report, and do not edit until the answer arrives. Honour the user's choice.
 - **Shim** vs **standalone** vs **standalone-with-format**. A shim is a 3-8 line body that names the flow and loads a skill. A standalone command carries its own one-verb body. Add an inline output format only when it is non-trivial and not reused.
 - **Single-purpose output-format commands stay standalone.** Do not refactor a working standalone-with-format command into a shim speculatively. Recommend extraction when a sibling command would share 30% or more of the body, or the guidance has independent reuse.
-- **Command** vs **skill**. A command has a fixed name and usually takes an argument. A skill loads when its description matches the task. Claude Code, Codex and Antigravity deliver a command as a skill that the model can also invoke. OpenCode and Pi commands are user-invoked. When the workflow needs no fixed name or argument, write a skill. Pair a command with a skill when the guidance is reusable.
+- **Command** vs **skill**. A command has a fixed name and usually takes an argument. A skill loads when its description matches the task. Claude Code, Codex and Antigravity deliver a command as a skill that the model can also invoke. OpenCode and Pi commands are user-invoked. Moltis receives only the commands in `moltisCommandAllowlist`, as skills that the model loads with `read_skill`. When the workflow needs no fixed name or argument, write a skill. Pair a command with a skill when the guidance is reusable.
 - **Shared doctrine extraction.** If a body copies 30% or more from another command, recommend lifting the shared part into a skill and reducing both commands to shims. This advice does not override an explicit choice to keep the command inline.
 
 Length bands:
@@ -33,7 +33,7 @@ argument-hint: "[optional-arg] <required-arg>"
 
 Rules:
 
-- `description` 60 characters or fewer. Imperative or noun phrase. No trailing period. Trailing emoji is fine and conventional in this repo. State what the command does for the user, not which skill it loads. Claude Code, Codex and Antigravity models also read it to select the command. Every command also uses part of the 10,000-token Codex skill catalogue, so run the catalogue check in the `write-skill` evaluations reference after you add one.
+- `description` 60 characters or fewer. Imperative or noun phrase. No trailing period. Trailing emoji is fine and conventional in this repo. State what the command does for the user, not which skill it loads. Claude Code, Codex, Antigravity and Moltis models also read it to select the command. Every command also uses part of the 10,000-token Codex skill catalogue, so run the catalogue check in the `write-skill` evaluations reference after you add one.
 - `argument-hint` 25 characters or fewer. `[arg]` for optional, `<arg>` for required. When the body handles a blank argument, the argument is optional and the hint uses `[...]`.
 - Put vendor-specific fields such as `allowed-tools` in native provider tables in `command.toml`. To stop the model from invoking one Claude Code command, set `[claude] disable-model-invocation = true` for that command. See `references/portability.md`.
 
@@ -59,11 +59,11 @@ Structure of a standalone-with-format command:
 
 ## Argument substitution
 
-In a shared body, use `\$ARGUMENTS` once and state in words what each part of the text means, in order. Claude Code, OpenCode and Pi substitute `\$ARGUMENTS`. Codex and Antigravity substitute no placeholders. They receive the user's text as the request, so the body must still read correctly with `\$ARGUMENTS` left literal, for example `Argument: \$ARGUMENTS`.
+In a shared body, use `\$ARGUMENTS` once and state in words what each part of the text means, in order. Claude Code, OpenCode and Pi substitute `\$ARGUMENTS`. Codex, Antigravity and Moltis substitute no placeholders. Codex and Antigravity receive the user's text as the request. Moltis has no user invocation, so the model loads the body without the user's text. The body must still read correctly with `\$ARGUMENTS` left literal, for example `Argument: \$ARGUMENTS`.
 
 Claude Code also substitutes placeholders in a skill body when the skill loads. This skill writes each placeholder with a backslash for that reason. In a command body, write the placeholder without the backslash. In a skill body that only mentions a placeholder, keep the backslash.
 
-Positional placeholders are not portable. Claude Code counts from `\$0`. OpenCode and Pi count from `\$1`. Codex and Antigravity substitute nothing. Pi-only forms (`$@`, `${@:N}`, `${@:N:L}`, `${1:-default}`, `${@:-default}`) stay out of shared bodies.
+Positional placeholders are not portable. Claude Code counts from `\$0`. OpenCode and Pi count from `\$1`. Codex, Antigravity and Moltis substitute nothing. Pi-only forms (`$@`, `${@:N}`, `${@:N:L}`, `${1:-default}`, `${@:-default}`) stay out of shared bodies.
 
 Claude Code, OpenCode and Pi substitute placeholder tokens anywhere in a body, including inside backticks. To mention a placeholder in prose, describe it in words, for example "the full-argument placeholder".
 
@@ -74,6 +74,7 @@ Claude Code, OpenCode and Pi substitute placeholder tokens anywhere in a body, i
 | Pi 1.x | `/name` | `description`, `argument-hint` | `\$ARGUMENTS`, `$N` from `\$1`, and the Pi-only forms |
 | Codex | `$name`, or by the model | `description` | None |
 | Antigravity | `/name`, or by the model | `description` | None |
+| Moltis | By the model only, with `read_skill`, for allowlisted commands. A typed `/name` is chat text | `description` | None |
 
 When a command accepts arguments, put a shared `argument-hint` in `[common]`. Claude Code and Pi display it. OpenCode 2 documents no such field.
 
@@ -169,4 +170,4 @@ As a worker, follow the packet's `Output:` field. Return a raw artefact only whe
 
 - `references/portability.md` - native field matrix, file locations, shell and file injection, and OpenCode `subagent` semantics.
 - `references/templates.md` - a filled shim example and pointers to standalone examples.
-- `references/repo-conventions.md` - this repo's `compose.nix` composition, worker dispatch, Codex output, and the OpenCode `/init` override pattern.
+- `references/repo-conventions.md` - this repo's `compose.nix` composition, worker dispatch, Codex output, Moltis output, and the OpenCode `/init` override pattern.

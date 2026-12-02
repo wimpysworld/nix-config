@@ -8,7 +8,7 @@ Author and maintain agent system prompts: the always-loaded role, goal, constrai
 - **Agent or skill**. Write an agent when the work runs in parallel, needs a specialist with its own tools, limits, or model, or needs an independent review with fresh context. Do not write an agent only to protect the caller's context or to get a better answer. Put know-how that any caller can follow into a skill (`write-skill`).
 - **Create** vs **update** vs **split**. Split an agent when one prompt mixes different tools, guardrails, models, or output styles that diverge in practice.
 - **Examples** vs **no examples**. Follow the [examples policy](#examples-policy).
-- **Description**. Every agent needs `[common] description`. The coordinator and each client read it to decide when to delegate.
+- **Description**. Every agent needs `[common] description`. The coordinator and each client read it to decide when to delegate. Moltis shows the delegating model no agent list, so it learns agent names and descriptions only from the `delegate-task` skill.
 
 ## Prompt sections
 
@@ -52,9 +52,9 @@ Use the role vocabulary in `instructions/global.md`. A worker never gains dispat
 
 In this repository, author metadata in `header.toml`, not in the Markdown body. The composer generates native client frontmatter. Keep the agent body in `prompt.md` without frontmatter.
 
-The directory name is the agent name. Use lowercase letters, digits, and hyphens. Do not reuse a built-in agent name, such as the Antigravity names `self`, `browser`, `research`, `deepagent`, or `review-agent`.
+The directory name is the agent name. Use lowercase letters, digits, and hyphens. Do not reuse a built-in agent name, such as the Antigravity names `self`, `browser`, `research`, `deepagent`, or `review-agent`. On Moltis, `research`, `coder`, `reviewer`, `qa`, `ux`, `docs`, `coordinator`, `auxiliary`, `compression`, `review`, and `main` are reserved. Moltis ignores an agent with one of these names without an error.
 
-Use `[claude]`, `[opencode]`, `[codex]`, `[pi]`, and `[antigravity]` for native non-model fields. Put model and effort defaults in `[routing.<provider>]`. Pi defaults use `[routing.pi.<inference-provider>] model` and `thinking`. Antigravity accepts only `model`, as a tier: `inherit`, `flash_lite`, `flash`, or `pro`.
+Use `[claude]`, `[opencode]`, `[codex]`, `[pi]`, and `[antigravity]` for native non-model fields. Put model and effort defaults in `[routing.<provider>]`. Pi defaults use `[routing.pi.<inference-provider>] model` and `thinking`. Antigravity accepts only `model`, as a tier: `inherit`, `flash_lite`, `flash`, or `pro`. Moltis has no provider or routing table, and the composer rejects both. A Moltis agent runs on the model of the session that spawns it.
 
 For OpenCode agents, use `[routing.opencode.providers.<provider>] model` and an optional `variant`. The provider router picks the entry for the session's provider. Do not combine provider tables with top-level `[routing.opencode]` keys. OpenCode skills take no routing.
 
@@ -85,7 +85,7 @@ See `references/voice.md` for rewrites.
 
 Write the prompt that the role needs, and no more. For each line, ask whether the model already knows it. Keep facts that only the author knows: the audience, environment facts, the quality bar, tool contracts, hard judgement calls, and the reason behind each constraint. Cut restated defaults and fixes for failures that current models no longer show. Do not cut a line only to reduce the count.
 
-The composer appends the house style to every agent, and the worker contract on Pi and Antigravity. Do not restate either. The house style sets reply length, so add no second reply length to an agent prompt.
+The composer appends the house style to every agent, and the worker contract on Pi, Antigravity, and Moltis. Do not restate either. The house style sets reply length, so add no second reply length to an agent prompt.
 
 ## Description
 
@@ -94,7 +94,7 @@ One or two sentences: what the agent does, when to delegate to it (as categories
 ## Tool guidance
 
 - State the tools and actions that the agent owns and the ones that it must not use (least privilege). Describe them as actions, not client tool names, because tool names differ between clients.
-- Enforce a must-hold limit in the provider table (see `references/structure.md`), not in prose. In the prompt, state the limit in plain words with its reason.
+- Enforce a must-hold limit in the provider table (see `references/structure.md`), not in prose. In the prompt, state the limit in plain words with its reason. Moltis has no provider table, so there the limit holds only in prose.
 - Omit the section entirely if the agent uses the default tool set.
 
 ## Examples policy
@@ -166,7 +166,7 @@ Add model-specific text only for a failure that you observed, one item at a time
 
 ## References
 
-- `references/structure.md` - native agent format per client, required keys, and what the composer adds.
+- `references/structure.md` - native agent format per client, required keys, what the composer adds, and the Moltis main agent files (`IDENTITY`, `SOUL`, `HEARTBEAT`). Read it before you edit one of those files.
 - `references/voice.md` - imperative-vs-descriptive rewrites and do/don't pairs.
 - `references/triggers.md` - agent description craft and client description limits.
 

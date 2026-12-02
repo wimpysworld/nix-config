@@ -27,3 +27,12 @@ The parent supplies a bounded packet with scope, exact arguments, existing autho
 Codex receives every command, including secret bodies, as a command-derived skill. Users invoke `$name`, and the model can also invoke it. The composer owns the Codex invocation policy for commands. Do not set it in `command.toml`, and do not copy it into ordinary skill policies.
 
 Agent-bound specialist commands use `spawn_agent` with the selected agent role, without a command-specific role. Resolve installed instructions through the available catalogue or configured skill roots, not a fixed home path. New Codex-only reference guidance belongs in a native skill.
+
+## Moltis output
+
+Moltis has no user-defined commands. A command reaches Moltis only when its name is in `moltisCommandAllowlist` in `default.nix`. It becomes the skill `~/.moltis/skills/<name>/SKILL.md` with `name` and `description` only. The composer drops `argument-hint`, provider tables, `[compose] agent`, and `[compose.coordinator]`.
+
+- Add a name to the allowlist only when the command sets `caller-context = true`, its body names no tooling that Moltis lacks, and every command or skill that the body names is also delivered to Moltis.
+- Secret commands never map, because their bodies stay out of the Nix store.
+- When you change the allowlist, update the list in `home-manager/_mixins/agentic/moltis/README.md` in the same change.
+- Do not give a command the name of a Moltis built-in slash command. The collision check does not cover them: `new`, `sessions`, `attach`, `fork`, `clear`, `compact`, `title`, `context`, `approvals`, `approve`, `deny`, `agent`, `mode`, `model`, `sandbox`, `sh`, `stop`, `peek`, `update`, `rollback`, `btw`, `fast`, `insights`, `steer`, `queue`, `help`.

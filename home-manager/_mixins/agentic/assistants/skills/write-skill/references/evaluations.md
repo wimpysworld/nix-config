@@ -5,7 +5,7 @@ Run the trigger check for a new skill and after any description edit. These are 
 ## Trigger check
 
 1. Write six user messages that do not name the skill: three that should load it, and three near-misses that should not. Aim at least one near-miss at the nearest neighbouring skill.
-2. Run each message once in a fresh session on Claude Code and on Codex. Codex has the smallest catalogue budget.
+2. Run each message once in a fresh session on Claude Code and on Codex. Codex shortens descriptions one by one when its catalogue is full. The Moltis budget is smaller, but Moltis keeps every description or drops all of them, so the catalogue check covers Moltis.
 3. Pass when each should-load message loads the skill and no near-miss loads it.
 4. On a miss, change the intent categories in the description. Do not add the missed phrase.
 
@@ -35,5 +35,23 @@ EOF
 ```
 
 The installed tree changes only after activation. When the total is above 9,500 tokens, shorten the longest descriptions to the 250-character rule before you add more.
+
+On a Moltis host, also sum the rendered Moltis entries, `<skill name="{name}" source="skill">\n{description}\n</skill>\n`, against 30,000 bytes. The 467 bytes added at the start are the activation text and the wrapper tags. Above 30,000 bytes, Moltis drops every description:
+
+```sh
+python3 - <<'EOF'
+import json, pathlib, re
+root = pathlib.Path.home() / ".moltis/skills"
+total = 467
+for f in sorted(root.glob("*/SKILL.md")):
+    t = f.read_text()
+    def field(k):
+        m = re.search(rf'^{k}:\s*(.*)$', t, re.M)
+        v = m.group(1).strip() if m else ""
+        return json.loads(v) if v.startswith('"') else v
+    total += len(f'<skill name="{field("name")}" source="skill">\n{field("description")}\n</skill>\n'.encode())
+print(total, "of 30000 bytes")
+EOF
+```
 
 Run `/skill-doctor` in Claude Code to see the context cost and use count of each skill. A skill that is never used is a candidate to merge or remove.
