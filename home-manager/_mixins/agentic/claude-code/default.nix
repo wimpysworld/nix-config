@@ -349,11 +349,12 @@ let
   claudeCodeTripwireHook = event: claudeCodeTripwireAdapter.mkHook event;
   # In-process teammates apply disallowedTools but run at spawn depth zero, so
   # the depth variable does not bind them. The hook denies Agent calls and agent
-  # CLIs from every sub-agent and teammate without blocking the root.
+  # CLIs from every sub-agent and teammate without blocking the root. Under
+  # `AGENT_READ_ONLY=1` it also denies edits and repository or forge mutations.
   claudeLeafHooks = {
     PreToolUse = lib.mkAfter [
       {
-        matcher = "^(Agent|Task|Bash)$";
+        matcher = "^(Agent|Task|Bash|Edit|Write|MultiEdit|NotebookEdit|mcp__.*)$";
         hooks = [
           {
             type = "command";
@@ -511,14 +512,15 @@ let
         return 0
       fi
 
-      ${lib.getExe' pkgs.coreutils "mkdir"} -p "$(${lib.getExe' pkgs.coreutils "dirname"} "$claude_state_file")"
+      ${lib.getExe' pkgs.coreutils "mkdir"} -p "$(${lib.getExe' pkgs.coreutils "dirname"} "$claude_state_file")" 2>/dev/null || return 0
       if [[ ! -f "$claude_state_file" ]]; then
-        ${lib.getExe' pkgs.coreutils "install"} -m 600 /dev/null "$claude_state_file"
+        ${lib.getExe' pkgs.coreutils "install"} -m 600 /dev/null "$claude_state_file" 2>/dev/null || return 0
         printf '{}\n' > "$claude_state_file"
       fi
 
       if ${lib.getExe pkgs.jq} -e . "$claude_state_file" >/dev/null 2>&1; then
-        tmp="$(${lib.getExe' pkgs.coreutils "mktemp"} "$claude_state_file.XXXXXX")"
+        # A read-only state directory, as inside Fence, skips seeding.
+        tmp="$(${lib.getExe' pkgs.coreutils "mktemp"} "$claude_state_file.XXXXXX" 2>/dev/null)" || return 0
         if ${lib.getExe pkgs.jq} '
           reduce $ARGS.positional[] as $p (.; .projects[$p].hasTrustDialogAccepted = true)
         ' "$claude_state_file" --args "''${jq_args[@]}" > "$tmp"; then

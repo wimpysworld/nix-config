@@ -365,10 +365,11 @@ let
       ]);
   # Codex sends `agent_id` only from a spawned sub-agent. V2 serialises its
   # spawn tool as `collaborationspawn_agent`, so the matcher takes the suffix.
+  # `apply_patch` reaches the guard for the `AGENT_READ_ONLY=1` edit rule.
   codexLeafHookEvents = {
     PreToolUse = [
       {
-        matcher = "^(Agent|Bash|.*spawn_agent)$";
+        matcher = "^(Agent|Bash|.*spawn_agent|apply_patch|mcp__.*)$";
         hooks = [
           {
             type = "command";

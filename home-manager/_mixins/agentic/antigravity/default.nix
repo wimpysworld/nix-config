@@ -62,6 +62,35 @@ let
     ];
   };
 
+  # Under `AGENT_READ_ONLY=1` this denies file edits and repository or forge
+  # mutations, as the Claude Code and Codex guard does.
+  antigravityReadOnlyHook = {
+    PreToolUse = [
+      {
+        matcher = "run_command|shell_exec|write_file|edit_file|call_mcp_tool|mcp_.*";
+        hooks = [
+          {
+            type = "command";
+            command = import ../claude-code/agent-guard.nix {
+              inherit lib pkgs;
+              antigravity = true;
+            };
+            timeout = 10;
+          }
+        ];
+      }
+    ];
+  };
+
+  antigravityHooksFilter =
+    (
+      if communicationRules.enable then
+        ''."communication-rules" = $comm_rules''
+      else
+        ''del(."communication-rules")''
+    )
+    + ''| ."read-only-guard" = $read_only'';
+
   geminiKeyPath = if cfg.enable then config.sops.secrets.GEMINI_API_KEY.path else "";
 
   herdrDispModelBin =
@@ -371,37 +400,21 @@ let
       ${pkgs.coreutils}/bin/rm -f -- "$hooks_file"
     fi
 
-    ${
-      if communicationRules.enable then
-        ''
-          existing_hooks='{}'
-          if [[ -f "$hooks_file" ]] && "$jq" -e 'type == "object"' "$hooks_file" >/dev/null 2>&1; then
-            existing_hooks="$(${pkgs.coreutils}/bin/cat "$hooks_file")"
-          fi
+    existing_hooks='{}'
+    if [[ -f "$hooks_file" ]] && "$jq" -e 'type == "object"' "$hooks_file" >/dev/null 2>&1; then
+      existing_hooks="$(${pkgs.coreutils}/bin/cat "$hooks_file")"
+    fi
 
-          hooks_tmp="$(${pkgs.coreutils}/bin/mktemp "$hooks_file.XXXXXX")"
-          if printf '%s\n' "$existing_hooks" | "$jq" \
-            --argjson comm_rules ${lib.escapeShellArg (builtins.toJSON antigravityCommunicationRulesHook)} \
-            '."communication-rules" = $comm_rules' > "$hooks_tmp"; then
-            ${pkgs.coreutils}/bin/chmod 600 "$hooks_tmp"
-            ${pkgs.coreutils}/bin/mv -f "$hooks_tmp" "$hooks_file"
-          else
-            ${pkgs.coreutils}/bin/rm -f "$hooks_tmp"
-          fi
-        ''
-      else
-        ''
-          if [[ -f "$hooks_file" ]] && "$jq" -e 'type == "object" and has("communication-rules")' "$hooks_file" >/dev/null 2>&1; then
-            hooks_tmp="$(${pkgs.coreutils}/bin/mktemp "$hooks_file.XXXXXX")"
-            if "$jq" 'del(."communication-rules")' "$hooks_file" > "$hooks_tmp"; then
-              ${pkgs.coreutils}/bin/chmod 600 "$hooks_tmp"
-              ${pkgs.coreutils}/bin/mv -f "$hooks_tmp" "$hooks_file"
-            else
-              ${pkgs.coreutils}/bin/rm -f "$hooks_tmp"
-            fi
-          fi
-        ''
-    }
+    hooks_tmp="$(${pkgs.coreutils}/bin/mktemp "$hooks_file.XXXXXX")"
+    if printf '%s\n' "$existing_hooks" | "$jq" \
+      --argjson comm_rules ${lib.escapeShellArg (builtins.toJSON antigravityCommunicationRulesHook)} \
+      --argjson read_only ${lib.escapeShellArg (builtins.toJSON antigravityReadOnlyHook)} \
+      ${lib.escapeShellArg antigravityHooksFilter} > "$hooks_tmp"; then
+      ${pkgs.coreutils}/bin/chmod 600 "$hooks_tmp"
+      ${pkgs.coreutils}/bin/mv -f "$hooks_tmp" "$hooks_file"
+    else
+      ${pkgs.coreutils}/bin/rm -f "$hooks_tmp"
+    fi
   '';
 
   shellAliases = {
