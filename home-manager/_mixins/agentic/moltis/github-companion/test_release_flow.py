@@ -38,11 +38,12 @@ def nix_hash_pr(
 class FakeGh:
     """Stand-in for the `gh-api-safe` and `gh-bot-merge` subprocess boundary."""
 
-    def __init__(self, pulls: list[dict], merge_exit: int = 0, files: tuple[str, ...] = ("nix/package.nix",), commit_author: str = "github-actions[bot]"):
+    def __init__(self, pulls: list[dict], merge_exit: int = 0, files: tuple[str, ...] = ("nix/package.nix",), commit_author: str = "github-actions[bot]", total_commits: int = 1):
         self.pulls = pulls
         self.merge_exit = merge_exit
         self.files = files
         self.commit_author = commit_author
+        self.total_commits = total_commits
         self.merge_calls: list[list[str]] = []
 
     def __call__(self, cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
@@ -54,7 +55,7 @@ class FakeGh:
             return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(self.pulls), stderr="")
         if cmd[1] == f"repos/{REPO}/compare/{BASE}...{HEAD}":
             compare = {
-                "total_commits": 1,
+                "total_commits": self.total_commits,
                 "commits": [{"author": {"login": self.commit_author}}],
                 "files": [{"filename": f} for f in self.files],
             }
@@ -101,6 +102,18 @@ class ReleaseFlowTests(unittest.TestCase):
             self.assertFalse(release_flow.release_done(PUBLISHED, pr))
             self.assertIn("hold", pr)
             self.assertEqual(fake.merge_calls, [])
+
+    def test_holds_nix_hash_pr_with_truncated_compare(self) -> None:
+        # Catches a CI-free merge of commits or files that a truncated compare response did not list.
+        cases = {
+            "more commits than listed": FakeGh([nix_hash_pr()], total_commits=2),
+            "300 files": FakeGh([nix_hash_pr()], files=tuple(f"nix/package{i}.nix" for i in range(300))),
+        }
+        for name, fake in cases.items():
+            with self.subTest(name):
+                pr = advance(fake)
+                self.assertIn("hold", pr)
+                self.assertEqual(fake.merge_calls, [])
 
     def test_closed_unmerged_nix_hash_pr_holds_done(self) -> None:
         # Catches Done with stale Nix hashes after someone closes the pull request.
