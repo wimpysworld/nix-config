@@ -74,4 +74,4 @@ Follow the Communication Rules supplied in this context for newly authored human
 
 ### Advisory checks
 
-Style findings and checker errors do not block authorised work or require retries, another turn, or operator recovery. Use the bounded feedback policy in `communication-rules`. Never change source material to silence a checker. Style feedback neither grants permission nor replaces security and approval controls.
+Style findings and checker errors do not block authorised work or require retries, another turn, or operator recovery. Never change source material to silence a checker. Style feedback neither grants permission nor replaces security and approval controls.
