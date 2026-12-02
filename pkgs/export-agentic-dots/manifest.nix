@@ -454,15 +454,7 @@ let
 
   agentContent =
     client: name:
-    if client == "codex" then
-      compose.composeCodexAgent name
-    else if client == "pi" then
-      let
-        prompt = lib.trim (builtins.readFile (assistantsPath + "/agents/${name}/prompt.md"));
-      in
-      compose.composeAgentFromPrompt "pi" name (compose.adaptAgentPrompt "pi" prompt)
-    else
-      compose.composeAgent client name;
+    if client == "codex" then compose.composeCodexAgent name else compose.composeAgent client name;
 
   agentFiles = lib.concatMap (
     client:
@@ -484,10 +476,6 @@ let
           (mkFile {
             path = "${roots.codex}/skills/${name}/SKILL.md";
             content = compose.composeCodexCommandSkill name;
-          })
-          (mkFile {
-            path = "${roots.codex}/skills/${name}/agents/openai.yaml";
-            content = compose.composeCodexCommandCompanion name + "\n";
           })
         ]
       else
