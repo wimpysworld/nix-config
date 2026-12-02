@@ -180,6 +180,10 @@
               touch "$out"
             ''
           );
+          agent-guard = import ./lib/tests/agent-guard.nix {
+            inherit (nixpkgs) lib;
+            inherit pkgs;
+          };
           compositor-query = import ./lib/tests/compositor-query.nix {
             inherit pkgs;
           };

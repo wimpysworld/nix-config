@@ -67,7 +67,7 @@ let
   antigravityReadOnlyHook = {
     PreToolUse = [
       {
-        matcher = "run_command|shell_exec|write_file|edit_file|call_mcp_tool|mcp_.*";
+        matcher = ".*";
         hooks = [
           {
             type = "command";

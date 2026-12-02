@@ -11,22 +11,24 @@
   antigravity ? false,
 }:
 let
-  # A command word: at the start, after a shell separator or an opening
-  # quote, or after env, timeout, nohup or exec and their options. The quote
-  # catches `bash -c "git push"`.
-  commandStart = ''(^|[;&|(\n"'`]|\$\()\s*((env|timeout|nohup|exec)(\s+(-\S*|[0-9]\S*|\w+=\S*))*\s+)*'';
-  commandEnd = ''($|[\s;&|)])'';
+  # A command word: at the start, after a shell separator or a backtick,
+  # after the opening quote of `sh -c`, `bash -c` or `eval`, or after env,
+  # timeout, nohup or exec and their options. Only those wrappers make a
+  # quote a boundary, so a quoted search such as `rg "claude code"` stays a
+  # plain argument.
+  commandStart = ''(^|[;&|(\n`]|\$\(|(^|\s)((ba|z|da|k)?sh|eval)\s+(-\S+\s+)*["'])\s*((env|timeout|nohup|exec)(\s+(-\S*|[0-9]\S*|\w+=\S*))*\s+)*'';
+  commandEnd = ''($|[\s;&|)"'`])'';
   agentCli = "${commandStart}(claude|codex|opencode|pi|agy)${commandEnd}";
   gitMutation = ''git(\s+(-[Cc]\s+\S+|-\S+))*\s+((push|commit|merge|rebase|reset|revert|tag|checkout|switch|restore|stash|cherry-pick|am|apply|clean|remote|config)${commandEnd}|branch\s+([^;&|)\n]*\s)?(-d|-D|--delete)${commandEnd})'';
-  ghMutation = ''gh\s+(pr\s+(comment|review|merge|edit|close|create|ready|reopen)|issue\s+(create|comment|edit|close|reopen|delete)|release|run\s+(rerun|cancel)|workflow|repo\s+(create|delete|edit))${commandEnd}'';
-  ghHelper = "(gh-review-reply|gh-code-scanning-dismiss|gh-release-notes-edit)${commandEnd}";
+  ghMutation = ''gh\s+(pr\s+(comment|review|merge|edit|close|create|ready|reopen|update-branch)|issue\s+(create|comment|edit|close|reopen|delete|develop|transfer|pin|unpin|lock|unlock)|project\s+(item-add|item-edit|item-delete|item-archive|create|edit|delete|close|copy|link|unlink|mark-template|field-create|field-delete)|label\s+(create|edit|delete|clone)|release|run\s+(rerun|cancel)|workflow|repo\s+(create|delete|edit))${commandEnd}'';
+  ghHelper = "(gh-review-reply|gh-review-inline|gh-review-resolve|gh-review-unresolve|gh-review-withdraw-approval|gh-bot-merge|gh-security-release-tag|gh-workflow-approve|gh-notification-dismiss|gh-code-scanning-dismiss|gh-release-notes-edit)${commandEnd}";
   mutation = "${commandStart}(\\S*/)?(${gitMutation}|${ghMutation}|${ghHelper})";
   readOnlyReason = "AGENT_READ_ONLY=1 makes this session read-only: it cannot edit files or change a repository or forge. Report your findings in your final message instead.";
   filter =
     if antigravity then
       ''
         if $ENV.AGENT_READ_ONLY == "1" and (
-          (.toolCall.name? // "" | test("^(write_file|edit_file|call_mcp_tool|mcp_.*)$"))
+          (.toolCall.name? // "" | test("^(write_.*|edit_.*|.*replace.*|delete_.*|move_.*|create_file|call_mcp_tool|mcp_.*)$"))
           or (.toolCall.args.CommandLine? // .toolCall.args.command? // "" | test($mut))
         ) then {decision: "deny", reason: $reason}
         else {decision: "allow"} end
@@ -44,7 +46,7 @@ let
         ) then deny($reason)
         elif (.agent_id // "") == "" then {}
         elif .tool_name == "Bash" and ((.tool_input.command? // "") | test($cli) | not) then {}
-        elif (.tool_name | test("^(Edit|Write|MultiEdit|NotebookEdit|apply_patch)$")) then {}
+        elif (.tool_name | test("^(Edit|Write|MultiEdit|NotebookEdit|apply_patch|mcp__.*)$")) then {}
         else deny("Workers cannot start agents. Return a request to your coordinator with the scope and evidence for the extra work.") end
       '';
 in
