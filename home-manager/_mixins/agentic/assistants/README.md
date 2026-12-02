@@ -280,7 +280,7 @@ Put text that several bodies share in `fragments/<name>.md`, a kebab-case Markdo
 
 Claude Code agent prompts end with the house style, as Pi and Antigravity prompts do.
 
-Pi composition routes through `compose.composeAgentFromPrompt "pi"` and `compose.composeCommandFromPrompt "pi"`. Antigravity agent composition routes through `compose.composeAgentFromPrompt "antigravity"`, appending the worker contract, shared safety rules, and house style. Every Antigravity agent gets a default `tools` list from `metadata.nix`, and a header `[antigravity] tools` overrides it. The list omits `invoke_subagent`, `define_subagent` and `manage_subagents`, so depth one is a hard limit. The runtime adds MCP tools on its own. A wrong tool name fails executor start-up. The composer shares the launch wrapper across public and encrypted commands. Codex uses a `spawn_agent` wrapper around command-derived skills, and Antigravity uses an `invoke_subagent` wrapper (`TypeName` and `Workspace: "inherit"`) with `disable-model-invocation: true` in YAML frontmatter.
+Pi composition routes through `compose.composeAgentFromPrompt "pi"` and `compose.composeCommandFromPrompt "pi"`. Antigravity agent composition routes through `compose.composeAgentFromPrompt "antigravity"`, appending the worker contract, shared safety rules, and house style. Every Antigravity agent gets a default `tools` list from `metadata.nix`, and a header `[antigravity] tools` overrides it. The list omits `invoke_subagent`, `define_subagent` and `manage_subagents`, so depth one is a hard limit. The runtime adds MCP tools on its own. A wrong tool name fails executor start-up. The composer shares the launch wrapper across public and encrypted commands. Codex uses a `spawn_agent` wrapper around command-derived skills, and Antigravity uses an `invoke_subagent` wrapper (`TypeName` and `Workspace: "inherit"`).
 
 Generated child tasks carry a shared worker contract. Pi and Antigravity agent prompts already carry it, so their launch wrappers omit it. Workers complete assigned work directly, launch no agents, and return to the parent. They follow nested workflow bodies without executing generated launch wrappers. If more specialist work is necessary, they return a bounded request after completing independent assigned work. The coordinator dispatches that work and continues the original task.
 
@@ -297,16 +297,14 @@ Set `[compose] caller-context = true` to preserve the caller's role by suppressi
 | Claude Code | No Agent tool wrapper, or native `agent` and `context` overrides. |
 | OpenCode | No `agent` binding and `subagent: false`, so the caller retains its agent and permissions. |
 | Pi | Command body without a subagent launch wrapper. |
-| Codex | Command body without `spawn_agent`. The manual-only companion policy remains. |
-| Antigravity | Command body without `invoke_subagent`. `disable-model-invocation: true` remains. |
+| Codex | Command body without `spawn_agent`. |
+| Antigravity | Command body without `invoke_subagent`. |
 
 Caller-context commands retain the caller's model. Claude Code, Codex, Pi, and Antigravity reject non-empty command routing in all execution modes. Codex and Antigravity launch the selected agent role without a command-specific role. OpenCode provider routes apply only to direct-root native subagent children.
 
 ### Codex command policy
 
-Codex CLI invokes generated commands with `$name` or the `/skills` picker. Custom `/name` commands are unsupported. Every generated command is manual-only, including unbound, agent-bound, and encrypted commands.
-
-The shared `mkCodexCommandOpenAiYaml` helper emits `policy.allow_implicit_invocation: false` in each command's `agents/openai.yaml`. Do not duplicate this constant policy in source metadata. Ordinary skill companion policy belongs under `[codex.policy]`. Ordinary reusable skills retain their existing policies, and other providers retain their command formats.
+Codex CLI invokes generated commands with `$name` or the `/skills` picker. Custom `/name` commands are unsupported. The model can also invoke any generated command, so commands get no `agents/openai.yaml` companion. Antigravity command skills omit `disable-model-invocation`. Ordinary skill companion policy belongs under `[codex.policy]`. Ordinary reusable skills retain their existing policies.
 
 User invocation and workflow composition are separate. A nested `$child` reference does not invoke a command. Load its generated `SKILL.md` from the configured Codex skills root, then pass the arguments, authority, and return contract explicitly. The root follows `home.preferXdgDirectories`: `~/.codex/skills` or `${XDG_CONFIG_HOME}/codex/skills`.
 

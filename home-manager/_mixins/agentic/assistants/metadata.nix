@@ -469,17 +469,6 @@ let
         ;
     };
 
-  commandPolicy =
-    header:
-    let
-      value =
-        header.codex.policy.allow_implicit_invocation or (header.codex.allow-implicit-invocation or false);
-    in
-    if value != false then
-      throw "Codex commands require policy.allow_implicit_invocation = false."
-    else
-      lib.recursiveUpdate (header.codex or { }) { policy.allow_implicit_invocation = false; };
-
   skillCompanion =
     path:
     let
@@ -508,7 +497,6 @@ in
     renderYaml
     renderToml
     commandExecution
-    commandPolicy
     skillCompanion
     ;
 }

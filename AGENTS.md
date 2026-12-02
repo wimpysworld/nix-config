@@ -147,7 +147,7 @@ Keep `skills/communication-rules/SKILL.md` synchronised with the house-style bod
 
 ### Delivery and validation
 
-Claude Code and OpenCode receive native agents and commands. Pi receives agents and prompt templates. Codex receives TOML agents and manual-only command-derived skills, invoked with `$name`.
+Claude Code and OpenCode receive native agents and commands. Pi receives agents and prompt templates. Codex receives TOML agents and command-derived skills, invoked with `$name`.
 
 Treat installed resources as generated outputs, even when they are regular files rather than symlinks. Codex paths follow `home.preferXdgDirectories`.
 
@@ -155,7 +155,7 @@ The parent `../default.nix` imports agentic mixins. Sibling client modules own r
 
 Preserve client enablement gates, including Pi resources for developer servers. Keep secret bodies behind `.sops` markers and outside the Nix store.
 
-For composition changes, verify all four client outputs, metadata validation, namespace collisions, and caller-context/worker dispatch. Follow the root validation commands, but do not treat `just eval` as proof that every generated output passes.
+For composition changes, verify all five client outputs, metadata validation, namespace collisions, and caller-context/worker dispatch. Follow the root validation commands, but do not treat `just eval` as proof that every generated output passes.
 
 For deployment changes, use the temporary-home tests documented in `owned-files/README.md`. Do not run the deployer against the real home directory for tests. Do not activate configuration merely to validate prompt changes.
 

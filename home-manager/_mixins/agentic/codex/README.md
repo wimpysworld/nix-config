@@ -112,15 +112,7 @@ SKILL.md frontmatter requires `name:` and `description:` fields. Quote any `desc
 
 Codex CLI uses `$name` or the `/skills` picker for custom commands, which this repository deploys as skills. It does not support custom `/name` commands. CLI custom prompts were removed in 0.117.0, so the historical `/prompts:name` syntax is unavailable.
 
-Every generated command is manual-only, including unbound commands, agent-bound commands, and commands with encrypted bodies. The shared `mkCodexCommandOpenAiYaml` helper writes this companion file beside each command's `SKILL.md`:
-
-```yaml
-# agents/openai.yaml
-policy:
-  allow_implicit_invocation: false
-```
-
-The policy excludes commands from implicit selection while preserving explicit user invocation. It is not an access restriction. Ordinary reusable skills retain their existing policies. The policy belongs in `agents/openai.yaml`, not in `SKILL.md` frontmatter.
+The model can invoke every generated command, so commands get no `agents/openai.yaml` companion. Ordinary reusable skills retain their existing policies in `agents/openai.yaml`.
 
 Every command uses its bare name, such as `$draft-commit-message`. Agent-bound commands select a specialist through explicit `[compose] agent`, not directory inheritance. They dispatch through `spawn_agent` by default. The coordinator remains in the parent thread. Maintenance ownership is independent of the selected agent and executing caller, with no ownership metadata.
 

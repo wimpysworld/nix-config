@@ -245,7 +245,7 @@ let
     then
       throw "${toString (commandPath cmdName)}/command.toml: Argument hints must be strings."
     else
-      builtins.deepSeq projections (builtins.deepSeq (metadata.commandPolicy header) header);
+      builtins.deepSeq projections header;
 
   commandRegistry = lib.mapAttrs (name: _: {
     path = commandPath name;
@@ -801,14 +801,6 @@ let
     skillName:
     composeCodexCommandSkillFromPrompt skillName (readBody (commandPath skillName + "/command.md"));
 
-  composeCodexCommandCompanion =
-    skillName:
-    metadata.renderYaml (
-      lib.removeAttrs (metadata.commandPolicy (readCommandHeader (commandPath skillName))) [
-        "allow-implicit-invocation"
-      ]
-    );
-
   composeAntigravityCommandSkillFromPrompt =
     skillName: prompt:
     let
@@ -839,7 +831,6 @@ let
       ---
       name: ${builtins.toJSON skillName}
       description: ${builtins.toJSON description}
-      disable-model-invocation: true
       ---
 
       ${body}
@@ -888,7 +879,6 @@ in
     commandSecretInfo
     composeCodexCommandSkill
     composeCodexCommandSkillFromPrompt
-    composeCodexCommandCompanion
     composeAntigravityCommandSkill
     composeAntigravityCommandSkillFromPrompt
     ;

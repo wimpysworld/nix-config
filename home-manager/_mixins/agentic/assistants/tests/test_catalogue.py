@@ -156,7 +156,6 @@ class CatalogueTests(unittest.TestCase):
             '[common]\ndescription = "Check."\n[compose]\nagent = "missing"\n',
             '[common]\ndescription = "Check."\n[routing.pi.provider]\nmodel = "forbidden"\n',
             '[common]\ndescription = "Check."\n[routing.antigravity]\nmodel = "pro"\n',
-            '[common]\ndescription = "Check."\n[codex.policy]\nallow_implicit_invocation = true\n',
         ):
             with self.subTest(header=suffix):
                 files = self.fixture()

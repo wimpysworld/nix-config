@@ -1,8 +1,10 @@
 ## Project Polish Comments
 
-Comment-quality pass over $1. Polish ensures comments are accurate and good enough to orient humans and agents new to the codebase. Improve weak comments where you can; remove only when a comment merely restates the code. This is an improver, not a cleanser. Comments only - any edit that touches logic is out of scope: flag it, never make it.
+Comment-quality pass. Arguments: $ARGUMENTS
 
-Default $1 to the working tree's changed files; if there are none, the whole tree. $2 narrows scope (a subtree, a symbol, or "all").
+The optional first argument is the paths to polish; the optional second is the scope. Polish ensures comments are accurate and good enough to orient humans and agents new to the codebase. Improve weak comments where you can; remove only when a comment merely restates the code. This is an improver, not a cleanser. Comments only - any edit that touches logic is out of scope: flag it, never make it.
+
+Default the paths to the working tree's changed files; if there are none, the whole tree. The scope narrows the paths (a subtree, a symbol, or "all").
 
 ### Fan-out
 
@@ -12,7 +14,7 @@ Default $1 to the working tree's changed files; if there are none, the whole tre
 
 1. Read `communication-rules` first unless its complete, current instructions are in this context. Apply it before writing anything
 2. Read `contribution-voice` first unless its complete, current instructions are in this context. Apply it. Comments ship in the repository under the user's name, and its cut pass is what the Improve rules below ask for. Name the skill in every worker packet. Require its complete, current instructions in each worker's own context before dependent work
-3. Resolve $1 to a file set; apply $2 as a filter
+3. Resolve the paths to a file set; apply the scope as a filter
 4. If the set spans multiple directories, fan out to `donatello` workers, per **Fan-out**. Each worker returns its per-file counts
 5. Read each file and classify every comment: correct, improve, preserve, or remove
 6. Edit comments only; leave code untouched

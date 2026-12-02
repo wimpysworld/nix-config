@@ -5,7 +5,7 @@ One task workflow, three trackers. The commands speak in roles. This skill maps 
 
 ## Resolve the tracker from the input
 
-Decide from `$ARGUMENTS`. Never decide from the repository, the Git remote, or the current directory.
+Decide from the task reference that the caller supplies. Never decide from the repository, the Git remote, or the current directory.
 
 | Input form | Tracker | Reference |
 | ---------- | ------- | --------- |

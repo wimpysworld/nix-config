@@ -564,7 +564,6 @@ skills = false
             rendered = lib.genAttrs [ "claude" "opencode" "pi" ]
               (platform: c.composeCommandFromPrompt platform entry.name
                 "INVENTORY_TASK_SENTINEL");
-            policy = m.commandPolicy header;
           };
         }) c.commandSources)""")
         for name in (
@@ -592,9 +591,6 @@ skills = false
                 self.assertEqual(command["selected"], "donatello")
         for name, command in result.items():
             with self.subTest(command=name):
-                self.assertIs(
-                    command["policy"]["policy"]["allow_implicit_invocation"], False
-                )
                 if command["callerContext"]:
                     for platform, rendered in command["rendered"].items():
                         with self.subTest(platform=platform):
@@ -1246,26 +1242,6 @@ task = "deny"
                 },
             },
         )
-
-    def test_codex_commands_cannot_enable_implicit_invocation(self):
-        result = self.evaluate(
-            "m.commandPolicy h",
-            """
-[codex]
-allow-implicit-invocation = false
-""",
-        )
-        self.assertFalse(result["policy"]["allow_implicit_invocation"])
-        self.assertFalse(
-            self.evaluate("m.commandPolicy {}")["policy"]["allow_implicit_invocation"]
-        )
-        for value in ("true", '"false"'):
-            with self.subTest(value=value):
-                self.evaluate(
-                    "m.commandPolicy h",
-                    f"[codex]\nallow-implicit-invocation = {value}\n",
-                    success=False,
-                )
 
     def test_codex_skill_companion_fields_do_not_leak_into_frontmatter(self):
         result = self.evaluate(

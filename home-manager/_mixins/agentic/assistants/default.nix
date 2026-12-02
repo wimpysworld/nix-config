@@ -945,11 +945,6 @@ let
   mkCodexSkillFromPrompt = compose.composeCodexCommandSkillFromPrompt;
   mkCodexSkillText = skillName: _cmdPath: compose.composeCodexCommandSkill skillName;
 
-  # Command-derived skills always require explicit invocation. A header can
-  # repeat the false policy but cannot enable implicit invocation.
-  mkCodexCommandOpenAiYaml =
-    cmdPath: compose.composeCodexCommandCompanion (builtins.baseNameOf cmdPath);
-
   # Collision guard for the Codex skill namespace. Codex loads every skill
   # from `$CODEX_HOME/skills/<name>/SKILL.md`, so the keyspace is the union
   # of native skills and command-derived skills.
@@ -997,10 +992,6 @@ let
   codexSkills = builtins.seq codexCommandCollisionCheck (
     skillContents
     // lib.mapAttrs (cmdName: entry: mkCodexSkillText cmdName entry.path) publicCommandRegistry
-  );
-
-  codexCommandOpenAiYamls = builtins.seq codexCommandCollisionCheck (
-    lib.mapAttrs (_: entry: mkCodexCommandOpenAiYaml entry.path) publicCommandRegistry
   );
 
   # ============ ANTIGRAVITY ============
@@ -1085,31 +1076,22 @@ let
         source = "${skills.${name}.path}/${entryName}";
         kind = "symlink";
       }) (skills.${name}.extras or { })
-      ++ lib.optional (codexCommandOpenAiYamls ? ${name}) (
-        ownedFile "${codexDir}/skills/${name}/agents/openai.yaml" codexCommandOpenAiYamls.${name}
-      )
     ) codexSkills
   );
 
   codexSecretOwnedFiles =
-    lib.concatMap (
+    map (
       entry:
       let
-        inherit (entry) cmdName cmdPath;
-        openAiYaml = mkCodexCommandOpenAiYaml cmdPath;
+        inherit (entry) cmdName;
       in
-      [
-        {
-          path = "${codexDir}/skills/${cmdName}/SKILL.md";
-          source = config.sops.secrets.${entry.info.key}.path;
-          prefix = mkCodexSkillFromPrompt cmdName "";
-          kind = "file";
-          mode = "0600";
-        }
-      ]
-      ++ lib.optional (openAiYaml != null) (
-        ownedFile "${codexDir}/skills/${cmdName}/agents/openai.yaml" openAiYaml
-      )
+      {
+        path = "${codexDir}/skills/${cmdName}/SKILL.md";
+        source = config.sops.secrets.${entry.info.key}.path;
+        prefix = mkCodexSkillFromPrompt cmdName "";
+        kind = "file";
+        mode = "0600";
+      }
     ) secretCommandList
     ++ lib.concatMap (
       entry:

@@ -196,13 +196,8 @@ class SkillFileTests(unittest.TestCase):
                         if secret:
                             self.assertEqual(entry["source"], "/run/secret/" + name)
                             expected_body = ""
-                        policy = yaml.safe_load(
-                            owned[f"/fixture/.codex/skills/{name}/agents/openai.yaml"][
-                                "source"
-                            ]
-                        )
-                        self.assertIs(
-                            policy["policy"]["allow_implicit_invocation"], False
+                        self.assertNotIn(
+                            f"/fixture/.codex/skills/{name}/agents/openai.yaml", owned
                         )
                     elif platform == "antigravity":
                         entry = owned[f"/fixture/.gemini/config/skills/{name}/SKILL.md"]
@@ -232,7 +227,7 @@ class SkillFileTests(unittest.TestCase):
                     native = yaml.safe_load(frontmatter)
                     if platform == "antigravity":
                         self.assertEqual(native["name"], name)
-                        self.assertIs(native["disable-model-invocation"], True)
+                        self.assertNotIn("disable-model-invocation", native)
                     self.assertNotIn("compose", native)
                     self.assertNotIn("caller-context", native)
                     self.assertNotIn("coordinator", native)
