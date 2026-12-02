@@ -57,6 +57,46 @@ let
     [
       "deny"
       true
+      (bash "command git push origin main")
+    ]
+    [
+      "deny"
+      true
+      (bash "sudo -E git push")
+    ]
+    [
+      "deny"
+      true
+      (bash "printf x | xargs git push")
+    ]
+    [
+      "deny"
+      true
+      (bash "GIT_DIR=.git git push")
+    ]
+    [
+      "deny"
+      true
+      (bash "gh api -X POST repos/a/b/issues")
+    ]
+    [
+      "deny"
+      true
+      (bash "gh api repos/a/b/issues -f title=x")
+    ]
+    [
+      "allow"
+      true
+      (bash "gh api -X GET search/issues -f q=x")
+    ]
+    [
+      "allow"
+      true
+      (bash "gh api repos/a/b/pulls")
+    ]
+    [
+      "deny"
+      true
       { tool_name = "Edit"; }
     ]
     [
@@ -118,6 +158,16 @@ let
       "deny"
       false
       (worker (bash "cd x && agy -p hi"))
+    ]
+    [
+      "deny"
+      false
+      (worker (bash "command claude -p hi"))
+    ]
+    [
+      "allow"
+      false
+      (worker (bash "command -v claude"))
     ]
     [
       "deny"
