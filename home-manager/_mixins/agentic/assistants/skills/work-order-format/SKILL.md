@@ -9,11 +9,26 @@ Title the document `<user first name>'s Cycle <n> work order`. Parent the docume
 
 ## Section order
 
-1. The wave sections, in wave number order.
-2. `## Sequencing`.
-3. `## Timing` - omit when empty.
-4. `## Impact` - optional, see [Impact](#impact).
-5. `## Deferred` - omit when empty.
+The visible document shows only the work and its order. Below the title:
+
+1. The wave sections, in wave number order. Each holds its heading, its issue bullets, and at most one timing line.
+2. The Agent notes block, last, collapsed by Linear:
+
+```markdown
++++ Agent notes
+
+## Sequencing
+
+## Impact
+
+## Deferred
+
++++
+```
+
+Write `+++ Agent notes` and the closing `+++` each on its own line. Inside the block, `## Impact` is optional, see [Impact](#impact), and `## Deferred` is omitted when empty. Never add another issue list: the wave bullets list every ordered issue once.
+
+A document without `+++ Agent notes` uses the old layout, with `## Sequencing`, `## Timing`, `## Impact` and `## Deferred` after the waves at the top level: read those sections there.
 
 ## Waves
 
@@ -30,13 +45,15 @@ The waves are strictly parallel. Every issue in a wave runs in parallel with eve
 - Issue-level constraints live under `## Sequencing`.
 - Two issues that edit the same package or files never share a wave.
 
+When a caveat changes when a wave starts or finishes, add one line after that wave's bullets: `Timing: <caveat>.` There is no `## Timing` section.
+
 ## Issue bullets
 
 ```markdown
 * [<issue key>](https://linear.app/<workspace>/issue/<issue key>) <issue title> - <size on the `sizing` scale>. <One-line reason it is in this wave.>
 ```
 
-Write every issue key as a markdown link, in a bullet and in `## Sequencing` and `## Timing` prose. The commands write the document through the Linear API, which stores a plain key as plain text, so a plain key is not clickable. Linear adds an automatic status indicator only to a key typed in the editor, so the document tracks no completion state of its own.
+Write every issue key as a markdown link, in a bullet, a timing line, and `## Sequencing` prose. The commands write the document through the Linear API, which stores a plain key as plain text, so a plain key is not clickable. Linear adds an automatic status indicator only to a key typed in the editor, so the document tracks no completion state of its own.
 
 ## Impact
 
@@ -63,4 +80,4 @@ Ratings:
 
 ## Stable numbering
 
-Never renumber an existing wave. When a wave empties, remove its section and never reuse its number. A new wave takes the next unused number and appends at the end.
+Never renumber an existing wave. When a wave empties, remove its section and never reuse its number. A new wave takes the next unused number and appends after the last wave, before the Agent notes block.

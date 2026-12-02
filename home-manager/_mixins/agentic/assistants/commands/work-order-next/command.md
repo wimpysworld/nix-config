@@ -10,7 +10,7 @@ Resolve the user at run time from the authenticated Linear identity. Load the `w
 
 **1. Locate the work order.** Resolve the current `FUL` cycle and construct the exact title `<user first name>'s Cycle <n> work order`. Call `list_documents` with the team and that exact title as the search query. Follow each `nextPageCursor` with `cursor` until no cursor remains, and accept only an exact title match. When no current cycle exists, stop and report that fact. When the document does not exist, stop and tell the user to run `work-order-create <cycle number>`.
 
-**2. Read the implementation state.** Read the full document. Extract every issue from its wave sections, each wave's prerequisite waves, the `Sequencing` constraints, and the `Deferred` entries. Deferred issues are never candidates.
+**2. Read the implementation state.** Read the full document. Extract every issue from its wave sections, each wave's prerequisite waves, and the `Sequencing` constraints and `Deferred` entries from the Agent notes block, or from the top level in an old-layout document. Deferred issues are never candidates.
 
 Fetch every issue from the wave sections. Read its status type, assignee, cycle, full description, and recorded relations. Exclude an issue from the candidate set when its assignee is not the resolved user or its cycle is not the current cycle, and report the mismatch as a work order problem.
 

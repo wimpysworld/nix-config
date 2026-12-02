@@ -29,7 +29,7 @@ Never order an issue sized XL, or an issue whose description leaves the design o
 
 **4. Draft the document.** Follow the `work-order-format` skill for the title, the parent, the wave headings, and the section order. Never a bare team-wide title: the document orders one person's work, and a team-wide title misleads every other reader.
 
-The body lists each wave with its dependency line, the issues in it with a size and a one-line reason, the hard sequencing constraints under `## Sequencing`, and any timing caveat under `## Timing`.
+The visible body lists each wave with its dependency line, the issues in it with a size and a one-line reason, and any timing line. The hard sequencing constraints go under `## Sequencing` in the closing Agent notes block.
 
 **5. Prepare an upsert, never a duplicate.** Call `list_documents` filtered to the team and find this cycle's work order. `list_documents` has no cycle filter, so match on the title. When the document exists, prepare `save_document` with `id` and `patch`. Otherwise prepare its creation. Never create a second document for one cycle. The document slug ID is durable and survives a retitle, so the links already on the issues keep working.
 
@@ -55,23 +55,25 @@ Document body:
 ```markdown
 ## Wave 1 ⇉ starts immediately
 
-* <Issue key> <Issue title> - <size on the `sizing` scale>. <One-line reason it is in this wave.>
+* [<Issue key>](https://linear.app/<workspace>/issue/<Issue key>) <Issue title> - <size on the `sizing` scale>. <One-line reason it is in this wave.>
 
 ## Wave 2 ⇉ needs Wave 1
 
-* <Issue key> <Issue title> - <size>. <One-line reason.>
+* [<Issue key>](https://linear.app/<workspace>/issue/<Issue key>) <Issue title> - <size>. <One-line reason.>
 
 ## Wave 3 ⇉ needs Wave 1, runs parallel with Wave 2
 
-* <Issue key> <Issue title> - <size>. <One-line reason.>
+* [<Issue key>](https://linear.app/<workspace>/issue/<Issue key>) <Issue title> - <size>. <One-line reason.>
+
+Timing: <Caveat that changes when this wave starts or finishes. Omit the line when there is none.>
+
++++ Agent notes
 
 ## Sequencing
 
-* <Issue key> lands before <Issue key>: <the constraint>.
+* [<Issue key>](https://linear.app/<workspace>/issue/<Issue key>) lands before [<Issue key>](https://linear.app/<workspace>/issue/<Issue key>): <the constraint>.
 
-## Timing
-
-* <Caveat that changes when the work starts or finishes. Omit the section when there is none.>
++++
 ```
 
 Per-issue comment:
