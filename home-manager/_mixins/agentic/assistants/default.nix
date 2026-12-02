@@ -1350,14 +1350,20 @@ in
     };
 
     home = {
-      packages = lib.optional (
-        config.programs.claude-code.enable
-        || config.programs.opencode.enable
-        || config.programs.codex.enable
-        || antigravityEnabled
-        || piEnabled
-        || moltisEnabled
-      ) pkgs.python3;
+      packages =
+        lib.optionals
+          (
+            config.programs.claude-code.enable
+            || config.programs.opencode.enable
+            || config.programs.codex.enable
+            || antigravityEnabled
+            || piEnabled
+            || moltisEnabled
+          )
+          [
+            pkgs.modern-web-guidance
+            pkgs.python3
+          ];
 
       file = lib.mkMerge [
         (lib.mkIf (noughtyLib.isUser [ "martin" ]) {

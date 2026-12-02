@@ -12,6 +12,7 @@ See [provenance and local changes](references/provenance.md) for source mapping 
 3. Preserve the existing brand, framework, design system, and working behaviour unless the user authorises their replacement.
 4. Resolve only missing decisions that materially change the result. Do not reopen settled choices.
 5. Load `web-interface-guidelines` for browser implementation and accessibility requirements.
+   Put the project's framework and design system first, use `modern-web-guidance` for platform implementation patterns, and keep `web-interface-guidelines` as the review standard.
 6. For a new page or redesign, read [new work](references/new-work.md).
 
 Choose a compact direction before coding: colour roles, type roles, reading order, primary action, and one characteristic visual decision.

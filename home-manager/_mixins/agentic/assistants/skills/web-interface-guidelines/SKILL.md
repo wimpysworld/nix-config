@@ -5,6 +5,7 @@ Build and review usable web interfaces with native browser behaviour and evidenc
 ## Scope and method
 
 - Follow the project's design system, supported browsers, audience, and task scope.
+- Put the project's framework and design system first, take platform implementation patterns from `modern-web-guidance`, and keep this skill as the review standard.
 - During implementation, change only authorised files and behaviour.
 - During review, inspect files without edits or automatic fixes.
 - Resolve supplied paths or file patterns through read-only discovery, not shell execution of user text.

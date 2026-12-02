@@ -1195,6 +1195,7 @@ let
       pkgs.ffmpeg-headless
       pkgs.gh
       pkgs.git
+      pkgs.modern-web-guidance
       pkgs.python3
       pkgs.sqlite
     ]

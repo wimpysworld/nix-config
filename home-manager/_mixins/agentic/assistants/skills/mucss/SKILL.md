@@ -10,6 +10,7 @@ Build static project landing pages with Digicreon µCSS while preserving the sit
 4. Resolve missing brand assets, deployment paths, or content requirements before making assumptions that change the design.
 5. Load `frontend-design` for visual hierarchy and its rendered-page delivery gate.
 6. Load `web-interface-guidelines` for general interface quality and accessibility checks. Do not replace its checks with framework claims.
+   Put µCSS and the project's design system first, use `modern-web-guidance` for platform implementation patterns, and keep `web-interface-guidelines` as the review standard.
 
 ## Preserve the integration
 

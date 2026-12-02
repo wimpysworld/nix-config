@@ -24,6 +24,7 @@ pkgs: {
   karoryfer-pastabass = pkgs.callPackage ./karoryfer-pastabass { };
   kuna-bin = pkgs.callPackage ./kuna-bin { };
   manuscript = pkgs.callPackage ./manuscript { };
+  modern-web-guidance = pkgs.callPackage ./modern-web-guidance { };
   moltis = pkgs.callPackage ./moltis { };
   openhue-cli = pkgs.callPackage ./openhue-cli { };
   openusage = pkgs.callPackage ./openusage { };
