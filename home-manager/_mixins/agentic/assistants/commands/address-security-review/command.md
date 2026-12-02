@@ -26,7 +26,7 @@ Read their bodies before reuse. Never execute generated launch wrappers inside w
 2. Require all selected alert IDs, URLs, rule/tool identities, scanned refs/SHAs, current source, instances, and prior decisions.
 3. Require pagination for alert and instance lists. Stop affected work when access or evidence is incomplete.
 4. Give each assessment worker the `draft-security-review` body and exact alert scope, with its read-only restrictions.
-5. Route application and dependency verification to Dibble, and infrastructure, CI, or supply-chain verification to Batfink.
+5. Route application, dependency, infrastructure, CI, and supply-chain verification to Batfink, and name the code or infrastructure lens.
 6. Require independent per-alert conclusions under that body's assessment rules, including evidence for vendored code and synthetic fixtures.
 7. Group proven duplicates for one fix, but retain every alert ID, individual evidence, and proposed action.
 8. Leave uncertain alerts open. Do not treat scanner severity, test paths, or vendored paths as proof.
@@ -37,7 +37,7 @@ Read their bodies before reuse. Never execute generated launch wrappers inside w
 2. Dispatch each bounded fix to Donatello with exact paths, accepted evidence, authority, validation, and return requirements.
 3. Require reassessment against earlier fixes. Workers must return scope expansion requests before editing additional paths.
 4. Workers never stage or commit. Require changed paths, tests, remaining risks, and the alert IDs each fix addresses.
-5. Delegate independent security verification to Dibble or Batfink, according to the affected domain.
+5. Delegate independent security verification to Batfink, with the code or infrastructure lens for the affected domain.
 6. Require verification of the attack path and any claimed mitigation, not merely a passing test.
 7. Resolve `make-commit` and read its workflow body in the coordinator context without launch wrappers.
 8. If a path contains unrelated changes, stop before staging it. Do not include existing unrelated staged content in a commit.

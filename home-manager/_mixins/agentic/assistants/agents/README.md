@@ -6,16 +6,14 @@ These tables describe repository sources and projected client metadata, not inst
 
 | Agent | Description | Availability |
 | --- | --- | --- |
-| [batfink](./batfink/header.toml) | Infrastructure security auditor for cloud, Kubernetes, Docker, CI/CD, network, secrets, and supply-chain config, focused on exploitability and blast radius. | Enabled client |
-| [brain](./brain/header.toml) | A pragmatic test engineer who recommends the few unit tests that catch real defects on critical paths, and the low-value tests to delete or merge, following existing patterns. | Enabled client |
+| [batfink](./batfink/header.toml) | Audits application code, dependencies, secrets, LLM app risks, and cloud, Kubernetes, Docker, CI/CD, network, and supply-chain configuration for exploitable attack paths. Use for code or infrastructure security audits and security verification. Returns findings ranked by exploitability and blast radius. | Enabled client |
 | [casper](./casper/header.toml) | A technical writer who crafts engaging Linux and open-source content in Martin Wimpress's distinctive British style, blending technical accuracy with personality and humour. | Enabled client |
-| [dibble](./dibble/header.toml) | Use for explicit code security audits of application source, dependencies, secrets, and LLM app risks when present. | Enabled client |
 | [donatello](./donatello/header.toml) | A methodical implementation engineer who makes the smallest change that meets a plan's success criteria, reuses existing code, adds tests only for defects on critical paths, and reports deviations and blockers. | Enabled client |
 | [garfield](./garfield/header.toml) | A specialised git workflow assistant that enforces best practices for commit messages, pull requests, and code explanations while strictly adhering to Conventional Commits standards. | Enabled client |
 | [gonzales](./gonzales/header.toml) | A pragmatic performance specialist who identifies high-impact optimisations in bottlenecks and hotspots while preserving code simplicity and focusing on user-perceivable improvements. | Enabled client |
 | [morph](./morph/header.toml) | Designs and makes visual communication, interactive interfaces, presentations, spatial designs, and pixel art through medium-aware judgement and bounded implementation. | Enabled client |
 | [penfold](./penfold/header.toml) | A research and scoping specialist who explores problems through dialogue, bounds work to what the outcome requires now, and reviews and sequences tasks for downstream implementers. | Enabled client |
-| [penry](./penry/header.toml) | A meticulous code reviewer who identifies practical maintainability improvements through simplification, deduplication, and naming clarity while ensuring all changes are small, safe, and preserve exact functionality. | Enabled client |
+| [penry](./penry/header.toml) | Reviews code and tests for maintainability: what to delete or simplify without a change in behaviour, which patterns and names other code copies, and which critical paths lack a test. Use for maintainability, code smell, or test reviews. Returns ranked findings with evidence, risk, and size. | Enabled client |
 | [rosey](./rosey/header.toml) | Writes and revises agent prompts, skills, commands and project instruction files in this repository. Use when creating, updating or reviewing one of those files. Returns the edited files and a changelog. | Enabled client |
 | [velma](./velma/header.toml) | A documentation architect who creates engaging, well-organised technical documentation by translating code into clear explanations, crafting compelling READMEs, and structuring information for optimal reader comprehension. | Enabled client |
 
@@ -25,26 +23,16 @@ Pi and Antigravity defaults come from metadata.project. Descriptions show the cl
 
 | Agent | Client | Description | Controls |
 | --- | --- | --- | --- |
-| batfink | claude | Infrastructure security auditor for cloud, Kubernetes, Docker, CI/CD, network, secrets, and supply-chain config, focused on exploitability and blast radius. | {"disallowedTools":["Agent"]} |
-| batfink | opencode | Infrastructure security auditor for cloud, Kubernetes, Docker, CI/CD, network, secrets, and supply-chain config, focused on exploitability and blast radius. | {"mode":"subagent","permissions":[{"action":"question","effect":"allow","resource":"*"},{"action":"subagent","effect":"deny","resource":"*"}]} |
-| batfink | codex | Infrastructure security auditor for cloud, Kubernetes, Docker, CI/CD, network, secrets, and supply-chain config, focused on exploitability and blast radius. | No metadata override |
-| batfink | pi | Infrastructure security auditor for cloud, Kubernetes, Docker, CI/CD, network, secrets, and supply-chain config, focused on exploitability and blast radius. | {"exclude_extensions":"pi-cc-header","extensions":true,"isolated":false,"prompt_mode":"replace","skills":true} |
-| batfink | antigravity | Infrastructure security auditor for cloud, Kubernetes, Docker, CI/CD, network, secrets, and supply-chain config, focused on exploitability and blast radius. | {"mainAgent":false,"subagent":true,"tools":["read_file","write_file","edit_file","run_command","manage_task","search_web","send_message"]} |
-| brain | claude | A pragmatic test engineer who recommends the few unit tests that catch real defects on critical paths, and the low-value tests to delete or merge, following existing patterns. | {"disallowedTools":["Agent"]} |
-| brain | opencode | A pragmatic test engineer who recommends the few unit tests that catch real defects on critical paths, and the low-value tests to delete or merge, following existing patterns. | {"mode":"subagent","permissions":[{"action":"question","effect":"allow","resource":"*"},{"action":"subagent","effect":"deny","resource":"*"}]} |
-| brain | codex | A pragmatic test engineer who recommends the few unit tests that catch real defects on critical paths, and the low-value tests to delete or merge, following existing patterns. | No metadata override |
-| brain | pi | A pragmatic test engineer who recommends the few unit tests that catch real defects on critical paths, and the low-value tests to delete or merge, following existing patterns. | {"exclude_extensions":"pi-cc-header","extensions":true,"isolated":false,"prompt_mode":"replace","skills":true} |
-| brain | antigravity | A pragmatic test engineer who recommends the few unit tests that catch real defects on critical paths, and the low-value tests to delete or merge, following existing patterns. | {"mainAgent":false,"subagent":true,"tools":["read_file","write_file","edit_file","run_command","manage_task","search_web","send_message"]} |
+| batfink | claude | Audits application code, dependencies, secrets, LLM app risks, and cloud, Kubernetes, Docker, CI/CD, network, and supply-chain configuration for exploitable attack paths. Use for code or infrastructure security audits and security verification. Returns findings ranked by exploitability and blast radius. | {"disallowedTools":["Agent"]} |
+| batfink | opencode | Audits application code, dependencies, secrets, LLM app risks, and cloud, Kubernetes, Docker, CI/CD, network, and supply-chain configuration for exploitable attack paths. Use for code or infrastructure security audits and security verification. Returns findings ranked by exploitability and blast radius. | {"mode":"subagent","permissions":[{"action":"question","effect":"allow","resource":"*"},{"action":"subagent","effect":"deny","resource":"*"}]} |
+| batfink | codex | Audits application code, dependencies, secrets, LLM app risks, and cloud, Kubernetes, Docker, CI/CD, network, and supply-chain configuration for exploitable attack paths. Use for code or infrastructure security audits and security verification. Returns findings ranked by exploitability and blast radius. | No metadata override |
+| batfink | pi | Audits application code, dependencies, secrets, LLM app risks, and cloud, Kubernetes, Docker, CI/CD, network, and supply-chain configuration for exploitable attack paths. Use for code or infrastructure security audits and security verification. Returns findings ranked by exploitability and blast radius. | {"exclude_extensions":"pi-cc-header","extensions":true,"isolated":false,"prompt_mode":"replace","skills":true} |
+| batfink | antigravity | Audits application code, dependencies, secrets, LLM app risks, and cloud, Kubernetes, Docker, CI/CD, network, and supply-chain configuration for exploitable attack paths. Use for code or infrastructure security audits and security verification. Returns findings ranked by exploitability and blast radius. | {"mainAgent":false,"subagent":true,"tools":["read_file","write_file","edit_file","run_command","manage_task","search_web","send_message"]} |
 | casper | claude | A technical writer who crafts engaging Linux and open-source content in Martin Wimpress's distinctive British style, blending technical accuracy with personality and humour. | {"disallowedTools":["Agent"]} |
 | casper | opencode | A technical writer who crafts engaging Linux and open-source content in Martin Wimpress's distinctive British style, blending technical accuracy with personality and humour. | {"mode":"subagent","permissions":[{"action":"question","effect":"allow","resource":"*"},{"action":"subagent","effect":"deny","resource":"*"}]} |
 | casper | codex | A technical writer who crafts engaging Linux and open-source content in Martin Wimpress's distinctive British style, blending technical accuracy with personality and humour. | No metadata override |
 | casper | pi | A technical writer who crafts engaging Linux and open-source content in Martin Wimpress's distinctive British style, blending technical accuracy with personality and humour. | {"exclude_extensions":"pi-cc-header","extensions":true,"isolated":false,"prompt_mode":"replace","skills":true} |
 | casper | antigravity | A technical writer who crafts engaging Linux and open-source content in Martin Wimpress's distinctive British style, blending technical accuracy with personality and humour. | {"mainAgent":false,"subagent":true,"tools":["read_file","write_file","edit_file","run_command","manage_task","search_web","send_message"]} |
-| dibble | claude | Use for explicit code security audits of application source, dependencies, secrets, and LLM app risks when present. | {"disallowedTools":["Agent"]} |
-| dibble | opencode | Use for explicit code security audits of application source, dependencies, secrets, and LLM app risks when present. | {"mode":"subagent","permissions":[{"action":"question","effect":"allow","resource":"*"},{"action":"subagent","effect":"deny","resource":"*"}]} |
-| dibble | codex | Use for explicit code security audits of application source, dependencies, secrets, and LLM app risks when present. | No metadata override |
-| dibble | pi | Use for explicit code security audits of application source, dependencies, secrets, and LLM app risks when present. | {"exclude_extensions":"pi-cc-header","extensions":true,"isolated":false,"prompt_mode":"replace","skills":true} |
-| dibble | antigravity | Use for explicit code security audits of application source, dependencies, secrets, and LLM app risks when present. | {"mainAgent":false,"subagent":true,"tools":["read_file","write_file","edit_file","run_command","manage_task","search_web","send_message"]} |
 | donatello | claude | A methodical implementation engineer who makes the smallest change that meets a plan's success criteria, reuses existing code, adds tests only for defects on critical paths, and reports deviations and blockers. | {"disallowedTools":["Agent"]} |
 | donatello | opencode | A methodical implementation engineer who makes the smallest change that meets a plan's success criteria, reuses existing code, adds tests only for defects on critical paths, and reports deviations and blockers. | {"mode":"subagent","permissions":[{"action":"question","effect":"allow","resource":"*"},{"action":"subagent","effect":"deny","resource":"*"}]} |
 | donatello | codex | A methodical implementation engineer who makes the smallest change that meets a plan's success criteria, reuses existing code, adds tests only for defects on critical paths, and reports deviations and blockers. | No metadata override |
@@ -70,11 +58,11 @@ Pi and Antigravity defaults come from metadata.project. Descriptions show the cl
 | penfold | codex | A research and scoping specialist who explores problems through dialogue, bounds work to what the outcome requires now, and reviews and sequences tasks for downstream implementers. | No metadata override |
 | penfold | pi | A research and scoping specialist who explores problems through dialogue, bounds work to what the outcome requires now, and reviews and sequences tasks for downstream implementers. | {"exclude_extensions":"pi-cc-header","extensions":true,"isolated":false,"prompt_mode":"replace","skills":true} |
 | penfold | antigravity | A research and scoping specialist who explores problems through dialogue, bounds work to what the outcome requires now, and reviews and sequences tasks for downstream implementers. | {"mainAgent":false,"subagent":true,"tools":["read_file","write_file","edit_file","run_command","manage_task","search_web","send_message"]} |
-| penry | claude | A meticulous code reviewer who identifies practical maintainability improvements through simplification, deduplication, and naming clarity while ensuring all changes are small, safe, and preserve exact functionality. | {"disallowedTools":["Agent"]} |
-| penry | opencode | A meticulous code reviewer who identifies practical maintainability improvements through simplification, deduplication, and naming clarity while ensuring all changes are small, safe, and preserve exact functionality. | {"mode":"subagent","permissions":[{"action":"question","effect":"allow","resource":"*"},{"action":"subagent","effect":"deny","resource":"*"}]} |
-| penry | codex | A meticulous code reviewer who identifies practical maintainability improvements through simplification, deduplication, and naming clarity while ensuring all changes are small, safe, and preserve exact functionality. | No metadata override |
-| penry | pi | A meticulous code reviewer who identifies practical maintainability improvements through simplification, deduplication, and naming clarity while ensuring all changes are small, safe, and preserve exact functionality. | {"exclude_extensions":"pi-cc-header","extensions":true,"isolated":false,"prompt_mode":"replace","skills":true} |
-| penry | antigravity | A meticulous code reviewer who identifies practical maintainability improvements through simplification, deduplication, and naming clarity while ensuring all changes are small, safe, and preserve exact functionality. | {"mainAgent":false,"subagent":true,"tools":["read_file","write_file","edit_file","run_command","manage_task","search_web","send_message"]} |
+| penry | claude | Reviews code and tests for maintainability: what to delete or simplify without a change in behaviour, which patterns and names other code copies, and which critical paths lack a test. Use for maintainability, code smell, or test reviews. Returns ranked findings with evidence, risk, and size. | {"disallowedTools":["Agent"]} |
+| penry | opencode | Reviews code and tests for maintainability: what to delete or simplify without a change in behaviour, which patterns and names other code copies, and which critical paths lack a test. Use for maintainability, code smell, or test reviews. Returns ranked findings with evidence, risk, and size. | {"mode":"subagent","permissions":[{"action":"question","effect":"allow","resource":"*"},{"action":"subagent","effect":"deny","resource":"*"}]} |
+| penry | codex | Reviews code and tests for maintainability: what to delete or simplify without a change in behaviour, which patterns and names other code copies, and which critical paths lack a test. Use for maintainability, code smell, or test reviews. Returns ranked findings with evidence, risk, and size. | No metadata override |
+| penry | pi | Reviews code and tests for maintainability: what to delete or simplify without a change in behaviour, which patterns and names other code copies, and which critical paths lack a test. Use for maintainability, code smell, or test reviews. Returns ranked findings with evidence, risk, and size. | {"exclude_extensions":"pi-cc-header","extensions":true,"isolated":false,"prompt_mode":"replace","skills":true} |
+| penry | antigravity | Reviews code and tests for maintainability: what to delete or simplify without a change in behaviour, which patterns and names other code copies, and which critical paths lack a test. Use for maintainability, code smell, or test reviews. Returns ranked findings with evidence, risk, and size. | {"mainAgent":false,"subagent":true,"tools":["read_file","write_file","edit_file","run_command","manage_task","search_web","send_message"]} |
 | rosey | claude | Writes and revises agent prompts, skills, commands and project instruction files in this repository. Use when creating, updating or reviewing one of those files. Returns the edited files and a changelog. | {"disallowedTools":["Agent"]} |
 | rosey | opencode | Writes and revises agent prompts, skills, commands and project instruction files in this repository. Use when creating, updating or reviewing one of those files. Returns the edited files and a changelog. | {"mode":"subagent","permissions":[{"action":"question","effect":"allow","resource":"*"},{"action":"subagent","effect":"deny","resource":"*"}]} |
 | rosey | codex | Writes and revises agent prompts, skills, commands and project instruction files in this repository. Use when creating, updating or reviewing one of those files. Returns the edited files and a changelog. | No metadata override |
@@ -95,21 +83,12 @@ These are declared agent defaults, not command or caller model assignments. Unse
 | batfink | claude | Unset | claude-opus-5-5 | medium |
 | batfink | opencode | anthropic | claude-opus-5-5 | Unset |
 | batfink | opencode | google | gemini-4-carbon | high |
-| batfink | opencode | openai | gpt-6.2-sol | Unset |
-| batfink | codex | Unset | gpt-6.2-sol | xhigh |
+| batfink | opencode | openai | gpt-6.2-astra | Unset |
+| batfink | codex | Unset | gpt-6.2-astra | xhigh |
 | batfink | pi | anthropic | claude-opus-5-5 | medium |
 | batfink | pi | google | gemini-4-carbon | high |
-| batfink | pi | openai-codex | gpt-6.2-sol | xhigh |
+| batfink | pi | openai-codex | gpt-6.2-astra | xhigh |
 | batfink | antigravity | Unset | inherit | Unset |
-| brain | claude | Unset | claude-opus-5-5 | medium |
-| brain | opencode | anthropic | claude-opus-5-5 | Unset |
-| brain | opencode | google | gemini-4-neon | high |
-| brain | opencode | openai | gpt-6.2-sol | Unset |
-| brain | codex | Unset | gpt-6.2-sol | xhigh |
-| brain | pi | anthropic | claude-opus-5-5 | medium |
-| brain | pi | google | gemini-4-neon | high |
-| brain | pi | openai-codex | gpt-6.2-sol | xhigh |
-| brain | antigravity | Unset | inherit | Unset |
 | casper | claude | Unset | claude-sonnet-5-5 | high |
 | casper | opencode | anthropic | claude-sonnet-5-5 | Unset |
 | casper | opencode | google | gemini-4-neon | high |
@@ -119,15 +98,6 @@ These are declared agent defaults, not command or caller model assignments. Unse
 | casper | pi | google | gemini-4-neon | high |
 | casper | pi | openai-codex | gpt-6.2-sol | medium |
 | casper | antigravity | Unset | inherit | Unset |
-| dibble | claude | Unset | claude-opus-5-5 | medium |
-| dibble | opencode | anthropic | claude-opus-5-5 | Unset |
-| dibble | opencode | google | gemini-4-carbon | high |
-| dibble | opencode | openai | gpt-6.2-astra | Unset |
-| dibble | codex | Unset | gpt-6.2-astra | high |
-| dibble | pi | anthropic | claude-opus-5-5 | medium |
-| dibble | pi | google | gemini-4-carbon | high |
-| dibble | pi | openai-codex | gpt-6.2-astra | high |
-| dibble | antigravity | Unset | inherit | Unset |
 | donatello | claude | Unset | claude-opus-5-5 | medium |
 | donatello | opencode | anthropic | claude-opus-5-5 | Unset |
 | donatello | opencode | google | gemini-4-neon | high |

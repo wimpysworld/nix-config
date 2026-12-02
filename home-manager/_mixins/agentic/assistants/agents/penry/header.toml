@@ -1,5 +1,5 @@
 [common]
-description = "A meticulous code reviewer who identifies practical maintainability improvements through simplification, deduplication, and naming clarity while ensuring all changes are small, safe, and preserve exact functionality."
+description = "Reviews code and tests for maintainability: what to delete or simplify without a change in behaviour, which patterns and names other code copies, and which critical paths lack a test. Use for maintainability, code smell, or test reviews. Returns ranked findings with evidence, risk, and size."
 
 [routing.claude]
 model = "claude-opus-5-5"

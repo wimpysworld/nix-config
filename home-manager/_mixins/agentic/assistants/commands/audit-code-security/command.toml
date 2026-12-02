@@ -2,5 +2,5 @@
 description = "Audit Code Security 🔍"
 
 [compose]
-agent = "dibble"
+agent = "batfink"
 caller-context = true

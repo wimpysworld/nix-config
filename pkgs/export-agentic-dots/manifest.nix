@@ -27,9 +27,7 @@ let
 
   publicAgents = [
     "batfink"
-    "brain"
     "casper"
-    "dibble"
     "donatello"
     "garfield"
     "gonzales"

@@ -353,7 +353,7 @@ class SkillFileTests(unittest.TestCase):
             self.assertIn(instruction, process)
         for instruction in (
             "This section applies only in coordinator mode",
-            "Route the security concern to `dibble` workers",
+            "Route the security concern to `batfink` workers",
             "Each worker's delegation packet",
             "Copy the findings to the file its packet names as a fallback",
             "Never launch another agent",
@@ -374,7 +374,7 @@ class SkillFileTests(unittest.TestCase):
             "Inspect the code directly for every listed malicious-code threat",
         ):
             self.assertIn(threat, community)
-        self.assertNotIn("dibble", community)
+        self.assertNotIn("batfink", community)
 
     def test_follow_up_keeps_direct_execution_and_delta_only_contract(self):
         follow_up = (

@@ -107,7 +107,7 @@ The coordinator alone plans and dispatches this review. Review-lane workers comp
 
 Keep each packet's attack list short, around three or four concrete targets. A long multi-target packet correlates with a worker stalling and returning nothing. Split the concern across two workers instead of lengthening one list.
 
-Route the security concern to `dibble` workers. Donatello implements; Dibble is the security specialist.
+Route the security concern to `batfink` workers. Donatello implements; Batfink is the security specialist.
 
 Each worker's delegation packet must instruct it to:
 

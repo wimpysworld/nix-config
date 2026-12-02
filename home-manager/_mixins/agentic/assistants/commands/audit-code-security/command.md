@@ -14,7 +14,7 @@ Before any worker starts, load and follow the `review-report-path` skill. Create
 
 1. Read `communication-rules` first unless its complete, current instructions are in this context. Apply it before writing anything.
 2. Use the report path derived before fan-out.
-3. Fan out to `dibble` workers, per **Fan-out**. Areas can also split by concern, language, or attack surface.
+3. Fan out to `batfink` workers, per **Fan-out**. Areas can also split by concern, language, or attack surface.
 4. Ask only when the audit scope or threat model is unclear.
 5. This command may read source files, run the Bash checks below, and write the report at the derived path. Do not edit source files or stage changes.
 6. Default threat model: an external unauthenticated attacker. Record any different assumption.
