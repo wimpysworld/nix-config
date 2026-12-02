@@ -10,7 +10,7 @@ The coordinator preserves session context, decisions, and task structure. As the
 
 **1. Resolve the target**
 
-Load the `task-tracker` skill, resolve the tracker from $ARGUMENTS, and read that tracker's reference. Its `Identity and lookup` section says how to resolve the project and, for GitHub, the repository the issue is created in.
+Load the `task-mechanics` and `task-description` skills, resolve the tracker from $ARGUMENTS, and read that tracker's reference. Its `Identity and lookup` section says how to resolve the project and, for GitHub, the repository the issue is created in.
 
 When $ARGUMENTS names a project and exactly one project matches it, use that project without asking. State the match in one line and carry on. Ask only when the name matches several projects plausibly, or none: list the candidates and ask which one.
 
@@ -78,12 +78,12 @@ Leave parent tracking tasks unestimated; the children carry the size. A single t
 
 **6. Ground the body**
 
-Read `contribution-voice` first unless its complete, current instructions are in this context. Apply it for the prose. A task body publishes under the user's name. The templates in Output Format fix the headings, so the skill's rule against scaffolding does not apply to them; it governs everything written inside them. Run its cut pass on every section before creating the task.
+Read `contribution-voice` first unless its complete, current instructions are in this context. Apply it for the prose. A task body publishes under the user's name. The issue description form fixes the headings, so the skill's rule against scaffolding does not apply to them; it governs everything written inside them. Run its cut pass on every section before creating the task.
 
 Before writing any body:
 
 - Load the `yagni` skill and apply it to `Scope`, `Requirements`, and `Tests`.
-- Trace every `Scope` bullet and `Requirements` rule to the `Outcome`, the `Why`, or a reported defect. Cut one that traces to nothing. A possible future need is not a requirement.
+- Trace every `Scope` bullet and `Requirements` rule to the Executive Summary's What or Why, or to a reported defect. Cut one that traces to nothing. A possible future need is not a requirement.
 - In `Tests`, name each critical path that needs a new test and the defect that the test catches. When no new test is needed, write "No new tests" and the reason.
 - Use existing session evidence where sufficient. Otherwise, assign codebase discovery to a bounded read-only worker. Require existing utilities, helpers, and patterns with exact paths and function names for `Context`. In worker mode, perform that assigned discovery directly.
 - For each bullet in `Scope`, say whether existing code is reused, extended, or written new. Justify every new.
@@ -98,7 +98,7 @@ Where the research exceeds roughly 6,000 characters, or will outlive the work, s
 
 To a tracker: create children as sub-issues of the parent, in dependency order, so identifiers ascend with the sequence. Apply the tracker's `assignee` creation policy to every issue, including explicit user overrides and creation-result checks.
 
-To a local file: write one file per task in the confirmed directory. For a cohort, write the parent as `00-<slug>.md` and each child as `NN-<slug>.md`, numbered in dependency order, so the filenames carry the sequence. Start every local task file with the frontmatter block below, then the matching body template unchanged:
+To a local file: write one file per task in the confirmed directory. For a cohort, write the parent as `00-<slug>.md` and each child as `NN-<slug>.md`, numbered in dependency order, so the filenames carry the sequence. Start every local task file with the frontmatter block below, then the matching issue description form, with the local file's Agent notes heading:
 
 ```yaml
 ---
@@ -111,135 +111,16 @@ estimate: <points on the scale in use>
 
 ### Output Format
 
-Standalone or child issue body:
-
-```markdown
-## Outcome
-
-<One sentence, present tense, from the reader's point of view. What is true when this is done.>
-
-## Why
-
-<In one short paragraph, state the broader user, business, reliability, or delivery impact. Keep the technical problem in Problem.>
-
-## Problem
-
-<The technical problem. For a bug: the observed failure, where it was confirmed, and the mechanism. For a feature: the technical gap. Omit only when the Outcome is self-evident.>
-
-## Context
-
-<Existing behaviour and constraints that the implementer must not break or must build on: current behaviour, file paths, measured numbers, standing decisions. Omit when there is no prior art.>
-
-## Scope
-
-### In scope
-
-* <Bounded statement of what changes, traced to the Outcome or Why.>
-* <One bullet per boundary or subsystem touched.>
-
-### Out of scope
-
-* Do not <thing a reasonable implementer would otherwise do>.
-* <Rejected part of a bundled request> - <one line on why it is not filed.>
-
-## Requirements
-
-<Numbered, testable rules, each tracing to the Outcome, Why, or a reported defect. Use only when Scope needs more than six bullets or splits into named groups. Otherwise omit and let Scope carry it.>
-
-## Success Criteria
-
-* <Observable end state, not a task.>
-* <Each bullet is independently checkable.>
-
-## Tests
-
-* `<critical path>` - <the defect that the new test catches.>
-* <One bullet per critical path that needs a new test. Otherwise write "No new tests" and the reason.>
-
-## Validation
-
-<fenced sh block with the exact commands to run>
-
-<Include only when commands or measurements are required. State what to record before and after for performance work.>
-
-## Dependencies
-
-<Only for issues in a cohort. State what it depends on and what it blocks, with one sentence on why.>
-
-## Evidence
-
-* <Permalink pinned to a commit SHA, or a spec URL.>
-* `path/to/file` - <what the implementer will find there.>
-```
-
-Parent tracking issue body:
-
-```markdown
-## Outcome
-
-<One sentence describing the state of the whole cohort when every child is closed.>
-
-## Why
-
-<In one short paragraph, state the broader user, business, reliability, or delivery impact of the cohort. Keep the technical problem in Problem.>
-
-## Problem
-
-<The shared technical problem all children solve. Two or three paragraphs maximum.>
-
-## Context
-
-<Existing behaviour and constraints that every child must honour, including file paths, measured numbers, and standing decisions. Omit when there is no prior art.>
-
-## Scope
-
-### In scope
-
-* <area>
-
-### Out of scope
-
-* <area that the cohort will not change>
-
-## Shared decisions
-
-* <Standing decision every child must honour, with its reason.>
-
-## Child issues
-
-Implement in this order:
-
-1. **<Child title>** - <one line of what it does>. Depends on: none.
-2. **<Child title>** - <one line>. Depends on 1.
-3. **<Child title>** - <one line>. Depends on 1, 2. Flips the behaviour on.
-4. **<Child title>** - <one line>. Depends on 2. Can run in parallel with 3.
-
-<Mark which steps ship inert and which change user-visible behaviour.>
-
-## Success Criteria
-
-* Every child issue has a ship, reject, or defer decision.
-* <Cross-cutting gate that no single child owns.>
-* <Documentation that must exist at the end.>
-
-## Evidence
-
-* <Link to the durable record holding the full research, if one was created.>
-* <Permalinks and file paths shared by the cohort.>
-```
+Write every description in the issue description form from the `task-description` skill: the standalone or child form for a single task and for each child, and the parent form for a tracking issue. Add `Decision needed` only when the task cannot proceed until a human decides or signs off.
 
 ### Constraints
 
-- `Outcome`, `Why`, `Scope`, and `Success Criteria` are mandatory. Standalone and child issues also require `Tests`. Every other section appears only when there is real content.
-- `Scope` always contains both `In scope` and `Out of scope`.
-- Never stub a section with "N/A" or "None". Omit it. "No new tests" with its reason is a decision, not a stub.
-- Use exactly these heading names. No synonyms.
-- Never put tool, agent, or workflow instructions into an issue body.
-- Keep `Why` to one short paragraph. `Problem` and `Context` can use one or two short paragraphs; use bullets elsewhere.
+- The issue description form in `task-description` sets the mandatory sections and the heading names.
+- `Context` can use one or two short paragraphs. Use bullets elsewhere.
 - The parent holds cohort scope, shared decisions, dependency order, and cohort success. Children hold delivery scope, success criteria, priority, estimate, and labels.
 - Every issue gets a type, labels, priority, and an estimate, drawn from the live taxonomy. Local files carry the same values in frontmatter.
 - Follow the tracker reference's creation-assignee policy. Local task files carry no assignee.
-- The body templates are identical for every tracker and for local files. Only the frontmatter differs.
-- Tracker mechanics live in `task-tracker`. Never name a status, type, or field here.
+- The description form is the same for every tracker and for local files. Only the frontmatter and the Agent notes form differ.
+- Tracker mechanics live in `task-mechanics`. Never name a status, type, or field here.
 - British spelling. No hedging language.
 - Ask nothing after the target is resolved. Create the task.

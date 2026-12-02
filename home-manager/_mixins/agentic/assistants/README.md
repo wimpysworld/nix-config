@@ -209,7 +209,7 @@ Continuous monitoring needs a verified native notification or blocking watch for
 
 Four commands and one skill share one noun. The vocabulary is strict:
 
-- **Task** - a durable, tracked work item: a Linear issue, a GitHub issue on a GitHub Project, or a local markdown file. The `task-tracker` skill resolves which one from the input and maps the shared status, type, priority, estimate, parent, and branch-link roles onto that tracker, so every command below speaks in roles and never names a tracker mechanic.
+- **Task** - a durable, tracked work item: a Linear issue, a GitHub issue on a GitHub Project, or a local markdown file. The `task-mechanics` skill resolves which one from the input and maps the shared status, type, priority, estimate, parent, and branch-link roles onto that tracker, so every command below speaks in roles and never names a tracker mechanic.
 - **Plan** - ephemeral, and outside any project tree.
 - **Phase** - a unit of work inside a plan.
 
@@ -233,7 +233,7 @@ The `create-project` command and `draft-project-description` skill write the pro
 
 Validation is inline. Each task's changed files are checked against the task's `Acceptance criteria` before that task is committed.
 
-`implement-task` reuses the checked-out branch, or opens one linked to the task as the `task-tracker` skill describes: a bare lowercased issue key such as `ful-123` for Linear, or `gh issue develop` for a GitHub Project. It commits once per task with a `Refs:` footer, and stops. It never opens or drafts a pull request; run `make-pr` yourself. Linear auto-closes the issue when a merged pull request's branch name contains its key. GitHub closes the issue through the `Closes #<n>` line that `make-pr` writes.
+`implement-task` reuses the checked-out branch, or opens one linked to the task as the `task-mechanics` skill describes: a bare lowercased issue key such as `ful-123` for Linear, or `gh issue develop` for a GitHub Project. It commits once per task with a `Refs:` footer, and stops. It never opens or drafts a pull request; run `make-pr` yourself. Linear auto-closes the issue when a merged pull request's branch name contains its key. GitHub closes the issue through the `Closes #<n>` line that `make-pr` writes.
 
 ---
 

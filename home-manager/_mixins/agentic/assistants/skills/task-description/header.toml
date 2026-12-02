@@ -1,0 +1,3 @@
+[common]
+name = "task-description"
+description = "Defines the form of a task or issue description: Decision needed, Executive Summary, Scope, Success Criteria, and collapsed Agent notes. Use when writing, updating, or reviewing the description of a Linear, GitHub, or local task."

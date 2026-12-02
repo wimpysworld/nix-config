@@ -1,5 +1,5 @@
 
-# Task tracker
+# Task mechanics
 
 One task workflow, three trackers. The commands speak in roles. This skill maps each role onto Linear, GitHub Projects, or a local file, so a command never names a tracker mechanic itself.
 
@@ -13,7 +13,7 @@ Decide from the task reference that the caller supplies. Never decide from the r
 | Linear project name (for `create-task`) | Linear | `references/linear.md` |
 | `owner/repo#N`, a `github.com/<owner>/<repo>/issues/<n>` URL | GitHub Projects | `references/github-projects.md` |
 | `github.com/orgs/<org>/projects/<n>` or `github.com/users/<user>/projects/<n>` URL (for `create-task`) | GitHub Projects | `references/github-projects.md` |
-| Filesystem path | Local file | Body template only, no tracker |
+| Filesystem path | Local file | `task-description` only, no tracker |
 
 `make-pr` and `finish-pr` take no task argument. They resolve each linked issue from the Git evidence instead, by the same shape rules: a `Refs: <ISSUE-KEY>` trailer is Linear, a `Refs: <owner>/<repo>#<n>` trailer is GitHub, an issue-key token in the branch name at non-alphanumeric boundaries is Linear when its prefix matches a team key visible in the connected workspace, and a pull request's `closingIssuesReferences` entry is GitHub. One branch may link issues in both trackers.
 
@@ -48,7 +48,7 @@ Each reference has one section per role, in this order, plus an `Identity and lo
 - Gate on the role, never on a status name. The reference says how the role is recognised.
 - Resolve the user at run time. Never hard-code an identifier or a login.
 - Draw type, area, priority, and estimate from the tracker's live taxonomy. Never invent a label, a type, or an option.
-- The body template, `contribution-voice`, `sizing`, and the `Child issues` ordering are tracker-neutral. They do not move into a reference.
+- The issue description form in `task-description`, `contribution-voice`, `sizing`, and the `Child issues` ordering are tracker-neutral. They do not move into a reference.
 - Dependency order lives in the parent body's `Child issues` list, never in tracker relations.
 - A tracker failure after the code has landed is reported in one line and never blocks the Git work.
 

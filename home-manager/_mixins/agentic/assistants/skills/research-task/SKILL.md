@@ -26,7 +26,7 @@ Treat text after the target as extra context. If the target is missing, ask whic
 3. As the coordinator, fan out to workers in parallel where possible. As a worker, research the assigned scope directly. Cover both linked sources and unlinked related work within that scope.
 4. Merge the findings into the output format. Deduplicate repeated findings and resolve contradictions or flag them.
 
-A task written by `create-task` carries its main context under `Outcome`, `Why`, `Problem`, `Context`, `Scope` (`In scope` and `Out of scope`), `Requirements`, `Success Criteria`, `Tests`, `Validation`, `Dependencies`, and `Evidence`.
+A task written by `create-task` follows the issue description form in the `task-description` skill. Read its `Executive Summary`, `Scope`, `Requirements`, and `Success Criteria`, then `Context`, `Validation`, `Tests`, and `Evidence` from its Agent notes block. That skill also says how to read a task in the earlier form.
 
 ## Fan-out
 

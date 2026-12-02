@@ -1,0 +1,3 @@
+[common]
+name = "task-mechanics"
+description = "Maps task roles such as status, labels, estimate, parent order, and comments onto Linear, GitHub Projects, or a local file. Use when a command finds, reads, or updates a tracked task from an issue key, a URL, `owner/repo#N`, or a path."

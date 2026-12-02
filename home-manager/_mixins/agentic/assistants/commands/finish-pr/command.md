@@ -34,7 +34,7 @@ After proof, run **Update the tracker** and the Git phases in parallel. Do the t
 
 ### Update the tracker
 
-1. Load the `task-tracker` skill. Collect issue references only from exact `Refs:` trailers parsed from the proven PR read's commits, from issue-key tokens in the head branch, and from its `closingIssuesReferences`, applying the shape rules in the skill and the `branch link` section of each tracker's reference. Deduplicate case-insensitively. Do not scan other prose or metadata for references.
+1. Load the `task-mechanics` skill. Collect issue references only from exact `Refs:` trailers parsed from the proven PR read's commits, from issue-key tokens in the head branch, and from its `closingIssuesReferences`, applying the shape rules in the skill and the `branch link` section of each tracker's reference. Deduplicate case-insensitively. Do not scan other prose or metadata for references.
 2. Read the reference for each tracker found. Resolve every reference to the same canonical identifier. Treat matching issue branch or PR metadata as stronger evidence, but do not require that metadata or derive new references from it.
 3. For a Linear issue, apply the workspace guard in the Linear reference's `Identity and lookup` section. Skip all Linear writes on a mismatch or uncertainty.
 4. Draft from the reviews, review comments, PR comments, and commits in the proven PR read. Material follow-up is a reviewer finding and the change that answered it, or a scope change that a PR comment states. A commit is follow-up only when it comes after the `commit.oid` of the first review in the PR's commit list. If that commit is absent from the list, the review content alone decides. Do not read the timeline or checks, and never use author or committer dates.

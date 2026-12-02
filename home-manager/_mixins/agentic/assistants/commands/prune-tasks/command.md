@@ -13,7 +13,7 @@ If the argument is absent, invalid, or ambiguous, ask for one project and stop.
 This command preserves caller context, not a Penfold persona or coordinator authority.
 Only the coordinator dispatches one Penfold research worker per issue.
 If a worker receives the whole command, return a bounded dispatch request to the parent and stop.
-Load `delegate-task`, `task-tracker` and its Linear reference, `communication-rules`, `contribution-voice`, and `review-report-path` before dependent work.
+Load `delegate-task`, `task-mechanics` and its Linear reference, `communication-rules`, `contribution-voice`, and `review-report-path` before dependent work.
 Invoking this command is consent to search Slack read-only for frequency evidence.
 After the gate only, it is consent to post the approved comments, set the approved statuses, and prepend the approved Deferred sections.
 It grants nothing else: never close or complete issues, create issues, write to GitHub or Slack, or change the project.

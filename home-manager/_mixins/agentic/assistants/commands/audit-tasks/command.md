@@ -11,7 +11,7 @@ If the argument is absent, invalid, or ambiguous, ask for one project and stop.
 This command preserves caller context, not a Penfold persona or coordinator authority.
 Only the coordinator dispatches one Penfold research worker per issue.
 If a worker receives the whole command, return a bounded dispatch request to the parent and stop.
-Load `delegate-task`, `task-tracker` and its Linear reference, `sizing`, `communication-rules`, and `contribution-voice` before dependent work.
+Load `delegate-task`, `task-mechanics` and its Linear reference, `sizing`, `communication-rules`, and `contribution-voice` before dependent work.
 Use authorised read-only tools for network research, including the Linear MCP for Linear reads.
 The first phase makes no external writes, including comments, documents, fields, estimates, priorities, or statuses.
 Local report files are the sole write exception before approval.

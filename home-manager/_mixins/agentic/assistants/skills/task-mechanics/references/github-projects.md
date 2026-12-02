@@ -93,7 +93,7 @@ Area labels are repository labels. Read them with `gh label list --repo <owner>/
 | 3 Medium | `P2` |
 | 4 Low | `P2` |
 
-Set it with `item-edit` and the `Priority` field id. When the project has no `Priority` field, record the priority in the body's `Why` section in one clause and say so in the report.
+Set it with `item-edit` and the `Priority` field id. When the project has no `Priority` field, record the priority in one clause in the `Why` bullet of the body's Executive Summary and say so in the report.
 
 ## estimate
 

@@ -33,7 +33,7 @@ Keep signing checks separate from ownership. When classification is `work` or `g
 
 ### Link the task
 
-Resolve the linked tracker only when a flake needs filing. Then load the `task-tracker` skill and the reference for that tracker. Resolve the linked issues from the Git evidence by its shape rules: `Refs:` trailers on the PR commits, issue-key tokens in the branch name for Linear, and the PR's `closingIssuesReferences` for GitHub. The branch name already links a Linear issue, and the `Closes` line in the PR body links a GitHub issue, so no attach step is needed. Use the tracker of the first linked issue.
+Resolve the linked tracker only when a flake needs filing. Then load the `task-mechanics` skill and the reference for that tracker. Resolve the linked issues from the Git evidence by its shape rules: `Refs:` trailers on the PR commits, issue-key tokens in the branch name for Linear, and the PR's `closingIssuesReferences` for GitHub. The branch name already links a Linear issue, and the `Closes` line in the PR body links a GitHub issue, so no attach step is needed. Use the tracker of the first linked issue.
 
 ### Readiness and completion
 
