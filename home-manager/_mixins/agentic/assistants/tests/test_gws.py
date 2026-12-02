@@ -112,7 +112,9 @@ class GwsTests(unittest.TestCase):
               pkgs = pkgs // {{ herdr-ctx-bar.passthru.pluginId = "fixture-context-bar"; }};
               inherit (flake) inputs;
               config = {{
-                noughty.host.is = {{ server = false; linux = true; darwin = false; }};
+                noughty.host.is = {{ server = false; linux = true; darwin = false; nixos = true; workstation = true; }};
+                noughty.host.gpu = {{ hasAmd = false; hasNvidia = false; }};
+                agentic.rea.enable = false;
                 home = {{ homeDirectory = "/fixture"; profileDirectory = "/fixture/.nix-profile"; }};
                 xdg = {{
                   configHome = "/fixture/.config";

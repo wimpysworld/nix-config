@@ -433,7 +433,7 @@ class SkillFileTests(unittest.TestCase):
             "Source report: <exact direct source path>",
             "Previous reviewed SHA: <sha or unavailable>",
             "Current reviewed SHA: <sha>",
-            "Keep resolved and withdrawn items only in `Prior Findings`",
+            "`Resolve: <review-comment-url>` entries for open GitHub threads whose prior finding is now `resolved` or `withdrawn`",
             "Do not draft or post a GitHub comment",
         ):
             self.assertIn(instruction, follow_up)
