@@ -192,7 +192,7 @@ Store every project's canonical icon as a real file at `pages/icon.svg`, even wh
 
 Keep the `v` prefix on Git tags only. Omit the `v` prefix from every etched binary version and package version. New projects use `v` tags, and existing projects keep the tag prefix from their release history.
 
-- **Use `v` on Git tags**: `just release x.y.z` creates `v<x.y.z>`. Go modules, GitHub Actions release triggers (`tags: ["v*.*.*"]`), and GoReleaser expect `v`-prefixed tags.
+- **Use `v` on Git tags in new projects**: Tailor's `just release x.y.z` creates `v<x.y.z>`. An existing bare-tag project keeps the bare tags that its own `justfile` creates. Go modules, GitHub Actions release triggers (`tags: ["v*.*.*"]`), and GoReleaser expect `v`-prefixed tags.
 - **Omit `v` everywhere else**:
   - **Go binaries**: Declare `var version = "dev"` in `cmd/<app>/main.go` and expose `--version` without hardware or network access. GoReleaser injects `-trimpath` and `-s -w -X main.version={{ .Version }}` (with `git.ignore_tags: [latest]`), Nix injects `-X main.version=${version}` from `nix/version`, and local `just build` injects `${VERSION#v}` from `git describe --tags --match 'v*.*.*' --always --dirty`.
   - **Rust binaries**: Read `option_env!("BUILD_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))` with a `build.rs` `cargo:rerun-if-env-changed=BUILD_VERSION` directive. Set `BUILD_VERSION={{ .Version }}` in GoReleaser, `BUILD_VERSION = version;` in `nix/package.nix`, and `BUILD_VERSION="${VERSION#v}"` in local `just build`. Keep `Cargo.toml`'s `[package] version` in sync with the bare release tag (`x.y.z`, no `v`).
