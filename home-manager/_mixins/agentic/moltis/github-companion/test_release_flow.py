@@ -156,6 +156,7 @@ class ReleaseVersionTests(unittest.TestCase):
 
         self.assertEqual(override("release-version: 1.3.4"), "1.3.4")
         self.assertEqual(override("Ship it.\nrelease-version: 1.4.0"), "1.4.0")
+        self.assertEqual(override("release-version: 1.4.0\r\nShip it."), "1.4.0")
         self.assertEqual(override("release-version: 1.3.4", "v1.3.3"), "v1.3.4")
         self.assertEqual(override("release-version: v1.4.0", "v1.3.3"), "v1.4.0")
         self.assertIsNone(override("release-version: 1.3.4", admin=False))
