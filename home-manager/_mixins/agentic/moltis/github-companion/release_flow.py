@@ -44,6 +44,8 @@ def find_nix_hash_pr(gh_client, repo: str, tag: str) -> dict | None:
                 "url": f"https://github.com/{repo}/pull/{number}",
                 "merged": bool(pr.get("merged_at")),
                 "closed": pr.get("state") == "closed",
+                "head_sha": str(head.get("sha") or ""),
+                "base_sha": str(base.get("sha") or ""),
             }
     return None
 
@@ -58,25 +60,31 @@ def advance_nix_hash_pr(gh_client, repo: str, tag: str) -> dict | None:
         return pr
     if pr["closed"]:
         return {**pr, "hold": f"Nix hash pull request {pr['url']} was closed without a merge."}
-    # The merge skips CI, so accept only `nix/*.nix` changes from `github-actions[bot]` commits.
-    number = pr["number"]
+    # The merge skips CI, so accept only `nix/*.nix` changes from `github-actions[bot]` commits, and merge only the checked head.
+    head_sha, base_sha = pr["head_sha"], pr["base_sha"]
+    compare = gh_client.fetch_json_object(f"repos/{repo}/compare/{base_sha}...{head_sha}")
+    files = compare.get("files") or []
+    commits = compare.get("commits") or []
+    # A compare response lists at most 300 files, and a commit list shorter than `total_commits` is truncated.
+    if len(files) >= 300 or compare.get("total_commits") != len(commits):
+        return {**pr, "hold": f"Nix hash pull request {pr['url']} is too large to check in one compare response."}
     paths = [
         str(f.get(key) or "")
-        for f in gh_client.fetch_json_items(f"repos/{repo}/pulls/{number}/files?per_page=100", paginate=True)
+        for f in files
         for key in ("filename", "previous_filename")
         if key == "filename" or f.get(key)
     ]
     if not all(_NIX_HASH_PATH_RE.fullmatch(path) for path in paths):
         return {**pr, "hold": f"Nix hash pull request {pr['url']} changes files outside `nix/*.nix`."}
-    commits = gh_client.fetch_json_items(f"repos/{repo}/pulls/{number}/commits?per_page=100", paginate=True)
     if not all(str((c.get("author") or {}).get("login") or "") == "github-actions[bot]" for c in commits):
         return {**pr, "hold": f"Nix hash pull request {pr['url']} has commits not authored by `github-actions[bot]`."}
-    return {**pr, "merged": _bot_merge(gh_client, pr["url"], "nix-hash-pr")}
+    return {**pr, "merged": _bot_merge(gh_client, pr["url"], "nix-hash-pr", head_sha)}
 
 
-def _bot_merge(gh_client, pr_url: str, label: str) -> bool:
-    """Run `gh-bot-merge` as a dry run, then for real. A non-zero exit or a timeout means "not yet", not an error."""
-    for args in (["--dry-run", pr_url], [pr_url]):
+def _bot_merge(gh_client, pr_url: str, label: str, head_sha: str | None = None) -> bool:
+    """Run `gh-bot-merge` as a dry run, then for real, pinned to `head_sha` when set. A non-zero exit or a timeout means "not yet", not an error."""
+    pin = ["--match-head-commit", head_sha] if head_sha is not None else []
+    for args in (["--dry-run", *pin, pr_url], [*pin, pr_url]):
         try:
             proc = gh_client.runner([GH_BOT_MERGE_BIN, *args], capture_output=True, text=True, timeout=gh_client.timeout, check=False)
         except subprocess.TimeoutExpired as exc:

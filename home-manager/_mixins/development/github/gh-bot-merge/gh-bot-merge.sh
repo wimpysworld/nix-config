@@ -16,7 +16,7 @@ usage() {
 gh-bot-merge: approve and squash-merge a verified automated pull request.
 
 USAGE
-    gh-bot-merge [--dry-run] <pr-url>
+    gh-bot-merge [--dry-run] [--match-head-commit <sha>] <pr-url>
     gh-bot-merge --help
 
 EXAMPLES
@@ -26,7 +26,12 @@ EXAMPLES
 POLICY
     The URL must match:
       ^https://github\.com/(wimpysworld|linuxmatters|quickemu-project|noughtylinux|oval-tutu|Oval-Tutu|flexiondotorg)/([A-Za-z0-9._-]+)/pull/([1-9][0-9]*)/?$
-    Any other owner, URL format, or extra flag is rejected with exit 64.
+    Any other owner, URL format, flag order, or extra flag is rejected with
+    exit 64.
+
+    With --match-head-commit, <sha> must be a 40-character lowercase
+    hexadecimal commit SHA, and gh-bot-merge exits 64 before any approval or
+    merge when the pull request head differs from <sha>.
 
     Before any mutation, gh-bot-merge reads the pull request metadata and
     verifies that:
@@ -67,15 +72,27 @@ if [[ $# -eq 1 && ($1 == "--help" || $1 == "-h") ]]; then
 fi
 
 dry_run=false
+pin_head=false
+pinned_head_oid=""
 raw_url=""
 
+if [[ $# -ge 2 && $1 == "--dry-run" ]]; then
+	dry_run=true
+	shift
+fi
+if [[ $# -eq 3 && $1 == "--match-head-commit" ]]; then
+	pin_head=true
+	pinned_head_oid="$2"
+	shift 2
+fi
 if [[ $# -eq 1 ]]; then
 	raw_url="$1"
-elif [[ $# -eq 2 && $1 == "--dry-run" ]]; then
-	dry_run=true
-	raw_url="$2"
 else
-	die "expected usage: gh-bot-merge [--dry-run] <pr-url> (try: gh-bot-merge --help)"
+	die "expected usage: gh-bot-merge [--dry-run] [--match-head-commit <sha>] <pr-url> (try: gh-bot-merge --help)"
+fi
+
+if [[ ${pin_head} == true && ! ${pinned_head_oid} =~ ^[0-9a-f]{40}$ ]]; then
+	die "--match-head-commit '${pinned_head_oid}' must be a 40-character lowercase hexadecimal commit SHA"
 fi
 
 if [[ ${raw_url} == -* ]]; then
@@ -403,6 +420,9 @@ community_via_label="${field7:-false}"
 rollup_count="${field8:-0}"
 if [[ -z ${head_ref_oid} ]]; then
 	die "pull request #${pr_number} has no headRefOid"
+fi
+if [[ ${pin_head} == true && ${head_ref_oid} != "${pinned_head_oid}" ]]; then
+	die "pull request #${pr_number} head ${head_ref_oid} does not match --match-head-commit ${pinned_head_oid}"
 fi
 
 set +e

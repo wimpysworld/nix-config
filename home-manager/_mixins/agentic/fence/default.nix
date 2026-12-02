@@ -406,7 +406,8 @@ let
         "gh api meta"
         "gh api octocat"
         # gh-bot-merge is a fixed GitHub write path under Fence. The helper
-        # accepts one pull request URL (with optional --dry-run), verifies
+        # accepts one pull request URL (with optional --dry-run and an
+        # optional --match-head-commit pin that must equal the head), verifies
         # repository owner, mergeability, status checks, and trusted author
         # rules before approving or merging through the private gh backend.
         # Trusted-peer rules also verify review threads, reviews, and peer

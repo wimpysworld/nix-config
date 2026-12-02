@@ -354,6 +354,22 @@ reset_stub
 write_pr_json wimpysworld 'app/dependabot' 'dependabot/nix/nixpkgs-3ec6363' '.headRefOid = ""'
 assert_pr_rejected 'reject PR with empty headRefOid' "${url_ww}" 'no headRefOid'
 
+# Catches a merge of a commit pushed after the caller checked the pinned head.
+reset_stub
+write_pr_json wimpysworld 'github-actions[bot]' 'ci/nix-hash-1.3.3'
+run_helper --match-head-commit "${STALE_HEAD_OID}" "${url_ww}"
+if [[ ${status} -ne 64 ]]; then
+	fail 'reject head that differs from --match-head-commit' "expected exit 64, got ${status}: ${stderr}"
+elif [[ $(review_count) -ne 0 || $(merge_count) -ne 0 ]]; then
+	fail 'reject head that differs from --match-head-commit' "reviews=$(review_count) merges=$(merge_count)"
+else
+	pass 'reject head that differs from --match-head-commit'
+fi
+
+# Catches an empty or malformed pin that silently disables the head check.
+assert_cli_rejected 'empty --match-head-commit' --match-head-commit '' "${url_ww}"
+assert_cli_rejected 'non-SHA --match-head-commit' --dry-run --match-head-commit main "${url_ww}"
+
 reset_stub
 write_pr_json wimpysworld 'app/dependabot' 'dependabot/nix/nixpkgs-3ec6363' '.statusCheckRollup = []'
 run_helper "${url_ww}"

@@ -18,6 +18,7 @@ import release_flow
 REPO = "wimpysworld/sidra"
 TAG = "1.3.3"
 HEAD = "a" * 40
+BASE = "b" * 40
 PUBLISHED = {"release_published": True, "any_in_progress": False, "any_failed": False}
 
 
@@ -29,8 +30,8 @@ def nix_hash_pr(
         "state": state,
         "merged_at": None,
         "user": {"login": login},
-        "head": {"ref": ref, "repo": {"full_name": head_repo}},
-        "base": {"repo": {"full_name": REPO}},
+        "head": {"ref": ref, "sha": HEAD, "repo": {"full_name": head_repo}},
+        "base": {"sha": BASE, "repo": {"full_name": REPO}},
     }
 
 
@@ -51,10 +52,13 @@ class FakeGh:
             return subprocess.CompletedProcess(cmd, code, stdout="", stderr="" if code == 0 else "pending status checks")
         if cmd[1].startswith(f"repos/{REPO}/pulls?"):
             return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(self.pulls), stderr="")
-        if cmd[1].startswith(f"repos/{REPO}/pulls/366/files?"):
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps([{"filename": f} for f in self.files]), stderr="")
-        if cmd[1].startswith(f"repos/{REPO}/pulls/366/commits?"):
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps([{"author": {"login": self.commit_author}}]), stderr="")
+        if cmd[1] == f"repos/{REPO}/compare/{BASE}...{HEAD}":
+            compare = {
+                "total_commits": 1,
+                "commits": [{"author": {"login": self.commit_author}}],
+                "files": [{"filename": f} for f in self.files],
+            }
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(compare), stderr="")
         raise AssertionError(f"unexpected command: {cmd}")
 
 
@@ -69,7 +73,7 @@ class ReleaseFlowTests(unittest.TestCase):
 
         held = FakeGh([nix_hash_pr()], merge_exit=1)
         self.assertFalse(release_flow.release_done(PUBLISHED, advance(held)))
-        self.assertEqual(held.merge_calls[-1], [f"https://github.com/{REPO}/pull/366"])
+        self.assertEqual(held.merge_calls[-1], ["--match-head-commit", HEAD, f"https://github.com/{REPO}/pull/366"])
 
         merged = FakeGh([nix_hash_pr()])
         self.assertTrue(release_flow.release_done(PUBLISHED, advance(merged)))
