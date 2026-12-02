@@ -13,7 +13,7 @@ GH_BOT_MERGE_BIN = "gh-bot-merge"
 NIX_HASH_PR_AUTHORS = ("app/github-actions", "github-actions[bot]")
 
 _RELEASE_TAG_RE = re.compile(r"(v?)([0-9]+)\.([0-9]+)\.([0-9]+)")
-_RELEASE_VERSION_LINE_RE = re.compile(r"^[ \t]*release-version:[ \t]*(.*?)[ \t]*$", re.MULTILINE)
+_RELEASE_VERSION_LINE_RE = re.compile(r"^[ \t]*release-version:[ \t]*(.*?)[ \t\r]*$", re.MULTILINE)
 _NIX_HASH_PATH_RE = re.compile(r"nix/[^/]+\.nix")
 
 
