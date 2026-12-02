@@ -356,6 +356,12 @@ run_helper stdout stderr rc --dry-run --allow-patch-over-feat wimpysworld/deb-ge
 [[ ${rc} -eq 0 ]] || fail "override patch tag over feat: exited ${rc} (stderr: ${stderr})"
 assert_no_post "override patch tag over feat: dry-run"
 
+# T3. --allow-patch-over-feat rejects the minor tag over feat: commits.
+: >"${log_file}"
+run_helper stdout stderr rc --allow-patch-over-feat wimpysworld/deb-get v0.7.0 "${HEAD_SHA}"
+[[ ${rc} -eq 64 ]] || fail "override minor tag over feat: exited ${rc}, expected 64"
+assert_no_post "override minor tag over feat:"
+
 # T3. --allow-patch-over-feat still rejects breaking commits.
 write_graphql_fixture '{"defaultBranchRef": {"target": {"history": {"nodes": [{"oid": "'"${HEAD_SHA}"'", "messageHeadline": "feat(api)!: change config schema", "committedDate": "2026-04-01T12:00:00Z"}, {"oid": "'"${PREV_SHA}"'", "messageHeadline": "chore: release v0.6.6", "committedDate": "2026-03-15T10:00:00Z"}]}}}}'
 : >"${log_file}"
