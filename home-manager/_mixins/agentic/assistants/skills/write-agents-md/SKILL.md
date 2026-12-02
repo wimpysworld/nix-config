@@ -15,6 +15,7 @@ Author and maintain project instruction files (AGENTS.md and its vendor variants
 - Format: plain Markdown. No YAML frontmatter. No required headings.
 - Loading: every session, every file in the walk. Token cost is real, prompt-cached after first load. Bloat erodes adherence.
 - Size: 50-200 lines for a root file; nested files much shorter. Codex truncates at 32 KiB (`project_doc_max_bytes`). Claude Code degrades adherence beyond ~200 lines per file.
+- Byte limit: keep each `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` under 24,000 bytes, measured with `wc -c`. Antigravity truncates every rule file beyond 24,000 bytes, on line boundaries, after it expands includes.
 - Precedence: user chat prompts override AGENTS.md. Closer directories override the root.
 
 ## Sections
@@ -71,6 +72,7 @@ Review criteria specific to AGENTS.md (agent-prompt criteria belong in `write-as
 | Commands     | Runnable, copy-pasteable              | Placeholder or untested               |
 | Scope        | Project-specific                      | Restates language defaults            |
 | Size         | Within 50-200 lines                   | Long sections an agent will skim past |
+| Bytes        | Under 24,000 bytes (`wc -c`)          | Over 24,000 bytes, so Antigravity truncates the end |
 | Structure    | Canonical sections, no empty headings | Custom taxonomy, persona text         |
 | Removal test | Each rule changes behaviour           | Could be cut without loss             |
 

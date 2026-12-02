@@ -12,44 +12,44 @@ Preserve runnable commands, Nix module patterns, registry semantics, and tool-sp
 
 Use the NixOS MCP server as the primary reference for NixOS, Home Manager, nix-darwin options, packages, modules, versions, and flakes. Do not rely on training data when an MCP lookup can answer the question.
 
-| Purpose                | Tools (`nixos` MCP server)                                                                              |
-| ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| NixOS options/packages | `nix` (`action`: `search`/`info`, `source`: `nixos`, `type`: `packages`/`options`/`programs`)           |
-| Home Manager options   | `nix` (`action`: `search`/`info`/`browse`, `source`: `home-manager`)                                    |
-| nix-darwin options     | `nix` (`action`: `search`/`info`/`browse`, `source`: `darwin`)                                          |
-| Flakes, cache, store   | `nix` (`action`: `search`/`flake-inputs`/`cache`/`channels`/`store`, `source`: `flakes`/`flakehub`)     |
-| Package versions       | `nix_versions` (`package`, optional `version`)                                                          |
+| Purpose | Tools (`nixos` MCP server) |
+| --- | --- |
+| NixOS options/packages | `nix` (`action`: `search`/`info`, `source`: `nixos`, `type`: `packages`/`options`/`programs`) |
+| Home Manager options | `nix` (`action`: `search`/`info`/`browse`, `source`: `home-manager`) |
+| nix-darwin options | `nix` (`action`: `search`/`info`/`browse`, `source`: `darwin`) |
+| Flakes, cache, store | `nix` (`action`: `search`/`flake-inputs`/`cache`/`channels`/`store`, `source`: `flakes`/`flakehub`) |
+| Package versions | `nix_versions` (`package`, optional `version`) |
 
 ## Commands
 
 Run `just --list --unsorted` before inventing commands.
 
-| Task                          | Command                                                                                                                                |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Format and lint Nix files     | `just format [paths]` or `nix fmt`                                                                                                     |
-| Validate registries           | `just lint-registry`                                                                                                                   |
-| Evaluate flake and configs    | `just eval`                                                                                                                            |
-| Run flake checks              | `just check`                                                                                                                           |
-| Build all configs             | `just build`                                                                                                                           |
-| Build one host or Home config | `just build-host <host>`; `just build-home <user> <host>`                                                                              |
-| Build a package               | `just build-pkg <pkg> [host]`                                                                                                          |
-| Switch OS and Home configs    | `just switch`; `just switch-host`; `just switch-home`                                                                                  |
-| Build OS and Home configs     | `just host`; `just home`                                                                                                               |
+| Task | Command |
+| --- | --- |
+| Format and lint Nix files | `just format [paths]` or `nix fmt` |
+| Validate registries | `just lint-registry` |
+| Evaluate flake and configs | `just eval` |
+| Run flake checks | `just check` |
+| Build all configs | `just build` |
+| Build one host or Home config | `just build-host <host>`; `just build-home <user> <host>` |
+| Build a package | `just build-pkg <pkg> [host]` |
+| Switch OS and Home configs | `just switch`; `just switch-host`; `just switch-home` |
+| Build OS and Home configs | `just host`; `just home` |
 | Push configs to a remote host | `just push <host> [target]`; `just push-host <host> [target]`; `just push-host-boot <host> [target]`; `just push-home <host> [target]` |
-| Update flake inputs           | `just update`                                                                                                                          |
-| ISO and install               | `just iso`; `just inject-tokens <host> [user]`; `just install <host> <target> [keep_disks] [vm_test]`                                  |
+| Update flake inputs | `just update` |
+| ISO and install | `just iso`; `just inject-tokens <host> [user]`; `just install <host> <target> [keep_disks] [vm_test]` |
 
-`apply`, `apply-home`, and `apply-host` activate configurations published to FlakeHub Cache from a CI release. They ignore the local working tree. Do not use them during local iteration; use `build-` and `switch-` commands instead.
+`apply`, `apply-home`, and `apply-host` activate configurations published to FlakeHub Cache from a CI release. They ignore the local working tree. Do not use them during local iteration; use `build-` and `switch-` commands.
 
 Run `just lint-registry` after editing registry TOML.
 
 ## Validation economy
 
-Keep verification cheap and proportional to the change. Stop at the lowest step that can catch the failure:
+Keep verification proportional to the change. Stop at the lowest step that can catch the failure:
 
 1. Formatting or lint fixes: run `nixfmt <touched-files>` or `just format <touched-files>`.
 2. Registry TOML edits: run `just lint-registry`.
-3. Scripts, hooks, or companion code: run the script's own unit tests directly (for example `python3 ...`) or build only its matching check with `nix build --no-link .#checks.<system>.<name>`.
+3. Scripts, hooks, or companion code: run the script's own unit tests (for example `python3 ...`) or build only its matching check with `nix build --no-link .#checks.<system>.<name>`.
 4. Nix module, option, or wiring changes: evaluate only the affected attribute or derivation path with `nix eval`, for example:
    - `nix eval .#nixosConfigurations.<host>.config.<option>`
    - `nix eval .#homeConfigurations."<user>@<host>".config.<option>`
@@ -64,13 +64,13 @@ Keep verification cheap and proportional to the change. Stop at the lowest step 
 Do not run these commands for verification unless the user explicitly asks for them:
 
 - Never build a NixOS, nix-darwin, or Home Manager configuration for any host other than the current machine (`just build-host <other>`, `just build-home <user> <other>`).
-- Never run a full NixOS or Home Manager build even for the current host (`just build-host`, `just build-home`, `just host`, `just home`) as a verification step. Evaluate `.drvPath` or run a targeted check instead.
+- Never run a full NixOS, nix-darwin, or Home Manager build even for the current host (`just build-host`, `just build-home`, `just host`, `just home`) as a verification step. Evaluate `.drvPath` or run a targeted check instead.
 - Never run whole-flake gates (`just eval`, `just check`, `just build`). CI runs those gates.
 - Never activate or push configurations (`just switch*`, `just push*`) without explicit user approval.
 
 ## Tests
 
-Add a test only when it catches a class of defect that evaluation, builds, and linting do not already catch. Every test needs a maintainer forever, so do not add tests for show.
+Add a test only when it catches a class of defect that evaluation, builds, and linting do not already catch. Every test needs a maintainer forever.
 
 - Test a boundary, not a value. Assert behaviour, ordering, wiring, and structural properties, not derived constants. Constant pins (exact versions, formatted numbers, store paths, message strings) turn every routine bump into test churn.
 - Prefer eval-time assertions for pure Nix. runCommand-based checks under `lib/tests/` and module `assert` statements catch silent fallbacks and contract violations at zero activation cost. Reserve VM tests for service behaviour that static evaluation cannot reach.
@@ -95,13 +95,13 @@ Add a test only when it catches a class of defect that evaluation, builds, and l
 
 - `common/default.nix` - shared cross-platform config imported by NixOS and nix-darwin.
 - `nixos/{hostname}/`, `darwin/{hostname}/` - host-specific configs, disks, kernel modules.
-- `_mixins/` directories - self-contained modules with a `default.nix` entry point.
+- `_mixins/` directories - self-contained modules, each with a single concern and a `default.nix` entry point.
 - `nixos/_mixins/` - system-level services, kernel, boot, networking, system packages.
 - `home-manager/_mixins/` - user programs, dotfiles, user scripts, Home packages.
 - `pkgs/` - custom packages exposed through the local overlay; register new packages in `pkgs/default.nix`.
 - `.github/workflows/` - CI behaviour and auto-merge gates.
 
-Use `home.packages` in Home Manager and `environment.systemPackages` in NixOS.
+Use `home.packages` in Home Manager and `environment.systemPackages` in NixOS. Never use `environment.systemPackages` in Home Manager.
 
 ## Agentic configuration
 
@@ -198,13 +198,13 @@ Key gates:
 - Run recovery in the launch wrapper before the compositor starts. A future non-NixOS launch path must do the same.
 - When a compositor starts its own session target, set `compositorStartsSessionTarget`. The compositor owns that start, so startup failure handling is best-effort. Add drop-ins to its packaged target; never define the full unit.
 - Let kanshi arrange displays from the layouts that wdisplays saves. Never generate compositor output rules or kanshi profiles from the registry.
-- Run logout orchestration outside the compositor target so target shutdown cannot terminate logout orchestration early.
+- Run logout orchestration outside the compositor target so target shutdown cannot end it early.
 - Preserve valid upstream names exactly, such as `hyprpicker`.
 - Keep generic fallbacks for unsupported compositors. Gamescope must use the generic fallback.
 
-When adding a compositor, also extend the shared compositor query component in `home-manager/_mixins/desktop/compositor/components/compositor-query/` (its README explains the design):
+When adding a compositor, also extend the shared compositor query component in `home-manager/_mixins/desktop/compositor/components/compositor-query/` (its README has the design):
 
-- Add detection, monitor, focused-output, output-scale, window and window-focus queries to `compositor-query.sh`. Detection must work from the runtime directory alone, with no session environment. Shared components use these queries through the `compositor-query` command.
+- Add detection, monitor, focused-output, output-scale, window and window-focus queries to `compositor-query.sh`. Detection must work from the runtime directory alone, with no session environment. Shared components call them through the `compositor-query` command.
 - Monitor queries must return the output name and logical layout geometry; divide physical sizes by scale and swap axes for 90 and 270 degree transforms where the compositor reports physical pixels.
 - Isolate unstable or compositor-specific IPC behind one function or helper, as the `compositor-wayfire-ipc` client in the compositor-query component does for Wayfire IPC.
 
@@ -243,21 +243,21 @@ Catppuccin Mocha is available through `catppuccinPalette`: `getColor "base"` inc
 
 Overlays apply in this order: `localPackages`, `modifiedPackages`, `unstablePackages`.
 
-Using overlays to patch Nixpkgs software is a last resort for debugging or adding a feature, because it invalidates cached output and triggers a from-source rebuild of the package and its dependents. Heavy compiler toolchains such as Rust make those rebuilds slow locally and expensive in CI. Resolve the problem with configuration, options, modules, environment, or version selection first. When patching is genuinely the only route, present the need and the proposed patch to the user, and apply it only after the user approves.
+Patch Nixpkgs software through overlays only as a last resort for debugging or adding a feature. A patch invalidates cached output and rebuilds the package and its dependents from source, which is slow locally and expensive in CI for heavy toolchains such as Rust. Resolve the problem with configuration, options, modules, environment, or version selection first. When patching is the only route, present the need and the proposed patch, and apply it only after the user approves.
 
 ## Transparency, shadows and blur
 
 `catppuccinPalette.alpha` holds the shared transparency levels:
 
-| Level           | Value | Use                                                                                                 |
-| --------------- | ----- | --------------------------------------------------------------------------------------------------- |
-| `scrim`         | 0.6   | Full-screen backgrounds behind modal menus, such as wleave and the Rofi window, and the SwayOSD OSD |
-| `surface`       | 0.85  | Blurred menus, launchers and bar pills                                                              |
-| `surfaceStrong` | 0.95  | Unblurred surfaces and tooltips, such as SwayNC                                                     |
-| `opaque`        | 1.0   | Lock screen, greeter, terminals, selections and all text                                            |
-| `muted`         | 0.55  | De-emphasised accent text only: the Mango inactive tab text                                         |
-| `tint`          | 0.33  | Drop target                                                                                         |
-| `dim`           | 0.025 | Unfocused window dim                                                                                |
+| Level | Value | Use |
+| --- | --- | --- |
+| `scrim` | 0.6 | Full-screen backgrounds behind modal menus, such as wleave and the Rofi window, and the SwayOSD OSD |
+| `surface` | 0.85 | Blurred menus, launchers and bar pills |
+| `surfaceStrong` | 0.95 | Unblurred surfaces and tooltips, such as SwayNC |
+| `opaque` | 1.0 | Lock screen, greeter, terminals, selections and all text |
+| `muted` | 0.55 | De-emphasised accent text only: the Mango inactive tab text |
+| `tint` | 0.33 | Drop target |
+| `dim` | 0.025 | Unfocused window dim |
 
 Render colours with `mkHexA name alpha` (`#rrggbbaa`) or `mkRgba` (CSS `rgba()`). Mango's `toMangoColor` renders `0xrrggbbaa` and stays in the Mango module.
 
@@ -274,27 +274,21 @@ Read `.github/workflows/` before changing CI assumptions. Auto-merge of update P
 
 ## Troubleshooting
 
-| Symptom                               | Fix                                                                                    |
-| ------------------------------------- | -------------------------------------------------------------------------------------- |
-| Infinite recursion                    | Move `config.noughty.*` out of `imports`; use long-form `config = lib.mkIf`.           |
-| Home Manager activation file conflict | Run `home-manager switch -b backup --flake .`.                                         |
-| Secrets unavailable                   | Verify both age keys, check `.sops.yaml` recipients, run `sops updatekeys`.            |
-| Package not found                     | Confirm registration in `pkgs/default.nix`, then check the name with NixOS MCP search. |
-| Shellcheck failure                    | Use `writeShellApplication` and add missing tools to `runtimeInputs`.                  |
+| Symptom | Fix |
+| --- | --- |
+| Infinite recursion | Move `config.noughty.*` out of `imports`; use long-form `config = lib.mkIf`. |
+| Home Manager activation file conflict | Run `home-manager switch -b backup --flake .`. |
+| Secrets unavailable | Verify both age keys, check `.sops.yaml` recipients, run `sops updatekeys`. |
+| Package not found | Confirm registration in `pkgs/default.nix`, then check the name with NixOS MCP search. |
+| Shellcheck failure | Use `writeShellApplication` and add missing tools to `runtimeInputs`. |
 
 ## Constraints
 
-- Never run full NixOS, nix-darwin, Home Manager, or whole-flake builds (`just build*`, `just host`, `just home`, `just eval`, `just check`) for verification unless explicitly asked; use targeted `nix eval`, `.drvPath`, unit tests, or one `checks.<system>.<name>` target.
 - Never run Session Obliterate.
 - Never run graphical checks that lock, suspend, log out, or disrupt the active desktop.
 - Never run checks that restart portals, start or stop compositors, capture, or record.
 - For compositor changes, stop agent validation after static evaluation and builds.
 - Leave graphical runtime checks to the user.
 - Never edit `flake.lock` directly; use `just update`.
-- Never patch Nixpkgs packages through overlays without explicit user approval; present the need and the proposed patch first.
 - Never change `stateVersion` on existing systems.
 - Never commit unencrypted secrets outside `secrets/`.
-- Never use `environment.systemPackages` in Home Manager; use `home.packages`.
-- Never use `writeShellScriptBin`; use `writeShellApplication`.
-- Never use `config.noughty.*` inside `imports`; use long-form `config = lib.mkIf`.
-- Keep each mixin self-contained with a single concern.
