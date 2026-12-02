@@ -6,7 +6,7 @@ Draft the inline GitHub review comments and thread replies for a review that has
 
 `$ARGUMENTS` identifies the report context. It can be an exact final report path, a `run-*` ID, or the review target: a pull request URL or number, a branch, a worktree path, or a commit. Blank means the current worktree.
 
-### House Style
+### Comment Structure
 
 The `contribution-voice` skill governs the structure. These rules are what it does not cover:
 
@@ -50,7 +50,7 @@ NEVER execute while drafting:
 7. Draft from the report's Findings section only. Its summary, verification, resolved, still-open, and notes sections are evidence that the review happened; none of them reaches the comment. A comment that follows the report's section order is a compression of the report, which is the failure
 8. State the verdict on one line, then output the comment in one fenced markdown block. This block is the deliverable and must reach the caller unchanged
 
-The comment itself must follow the Communication Rules: concise (each fact once), British English spelling, active voice, lead with the conclusion, no banned words (filler, pleasantries, hedges, LLM tells), and no em or en dashes.
+The comment itself must follow the Communication Rules.
 
 ### Verdict Selection
 

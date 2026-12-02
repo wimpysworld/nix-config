@@ -28,7 +28,7 @@ Eliminate perfunctory expressions: *there is*, *there are*, *it was*, *could be 
 
 Strunk's own caveat, verbatim: "This rule does not, of course, mean that the writer should entirely discard the passive voice, which is frequently convenient and sometimes necessary."
 
-Use the passive when the receiver of the action is the topic of the paragraph, or when the actor is unknown or unimportant. In technical writing the system is often the topic, not the operator: "The unit is rebuilt on every switch" is correct when the unit is what the paragraph is about.
+This repository is stricter than Strunk. Use the passive only in a description, and only when the actor is unknown, as the Communication Rules require. Otherwise name the actor: "The switch rebuilds the unit", not "The unit is rebuilt on every switch".
 
 ### Positive Form
 
@@ -153,7 +153,7 @@ Text carrying these signs is not necessarily AI-generated. The models learned ev
 The practical consequence for our work:
 
 - Fix the writing fault. Do not accuse the text, or its author, of being generated.
-- Do not strip a legitimate word only because it appears on a list. *Crucial* is the right word when something is genuinely essential; *vital* is the right word about organs.
+- Keep a listed word only when it is the precise technical term, as the Communication Rules require. Write *essential*, not *crucial*. *Vital* stays only in its literal sense, for example vital organs.
 - Weigh the whole passage, not the single hit. One tell means little, six in a paragraph mean something.
 - Chatbot leakage is the exception. It is evidence, not probability. See below.
 
@@ -216,7 +216,7 @@ Words that co-occur heavily in LLM output. Where there is one, expect others:
 
 aligns/aligning with, crucial, delve/delving, emphasising, enduring, enhance/enhancing, fostering, garnered/garnering, highlight/highlighting (as verb), interplay, intricate/intricacies, key (adjective), landscape (figurative), leveraging, multifaceted, nuanced, pivotal, realm, robust, seamless/seamlessly, shed light on, showcasing, streamline, tapestry, testament, underpinning, underscores/underscoring, vibrant, vital
 
-`SKILL.md`'s banned list is this list plus the promotional phrases above.
+`SKILL.md`'s banned list is shorter. It holds the Communication Rules list and a few promotional phrases from above. This list is broader.
 
 *Notably* is deliberately absent. The source files it under ineffective indicators: it is common in human writing too, so it is not a strong tell and not banned.
 

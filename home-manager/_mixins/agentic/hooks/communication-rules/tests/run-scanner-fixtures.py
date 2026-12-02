@@ -101,9 +101,6 @@ class ScannerFixtures(AdvisoryCase):
                 term = path.name.removeprefix("banned-word-").removesuffix(
                     "-boundary.md"
                 )
-                # Hyphenated words can be exact identifiers, so the lint skips them.
-                if "-" in term:
-                    expected = "pass"
                 self.assert_lint(path.read_text(), expected)
                 count += 1
         self.assertTrue(count)
@@ -111,7 +108,7 @@ class ScannerFixtures(AdvisoryCase):
 
     def test_explicit_lint_preserves_fenced_and_quoted_evidence(self):
         count = 0
-        for path in sorted(FIXTURES.glob("u201*.md")):
+        for path in sorted(FIXTURES.glob("u[0-9]*.md")):
             with self.subTest(fixture=path.name):
                 text = (
                     path.read_text()

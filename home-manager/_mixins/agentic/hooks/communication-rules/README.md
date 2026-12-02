@@ -1,6 +1,6 @@
 # Communication Rules tripwire
 
-One shared Python core, thin per-agent shims, and fixtures give advisory feedback on the [Communication Rules](../../assistants/styles/house-style/house-style.md) across Claude Code, Codex, Pi, and OpenCode. Nix reads the house style and generates the rules file, the core, and the policy once. Every agent runs the same core. Only the wiring differs.
+One shared Python core, thin per-agent shims, and fixtures give advisory feedback on the [Communication Rules](../../assistants/styles/house-style/house-style.md) across Claude Code, Codex, Pi, OpenCode, and Antigravity. Nix reads the house style and generates the rules file, the core, and the policy once. Every agent runs the same core. Only the wiring differs.
 
 ## Status: initial PoC
 
@@ -54,11 +54,11 @@ Second, the rules are policy for the token-optimised agent loop. The loop is des
 
 That economy has a cash cost too: token-efficient replies cost less, arrive faster, and stretch API spend and subscription allowances further. Caveman prompt users can paint ten-screen answers on a cave wall; here the rule is: get to the fucking point.
 
-There is early evidence that brevity can improve answer quality, not only cost. The March 2026 paper ["Brevity Constraints Reverse Performance Hierarchies in Language Models"](https://arxiv.org/abs/2604.00025) found that constraining large models to brief responses improved accuracy by 26 points on certain benchmarks.
+There is early evidence that brevity can improve answer quality, not only cost. The March 2026 paper ["Brevity Constraints Reverse Performance Hierarchies in Language Models"](https://arxiv.org/abs/2604.00025) found that constraining large models to brief responses improved their accuracy by 26 points on the 7.7% of benchmark problems where large models did worse than small models.
 
 ### Comparison
 
-Each row is one query asked twice on Opus 4.8 via Claude Code: before is the default answer, after is the same answer under the Communication Rules. Tokens are the headline metric.
+Each row is one query asked twice on Opus 4.8 via Claude Code: before is the default answer, after is the same answer under the Communication Rules. Tokens are the headline metric. These figures come from an earlier revision of the Communication Rules, so they do not measure the current rules.
 
 | Query                        | Before | After | Saved | Saved % |
 | ---------------------------- | -----: | ----: | ----: | ------: |
@@ -106,8 +106,9 @@ The core returns `pass` or `advisory`. Legacy surface labels remain internal com
 | Codex | `UserPromptSubmit`, `PreToolUse`, `Stop` | Context and user notices without permission decisions. No style `SessionStart` or `SubagentStart` registration. |
 | OpenCode | V2 session `prompt` and `context`, tool `execute.before`, event `session.step.ended` | Prompt resets the turn. Context carries pending feedback. Final text is observed without replacement or resumed work. |
 | Pi | `before_agent_start`, `context`, `tool_call`, `message_end` | Turn reset, pending context, and non-blocking notices. Only current assistant messages are checked. |
+| Antigravity | `PreInvocation`, `PreToolUse` for `run_command`, `shell_exec`, `call_mcp_tool`, and `mcp_.*` | `antigravity-hook.py` queues a tool notice and returns `allow`, because Antigravity requires a decision. The next `PreInvocation` injects the notice as an ephemeral step. |
 
-Command hooks omit permission decisions, including explicit `allow`. OpenCode and Pi catch style-check failures inside their handlers so that failures cannot reject tool calls.
+Claude Code and Codex command hooks omit permission decisions, including explicit `allow`. Antigravity always returns `allow` on `PreToolUse`, so the style check never denies a tool. OpenCode and Pi catch style-check failures inside their handlers so that failures cannot reject tool calls.
 
 Incoming subagent results are outside style checks. Claude Code and Codex do not register style `SubagentStop` hooks. Pi does not inspect `tool_result`.
 

@@ -90,7 +90,12 @@ def prose_lines(text: str):
             line,
         ):
             continue
-        if re.search(r"(?:=>|:=|\$\(|\$\{|&&|\|\||[{};]|^\s*\w+\s*=)", line):
+        # A semicolon between two words, as in "it works; it is fast", is prose.
+        if re.search(
+            r"(?:=>|:=|\$\(|\$\{|&&|\|\||[{}]|(?<![A-Za-z]);|;(?!\s[a-z])"
+            r"|^\s*\w+\s*=)",
+            line,
+        ):
             continue
         line = re.sub(r"\x60+[^\x60]*\x60+", "", line)
         line = re.sub(r"(?<!\w)'[^'\n]+'(?!\w)", "", line)

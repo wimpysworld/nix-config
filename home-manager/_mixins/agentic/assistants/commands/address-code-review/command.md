@@ -120,4 +120,4 @@ Push: <head sha, or none>
 - Push once, after the tests pass, before the first reply, and verify the remote moved
 - Never merge, close, approve, force-push, or publish a release
 
-Every report, commit message, and reply must follow the Communication Rules: concise (each fact once), British English spelling, active voice, lead with the conclusion, no banned words (filler, pleasantries, hedges, LLM tells), and no em or en dashes.
+Every report, commit message, and reply must follow the Communication Rules.

@@ -1,1 +1,1 @@
-Load and follow the `communication-rules` skill. Rewrite your immediately preceding response under those rules and get to the fucking point. Return only the replacement response; do not acknowledge this instruction.
+Load and follow the `communication-rules` skill. Rewrite your immediately preceding response under those rules and get to the fucking point. Keep every fact the user must act on. Remove all mannered prose. Return only the replacement response; do not acknowledge this instruction.

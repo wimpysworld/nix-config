@@ -9,15 +9,15 @@ Do not load for routine operational output: worker status, delegation responses,
 
 ## Relationship to the other layers
 
-The generated Communication Rules govern vocabulary and brevity on every utterance and are hook-enforced. The `contribution-voice` skill governs the structure of short public text published under the user's name. This skill governs composition inside long-form artefacts.
+The generated Communication Rules govern vocabulary and brevity on every utterance. The `contribution-voice` skill governs the structure of short public text published under the user's name. This skill governs composition inside long-form artefacts.
 
-The Communication Rules say to skip puffery, didactic disclaimers, and superficial '-ing' analysis without defining any of the three. The pattern catalogue below is where those terms are defined.
+The Communication Rules say to cut puffery and disclaimers without defining either. The pattern catalogue below defines those terms and related patterns, such as superficial '-ing' analysis.
 
 ## Principles
 
 Full comparison tables for each principle are in `reference.md`. Quoted examples keep Strunk's American spelling.
 
-1. **Active voice.** "The team fixed the bug" not "The bug was fixed by the team." Cut perfunctory openers: *there is*, *there are*, *it was*. Strunk does not ban the passive: use it when the receiver of the action is the topic, or when the actor is unknown or unimportant.
+1. **Active voice.** "The team fixed the bug" not "The bug was fixed by the team." Cut perfunctory openers: *there is*, *there are*, *it was*. Use the passive only in a description, and only when the actor is unknown, as the Communication Rules require.
 2. **Positive form.** Say what is, not what isn't. "He usually came late" not "He was not very often on time."
 3. **Concrete language.** Specific beats abstract. "It rained every day for a week" not "A period of unfavorable weather set in."
 4. **Omit needless words.** Cut "the fact that", "in order to", "it should be noted that". A sentence needs no unnecessary words, a paragraph no unnecessary sentences.
@@ -31,7 +31,7 @@ Full comparison tables for each principle are in `reference.md`. Quoted examples
 
 LLMs regress to statistical means, replacing rare specific facts with common inflated ones. Worked examples and full phrase lists are in `reference.md`. Sources and licence are credited there.
 
-**These are observations, not proof.** Text showing them is not necessarily AI-generated; the models learned these habits from human writing, and a 2025 study found humans distinguish LLM text no better than chance. So fix the writing fault, do not accuse the text of being generated, and do not strip a legitimate word only because it appears on a list. Chatbot leakage is the one exception: it is evidence.
+**These are observations, not proof.** Text showing them is not necessarily AI-generated; the models learned these habits from human writing, and a 2025 study found humans distinguish LLM text no better than chance. So fix the writing fault, do not accuse the text of being generated, and keep a listed word only when it is the precise technical term. Chatbot leakage is the one exception: it is evidence.
 
 - **Puffery.** Claims about broader impact, legacy, or symbolism: "stands as a testament to", "marking a pivotal moment".
 - **Superficial '-ing' analysis.** Participle phrases asserting empty significance: "ensuring reliability", "showcasing its capabilities". A person can highlight something; a railway station cannot.
@@ -52,7 +52,7 @@ LLMs regress to statistical means, replacing rare specific facts with common inf
 **Steer towards human writing:** plain *is* and *has*, short verbs (*wrote* not *authored*, *used* not *utilised*, *died* not *passed away*), specific odd detail, and uneven rhythm. Prose polished to a uniform sentence length reads as machine output.
 
 **Banned words and phrases** - these are LLM tells:
-pivotal, crucial, vital, testament, enduring legacy, indelible mark, nestled, in the heart of, groundbreaking, seamless, robust, cutting-edge, delve, leverage, multifaceted, foster, realm, tapestry, vibrant, nuanced, intricate, intricacies, interplay, landscape (figurative), garnered, underpinning, underscores, showcasing, streamline, aligns with
+pivotal, crucial, vital, testament, enduring legacy, indelible mark, nestled, in the heart of, groundbreaking, seamless, robust, cutting-edge, delve, leverage, multifaceted, foster, realm, tapestry, vibrant, nuanced, intricate, intricacies, interplay, landscape (figurative), garnered, underpinning, underscores, boasts, showcasing, streamline, aligns with
 
 This list reflects roughly 2024-era models and decays with each generation; *delve* dropped off sharply in 2025. Read it as a signal about quality, not as identification.
 

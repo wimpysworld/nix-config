@@ -23,7 +23,7 @@ The Communication Rules govern vocabulary and grammar, and every agent already c
 
 Over budget is a defect, not a style preference. Cut until it fits. If it will not fit, the draft is carrying content that does not belong to this artefact.
 
-**No scaffolding.** Write prose. No headings, no bullet lists, no bold labels, no tables. Structure on a small point is the clearest sign of generated text, and it does not stop being one because the point got longer. The exception is a template that fixes the headings, such as a task body or a repository's pull request or issue template: there the template owns the layout and this skill governs the prose inside it.
+**No scaffolding.** Write prose. No headings, no bullet lists, no bold labels, no tables. Structure on a small point is the clearest sign of generated text, and it does not stop being one because the point got longer. Commit messages can use the bullets that their budget allows. The other exception is a template that fixes the headings, such as a task body or a repository's pull request or issue template: there the template owns the layout and this skill governs the prose inside it.
 
 **Answer only what was asked.** Do not pre-empt questions nobody asked. Do not attach adjacent advice.
 
@@ -98,5 +98,5 @@ You asked whether the parser handles nested arrays. To answer that question abou
 </example_bad>
 
 <example_good>
-It handles nested arrays to depth eight. I have not tested deeper.
+It handles nested arrays to depth eight. I did not test deeper.
 </example_good>

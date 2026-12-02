@@ -1210,11 +1210,13 @@ in
             disableBundledSkills = true;
 
             # Pin the house-style output style. It carries the Communication
-            # Rules in the system prompt with keep-coding-instructions enabled,
-            # so the prose policy applies without displacing the built-in coding
-            # prompt. Pinning the value also stops a stray project or plugin
-            # style being picked up and taking over. The tripwire's carriage
-            # flag above reads the same binding, so the two cannot drift.
+            # Rules in the system prompt beside Claude Code's own prompt.
+            # keep-coding-instructions keeps the built-in coding section on the
+            # full system prompt. The shorter prompt that newer models use has
+            # no such section, so there the field has no effect. Pinning the
+            # value also stops a stray project or plugin style being picked up
+            # and taking over. The tripwire's carriage flag above reads the
+            # same binding, so the two cannot drift.
             outputStyle = claudeOutputStyle;
 
             # Disable Claude Code's built-in auto memory. The user runs a

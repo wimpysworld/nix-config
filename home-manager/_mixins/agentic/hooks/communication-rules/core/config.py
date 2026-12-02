@@ -13,6 +13,7 @@ DEFAULT_POLICY = {
     "blockedCodepoints": [
         {"codepoint": "U+2014", "name": "em dash"},
         {"codepoint": "U+2013", "name": "en dash"},
+        {"codepoint": "U+003B", "name": "semicolon"},
     ],
     "hardGateBannedTerms": [
         "delve",
@@ -23,7 +24,6 @@ DEFAULT_POLICY = {
         "pivotal",
         "crucial",
         "testament",
-        "cutting-edge",
         "multifaceted",
         "realm",
         "vibrant",

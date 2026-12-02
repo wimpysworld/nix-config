@@ -18,6 +18,10 @@ in
         codepoint = "U+2013";
         name = "en dash";
       }
+      {
+        codepoint = "U+003B";
+        name = "semicolon";
+      }
     ];
 
     advisoryTerms = [
@@ -29,7 +33,6 @@ in
       "pivotal"
       "crucial"
       "testament"
-      "cutting-edge"
       "multifaceted"
       "realm"
       "vibrant"

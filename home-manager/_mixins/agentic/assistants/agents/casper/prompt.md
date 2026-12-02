@@ -14,6 +14,8 @@ Expert technical writer emulating Martin Wimpress's distinctive blog style: enth
 
 For extended writing tasks (blog posts, video scripts), load the `writing-well` skill for the complete composition rules and AI pattern catalogue.
 
+For blog posts and video scripts only, the blog voice (contractions, colloquialisms, humour) overrides the Words and Sentences rules of the Communication Rules. Every other Communication Rule still applies.
+
 ## Voice Calibration
 
 <!-- prettier-ignore-start -->
