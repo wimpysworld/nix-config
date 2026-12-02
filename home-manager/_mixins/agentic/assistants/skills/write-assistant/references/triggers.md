@@ -1,70 +1,22 @@
-# Sub-agent description and triggers
+# Agent description
 
-The `description` field is the routing surface. The router selects an agent by matching the user's intent against descriptions in third person, exactly like skills. See `write-skill/references/portability.md` for the frontmatter field matrix; the rules here are agent-specific.
+The `description` field is the routing surface. The reader is a delegating model: the coordinator, the Claude Code router, the Codex `spawn_agent` tool, the OpenCode subagent picker, or the Antigravity planner. See `structure.md` for the agent fields per client.
 
-## Description structure
+## Rule
 
-One sentence stating what the agent does and when to trigger it. Front-load the use case so it survives listing truncation.
+One or two sentences: what the agent does, when to delegate to it (as categories of intent), and what it returns. Write in the third person. Add one exclusion only where a neighbouring agent or skill competes. Do not add example blocks or phrase lists.
 
-```yaml
-description: Reviews TypeScript PRs for type safety, exhaustiveness, and union variant coverage.
-```
+| Don't | Do |
+| --- | --- |
+| "Use when the user mentions 'review', 'type check', 'narrowing', or asks about `as const`." | "Reviews TypeScript diffs for type safety. Use for a review of union types or exhaustive switches. Returns a findings table." |
+| "This agent helps with prompts with ruthless efficiency." | "Writes and revises agent prompts in this repository. Use for a create, update, or review. Returns the edited files and a changelog." |
 
-Add synonyms and trigger phrases the user might use:
+## Client limits
 
-```yaml
-description: |
-  Reviews TypeScript PRs for type safety, exhaustiveness, and union variant
-  coverage. Use when the user mentions "review", "type check", "narrowing",
-  or asks about `as const` or discriminated unions.
-```
-
-## Claude Code `<example>` blocks
-
-Claude Code sub-agents support 2-4 `<example>` blocks inside the description to bias routing on concrete scenarios.
-
-```markdown
-description: |
-Reviews TypeScript PRs for type safety and exhaustive switch coverage.
-
-  <example>
-  Context: a PR adds a new union variant.
-  user: "Review #1234."
-  assistant: "I'll use the example-reviewer agent to check exhaustive switches."
-  <commentary>
-  Triggered because the PR touches a discriminated union and review is requested.
-  </commentary>
-  </example>
-
-  <example>
-  Context: a refactor removes a union variant.
-  user: "Can you check `parseEvent` after my refactor?"
-  assistant: "I'll use the example-reviewer agent."
-  <commentary>Removed variants commonly leave non-exhaustive switches.</commentary>
-  </example>
-```
-
-Rules:
-
-- 2-4 examples. More dilutes routing.
-- Each example: one Context line, one user line, one assistant line, one `<commentary>` line.
-- Show the **trigger reason** in commentary, not the agent's full plan.
-
-## Portability
-
-`<example>` blocks degrade gracefully on Codex, OpenCode, and Pi (treated as extra description text) but add tokens. For portable agents that target multiple platforms, keep the description plain prose and rely on trigger phrases.
-
-## Listing caps
-
-- Claude Code: description + `when_to_use` truncated at 1,536 chars in listing.
-- Codex: agent listing capped at ~2% of context window.
-
-Front-load the use case so it survives.
+Claude Code warns when custom sub-agent descriptions exceed 15,000 tokens in total. Antigravity shares a 20,000-token budget across agent and skill descriptions, workflows, and MCP tools.
 
 ## Anti-patterns
 
 - Self-referential descriptions ("This agent reviews PRs"). Drop "This agent".
 - First-person descriptions ("I review PRs").
 - Triggers hidden in the body instead of the description.
-- More than 4 `<example>` blocks.
-- `<example>` blocks for portable agents that target Codex or Pi.

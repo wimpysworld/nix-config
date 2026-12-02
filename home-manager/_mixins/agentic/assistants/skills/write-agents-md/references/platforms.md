@@ -1,37 +1,47 @@
 # Platform discovery and overrides
 
-Per-platform rules for AGENTS.md and its legacy variants. Use this to know which files to read on discovery and which to write.
+Per-client rules for AGENTS.md and its legacy variants. Use this to know which files to read on discovery and which to write.
 
-## Canonical filenames
+## Delivered clients
 
-| Platform       | Primary        | Override / local     | Path-scoped rules                        | Disable                                           |
-| -------------- | -------------- | -------------------- | ---------------------------------------- | ------------------------------------------------- |
-| Codex          | `AGENTS.md`    | `AGENTS.override.md` | none                                     | `--no-project-doc`, `CODEX_DISABLE_PROJECT_DOC=1` |
-| Claude Code    | `CLAUDE.md`    | `CLAUDE.local.md`    | `.claude/rules/*.md`                     | `claudeMdExcludes` (monorepo settings)            |
-| Cursor         | `.cursorrules` | none                 | `.cursor/rules/*.mdc`                    | none                                              |
-| GitHub Copilot | `AGENTS.md`    | none                 | `.github/instructions/*.instructions.md` | none                                              |
-| Aider          | configured     | none                 | none                                     | n/a (file is opt-in)                              |
-| Gemini CLI     | configured     | none                 | none                                     | n/a (file is opt-in)                              |
-| Pi Agent       | `AGENTS.md`    | none                 | none                                     | n/a (Pi 0.75.3 does not read AGENTS.md natively)  |
+| Client | Files | Walk | Combination | Size | Off switch and trust |
+| --- | --- | --- | --- | --- | --- |
+| Claude Code | `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/*.md`. `AGENTS.md` only when none of the first three exists | Ancestors at start. Subdirectory files and path-scoped rules on demand | Concatenated. On a conflict Claude may follow either file | Target under 200 lines per file, with a startup warning above the recommended length. On-demand files cut at 40,000 characters on a 200K window. Files over 4 MiB skipped | `claudeMdExcludes` |
+| Codex | Per directory: `AGENTS.override.md`, else `AGENTS.md`, else `project_doc_fallback_filenames`. Global: `~/.codex/AGENTS.override.md`, else `~/.codex/AGENTS.md` | Project root (`project_root_markers`, default `.git`) down to the working directory | Root first. A closer file overrides because it comes later | `project_doc_max_bytes`, 32,768 bytes for all project files together. Codex cuts the file that crosses the limit, skips later files, and warns | `project_doc_max_bytes = 0`. An untrusted project loads no project files |
+| OpenCode | The global file, then every `AGENTS.md` from the workspace up to the home directory. `CLAUDE.md` only in a directory with no `AGENTS.md` | Upwards at start. Files below the workspace when the agent reads that area | Combined, with no conflict resolution | None documented | None documented |
+| Pi | `AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md` (and upper-case `.MD` forms) | Agent directory, working directory and its parents. Never child directories | `AGENTS.override.md` replaces the same-directory file | None documented | Loads regardless of project trust |
+| Antigravity | Workspace `AGENTS.md` and `GEMINI.md`, always on. `.agents/rules/*.md` with a `trigger`. Global `~/.gemini/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.gemini/config/AGENTS.md`, `~/.gemini/config/GEMINI.md`, `~/.gemini/config/rules/*.md` | Workspace folder only. Never subfolders | Cumulative. The rules section has precedence over other instructions | 24,000 bytes per file after `@[label](path)` expansion, cut on line boundaries. Always-on and global rules share 20,000 tokens, and the largest are demoted to file pointers | A missing or invalid `trigger` discards a rule silently |
 
-## Discovery order
+Client notes:
 
-- **Codex.** Walks from repo root down to the current working directory, plus the global file at `~/.codex/AGENTS.md`. First non-empty file per directory wins. Concatenates root-first. Closer directory overrides root. User chat prompts override AGENTS.md.
-- **Claude Code.** Walks ancestors up at session start and loads each `CLAUDE.md` it finds. Descendants load lazily on first read of a file beneath them. Home file `~/.claude/CLAUDE.md` applies globally. `.claude/rules/*.md` load on demand when a referenced path matches. Last loaded wins.
-- **Cursor.** Project-only; no nesting. `.cursor/rules/*.mdc` files carry their own YAML frontmatter for path globs.
-- **Aider, Gemini CLI.** Single file configured in `.aider.conf.yml` (`read: AGENTS.md`) or `.gemini/settings.json` (`context.fileName`).
-- **Pi Agent.** Does not auto-load AGENTS.md in 0.75.3. The repo includes the file in context manually or relies on Pi extensions that share Pi's repo.
+- Claude Code does not read `AGENTS.override.md` or `AGENTS.local.md`. A `CLAUDE.local.md` alone stops it from reading `AGENTS.md`.
+- A `pi-subagents` worker receives no project instruction file unless its agent sets `inheritProjectContext`.
+- Antigravity inlines only `@[label](path)` includes. A bare `@filename` does not inline.
 
-## Consolidation discovery list
+## Legacy and migration sources
 
-Search the repo for all of these when consolidating:
+Cursor, GitHub Copilot, Aider and Gemini CLI. Gemini CLI is enterprise-only and not tuned for Gemini 4, so treat `GEMINI.md` and `.gemini/settings.json` as migration sources.
+
+| Tool | Primary | Path-scoped rules |
+| --- | --- | --- |
+| Cursor | `.cursorrules` | `.cursor/rules/*.mdc`, with YAML frontmatter for path globs |
+| GitHub Copilot | `AGENTS.md` | `.github/instructions/*.instructions.md` |
+| Aider | Configured in `.aider.conf.yml` (`read: AGENTS.md`) | None |
+| Gemini CLI | Configured in `.gemini/settings.json` (`context.fileName`) | None |
+
+## Discovery list
+
+Search the repo for all of these when creating, updating or consolidating:
 
 ```
 AGENTS.md
 AGENTS.override.md
 CLAUDE.md
+.claude/CLAUDE.md
 CLAUDE.local.md
+GEMINI.md
 .claude/rules/*.md
+.agents/rules/*.md
 .cursorrules
 .cursor/rules/*.mdc
 .github/instructions/*.instructions.md
@@ -45,14 +55,7 @@ Plus any file referenced by:
 
 ## Conflict and precedence rules
 
-- User chat prompts override AGENTS.md on every platform.
-- Closer directory overrides root on Codex and Claude Code.
-- Codex `AGENTS.override.md` replaces the AGENTS.md at the same level.
-- Claude Code `CLAUDE.local.md` is gitignored by convention; use it for per-developer overrides, not shared rules.
-- Cursor `.mdc` rules are the only vendor variant that reads YAML frontmatter; otherwise the spec is plain Markdown.
-
-## Size and truncation
-
-- Codex: `project_doc_max_bytes` defaults to 32 KiB; content beyond is truncated silently.
-- Claude Code: ≤200 lines per file is the documented target; adherence drops sharply beyond that.
-- Cursor and others: no hard limit, but the same context-window economics apply.
+- User instructions override every instruction file on every client.
+- Only Codex lets a closer file override the root. Claude Code, OpenCode, Pi and Antigravity combine the levels without resolving conflicts, so treat every level as additive.
+- Codex and Pi `AGENTS.override.md` replaces the `AGENTS.md` at the same level.
+- Claude Code `CLAUDE.local.md` is gitignored by convention. Use it for per-developer additions, not shared rules.

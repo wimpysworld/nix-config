@@ -1,7 +1,5 @@
 ## Create AI Assistant
 
-Load the `write-assistant` skill and run its **create** flow.
+Load the `write-assistant` skill and run its create flow end-to-end.
 
-Agent name argument: $ARGUMENTS. Use it if provided; otherwise ask for the name and intended role.
-
-Apply `write-assistant` end-to-end: structure, voice, frontmatter, identifier rules, examples policy, output format. Do not duplicate that guidance here.
+The agent name and role are in the arguments or the user's request: $ARGUMENTS. If the task names no agent, return a request for the name and role to your parent.

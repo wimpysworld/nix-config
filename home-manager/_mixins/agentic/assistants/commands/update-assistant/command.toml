@@ -4,3 +4,6 @@ argument-hint = "[agent-prompt]"
 
 [compose]
 agent = "rosey"
+
+[compose.coordinator]
+before-launch = "If the arguments name no prompt path, ask the user for it before you launch."

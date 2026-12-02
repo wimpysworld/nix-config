@@ -9,7 +9,7 @@ Pick the headings that carry project-specific content. Skip the rest. Order is c
 
 ## Setup
 
-- <Command to bootstrap a working dev env, e.g. `direnv allow` or `npm install`.>
+- <Command to bootstrap a working dev env, for example `direnv allow` or `npm install`.>
 
 ## Build and test
 
@@ -24,7 +24,7 @@ Pick the headings that carry project-specific content. Skip the rest. Order is c
 
 ## Testing
 
-- <How to scope tests, what to run before commit, coverage expectations.>
+- <Which check proves each type of change, the cheapest one first, and which checks agents must not run, with the reason.>
 
 ## PR and commit conventions
 
@@ -34,7 +34,7 @@ Pick the headings that carry project-specific content. Skip the rest. Order is c
 
 ## Architecture notes
 
-- <Non-obvious module boundary, data flow, or layout.>
+- <A place where the code misleads, or a boundary that the code does not show.>
 
 ## Security and secrets
 
@@ -51,9 +51,9 @@ Per-section guidance:
 - **Setup.** Commands needed once, in order. Not a tutorial.
 - **Build and test.** Copy-pasteable. Each command runnable as-is from the repo root.
 - **Code style.** Project-specific only. Do not restate language defaults. Link to a longer style guide rather than inline it.
-- **Testing.** Distinguish "before commit" checks from "in CI" checks.
+- **Testing.** Map each type of change to the check that proves it. Name the checks that only CI runs.
 - **PR and commit conventions.** Title format, branch naming, required reviewers.
-- **Architecture notes.** Only the non-obvious. A directory tree is rarely useful.
+- **Architecture notes.** Only what the code does not show. Leave out directory trees and overviews.
 - **Security and secrets.** Where secrets live, what must not be committed, scanning hooks.
 - **Gotchas.** The "I wish I had known" list.
 

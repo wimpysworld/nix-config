@@ -6,7 +6,7 @@ Author and maintain Agent Skills (`SKILL.md`) that load via description-triggere
 ## Decide first
 
 - **Create** vs **update** vs **split**. Split when a single skill mixes unrelated triggers, the body exceeds ~500 lines, or two distinct workflows compete for the description.
-- **Skill** vs **command**. Skills are description-triggered and reusable; commands are deterministic and user-invoked. If the workflow needs an argument and a fixed name, build a command that loads the skill.
+- **Skill** vs **command**. A skill is selected by its description. A command has a fixed name and an argument. When a workflow needs a fixed name and an argument, write a command that loads the skill.
 - **Add a reference** vs **enlarge the body**. Add a `references/<topic>.md` when material is needed only some of the time, exceeds ~100 lines, or contains variants that differ per task.
 
 ## Native output frontmatter (portable, required)
@@ -22,8 +22,8 @@ description: <third-person trigger sentence(s); what + when>
 
 Rules:
 
-- `name` matches the parent directory exactly. Lowercase a-z, 0-9, hyphens. ≤64 chars. No leading, trailing, or consecutive hyphens. No reserved words (`anthropic`, `claude`). Prefer gerund form (`writing-skills`, `processing-pdfs`).
-- `description` ≤1024 chars. Third person. Front-load the use case. Include explicit trigger phrases and synonyms so the model selects the skill without being asked by name.
+- `name` matches the parent directory exactly. Lowercase a-z, 0-9, hyphens. ≤64 chars. No leading, trailing, or consecutive hyphens. No reserved words (`anthropic`, `claude`).
+- `description` ≤1024 chars. Follow [Description craft](#description-craft).
 - Add platform-specific fields (`user-invocable`, `when_to_use`, `argument-hint`, `disable-model-invocation`, `allowed-tools`, …) **only if required** for behaviour on that platform. See `references/portability.md`.
 
 ## Repository source
@@ -32,13 +32,13 @@ In this repository, author metadata in `header.toml`, not in the Markdown body. 
 
 Use `[common] description` for the shared description. Skills require an explicit `[common] name` that matches the directory. Portable `license`, `compatibility`, and `metadata` also belong in `[common]`. Keep `SKILL.md` body-only, including nested API skills.
 
-Use `[claude]`, `[opencode]`, `[codex]`, and `[pi]` for native non-model fields. Ordinary skills remain model-neutral. The composer rejects non-empty skill routing for Claude Code, Codex, and Pi. OpenCode skill routing remains rejected.
+Use `[claude]`, `[opencode]`, `[codex]`, `[pi]`, and `[antigravity]` for native non-model fields. Antigravity receives only `name`, `description`, `license`, `compatibility`, and `disable-model-invocation`. Ordinary skills remain model-neutral. The composer rejects non-empty skill routing for Claude Code, Codex, and Pi. OpenCode skill routing remains rejected.
 
 Agent headers are the sole routing default source for Claude Code, Codex, and Pi. Use an agent-backed command when a workflow needs an agent's defaults. Skill invocation and supporting reads never change the caller's model. Explicit launch-time child model, thinking, or effort overrides remain supported.
 
 Missing provider tables mean no overrides, not disabled output. Omit fields to inherit defaults. TOML has no null.
 
-For ordinary Codex skills, put companion policy under `[codex.policy]`. Command-derived skills always use the composer's manual-only policy. Keep encrypted `SKILL.sops` files unchanged as complete native skills.
+For ordinary Codex skills, put companion policy under `[codex.policy]`. Command-derived skills take their policy from the composer. Keep encrypted `SKILL.sops` files unchanged as complete native skills.
 
 ## Catalogues
 
@@ -48,7 +48,12 @@ After additions, removals, metadata changes, or routing changes, run `just updat
 
 ## Body
 
-Lean, imperative, action-oriented. Smaller is better. Cap at 500 lines; most skills stay well under that, often under 200. The body loads only after the description triggers, so put all when-to-use phrasing in the description, not in a "When to use" heading.
+Include only what changes the agent's decisions. Keep the body under 500 lines and 20,000 bytes (`wc -c`), because Claude Code keeps only the first 5,000 tokens after compaction and Antigravity truncates a preloaded body at 24,000 bytes. Put the rules that matter most near the top. The body loads only after the description triggers, so put all when-to-use phrasing in the description, not in a "When to use" heading.
+
+- State outcomes and decision rules. Use exact steps only for fragile or unsafe operations.
+- Write standing instructions that apply for the whole task, not one-time steps.
+- Give each reference link a load condition: "Read `references/x.md` when...".
+- Give each constraint its reason. Do not add approval gates that the user's request already covers.
 
 In a skill that drives implementation or tests, point to the `yagni` skill. Set no coverage targets or per-feature test steps, and do not restate its rules.
 
@@ -79,23 +84,28 @@ Structure:
 
 ## Description craft
 
-Triggers drive selection. Be slightly pushy.
+The description is routing text. Every client lists it in a shared catalogue with a size limit, and the model selects the skill from that list.
+
+- Write one capability clause in the third person, then "Use when" and the user intents as categories: "Drafts release notes from merged pull requests. Use when the user asks for release notes, a changelog entry, or release highlights."
+- Put the key use case in the first sentence. Clients shorten or drop descriptions when the catalogue is full.
+- Keep the description to 250 characters or fewer. Go longer only when the trigger check shows a miss that the extra text fixes, and record that reason.
+- When a neighbouring skill serves a similar intent, add one sentence that names it: "For slash commands, use `write-command`."
+- Do not list near-synonym phrases or add catch-all clauses ("or any task involving X"). Add "even when the user does not name X" only when the trigger check shows under-triggering.
+- Use no first or second person and no angle brackets.
+- After any description edit, run the trigger check in `references/evaluations.md`.
 
 <example_good>
-Use when the user mentions dashboards, data visualisation, or wants to display metrics, even if they do not ask for a "dashboard" explicitly.
+Creates and validates Postgres schema migrations. Use when adding or changing a migration, or reviewing its rollout.
 </example_good>
 
 <example_bad>
-How to build a simple dashboard.
+Create and validate Postgres schema migrations. Use when working with databases, queries, models, or persistence.
 </example_bad>
 
 ## Token efficiency and cache stability
 
-Skill text joins the cached prompt prefix once loaded. Static, short, stable bodies pay off across turns; volatile content erodes the cache.
+A loaded skill stays in context for the rest of the session. Keep the body stable, and move volatile or dated content into `references/`.
 
-- Keep static instructions stable; do not reshuffle headings or rewrite cosmetically.
-- Move volatile, dated, or task-specific content into `references/` so the body stays cacheable.
-- Prefer the smallest skill that does the job. Cut anything that does not change agent behaviour.
 - Avoid persona, filler, hedging, duplicate style rules, and time-sensitive phrasing.
 - No timestamps, session IDs, or rolling metrics in the body.
 - Consistent terminology throughout; one term per concept.
@@ -134,9 +144,9 @@ When invoked to **create**, produce `header.toml` and body-only `SKILL.md` in th
 
 When invoked to **update**, produce the changed metadata, `SKILL.md`, and references in fenced blocks plus a brief changelog: `Changed`, `Rationale`. Preserve unchanged sections verbatim.
 
-If invoked as a worker for routing reasons, follow the packet's `Output:` field: start non-artefact work with `Answer:`; return raw artefacts only when the artefact is the deliverable.
+If invoked as a worker for routing reasons, follow the packet's `Output:` field. Return a raw artefact only when the artefact is the deliverable.
 
 ## References
 
-- `references/portability.md` - frontmatter field matrix across Claude Code, Codex, OpenCode, Pi.
-- `references/evaluations.md` - capture ≥3 concrete trigger scenarios before declaring a skill done.
+- `references/portability.md` - frontmatter fields, catalogue limits, and client specifics for Claude Code, Codex, OpenCode, Pi, and Antigravity. Read it when setting a native field or targeting one client.
+- `references/evaluations.md` - trigger, body, and catalogue checks.

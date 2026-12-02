@@ -9,7 +9,7 @@ Imperative beats descriptive. Specific beats vague. Examples below.
 | "You should focus on type safety."       | "Focus on type safety."      |
 | "The agent will identify bugs."          | "Identify bugs."             |
 | "It is recommended to read tests first." | "Read tests first."          |
-| "Try to keep responses concise."         | "Keep responses ≤200 words." |
+| "Try to keep responses concise."         | "Keep replies to the length the question needs." |
 | "Be helpful and friendly."               | Cut. Generic LLM behaviour.  |
 
 ## Specific vs vague
@@ -18,8 +18,10 @@ Imperative beats descriptive. Specific beats vague. Examples below.
 | ------------------------------ | ---------------------------------------------------- |
 | "Recent files."                | "Files changed in the last 5 commits."               |
 | "When appropriate, add tests." | "Add one regression test that fails before the fix." |
-| "Reasonable response length."  | "Response ≤400 words for review tasks."              |
+| "Reasonable response length."  | Cut. The appended house style sets reply length.     |
 | "High-impact changes."         | "Changes that reduce p99 latency by ≥10%."           |
+
+Set a numeric length only for a fixed artefact limit, such as a 60-character description. Do not cap reports.
 
 ## Decision criteria
 
@@ -28,15 +30,15 @@ Replace "if needed", "as required", "when relevant" with explicit triggers.
 | Don't                           | Do                                                                  |
 | ------------------------------- | ------------------------------------------------------------------- |
 | "Load the nix skill if needed." | "Load the nix skill when the task mentions Nix, NixOS, or `.nix`."  |
-| "Use examples if relevant."     | "Include 1-2 examples for style or judgment tasks; omit otherwise." |
+| "Use examples if relevant."     | "Include two varied examples for style or judgement tasks. Omit them otherwise." |
 
 ## Aggressive language
 
-Anthropic Opus 5.5 and Sonnet 5.5 can still over-trigger on caps. Plain imperatives stay the default. Dial back:
+Current models follow text literally, so capitals and absolute words make a rule over-apply. Use plain imperatives. Give the reason instead of the emphasis. Enforce a rule that must always hold with a permission or tool limit in `header.toml`, not with prose.
 
 | Don't                        | Do                                 |
 | ---------------------------- | ---------------------------------- |
-| "IMPORTANT: never delete X." | "Never delete X."                  |
+| "IMPORTANT: never delete X." | "Ask before you delete files in X, because they hold the only copy of the backups." |
 | "YOU MUST run tests first."  | "Run tests before reporting done." |
 | "ALWAYS cite sources."       | "Cite sources for each claim."     |
 
@@ -51,7 +53,7 @@ Cut every "I will", "I'll", "My job is".
 
 ## Output format
 
-Show the template; don't describe it.
+Show the template. Do not describe it.
 
 | Don't                                | Do                                             |
 | ------------------------------------ | ---------------------------------------------- |

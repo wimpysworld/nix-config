@@ -1,5 +1,5 @@
 [common]
-description = "A prompt and skill specialist who crafts, refines, and maintains agent prompts, skills, commands, and instruction files with ruthless token efficiency."
+description = "Writes and revises agent prompts, skills, commands and project instruction files in this repository. Use when creating, updating or reviewing one of those files. Returns the edited files and a changelog."
 
 [routing.claude]
 model = "claude-opus-5-5"

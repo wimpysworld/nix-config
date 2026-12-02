@@ -1,6 +1,6 @@
 # Repo conventions
 
-This repo's command estate composes through `home-manager/_mixins/agentic/assistants/compose.nix`. Authors should know the conventions below. Everything else is generic command authoring.
+This repo's command estate composes through `home-manager/_mixins/agentic/assistants/compose.nix`. `SKILL.md` "Repo composition" owns provider tables, routing, caller-context and catalogue rules. This file covers the remaining conventions.
 
 ## File set per command
 
@@ -12,16 +12,6 @@ commands/<name>/
 
 For a secret body, use `command.sops` instead of `command.md`. The marker contains the existing SOPS key, not the body. Keep `command.toml` plaintext. Never put both body files in one directory.
 
-`compose.nix` discovers commands under `commands/<name>/`. Set `[compose] agent` explicitly to select a specialist. No directory supplies an inherited agent. Maintenance ownership is independent of selection and execution, with no ownership metadata.
-
-After additions, removals, metadata changes, or routing changes, run `just update-assistant-catalogue`, then `just check-assistant-catalogue`. These shared recipes update and check the [command](../../../commands/README.md), [agent](../../../agents/README.md), and [skill](../../README.md) catalogues. Agent model defaults live in the agent catalogue. Edit source metadata, not generated rows. Never decrypt bodies for catalogue generation. Keep workflow explanations in documentation, not duplicate inventories.
-
-## Claude Code dispatch
-
-For specialist commands with `[compose] agent = "<name>"`, the composer dispatches through Claude's Agent tool. Do not write the wrapper into `command.md`.
-
-Shared `caller-context = true` suppresses all provider launch wrappers. Commands retain the caller's context and persona. OpenCode caller-context output omits `agent` and forces `subagent: false`.
-
 ## Worker dispatch wrappers
 
 The composer owns launch instructions and the worker contract. Keep these out of command source bodies. Generated wrappers name the native tool: Claude `Agent`, Pi `Agent` with `subagent_type`, Codex `spawn_agent`, or Antigravity `invoke_subagent`.
@@ -30,20 +20,10 @@ The parent supplies a bounded packet with scope, exact arguments, existing autho
 
 ## OpenCode `/init` override
 
-`home-manager/_mixins/agentic/opencode/default.nix` reads `commands/create-agents-md/command.md` directly and overrides OpenCode's built-in `/init` command with it. If you rename `create-agents-md` or move its `command.md`, update that file in the same change. Overriding any other OpenCode built-in (e.g. `/review`) follows the same pattern: one entry in `opencode/default.nix` reading a `command.md` from the assistants tree.
-
-## Provider tables
-
-Use `[common] argument-hint` when Claude Code, OpenCode, and Pi share its presence and value. Preserve differing hints in native provider tables.
-
-Missing provider tables mean no overrides, not disabled output. Claude Code, Codex, and Pi reject non-empty command routing. Their defaults belong only in agent headers. OpenCode command model metadata remains supported under `[routing.opencode]`. Caller-context execution never changes the caller's model.
-
-Retired provider headers are removed. Retired `description.txt` files remain unconsumed until the user authorises removal.
+`home-manager/_mixins/agentic/opencode/default.nix` reads `commands/create-agents-md/command.md` directly and overrides OpenCode's built-in `/init` command with it. If you rename `create-agents-md` or move its `command.md`, update that file in the same change. Overriding any other OpenCode built-in, such as `/review`, follows the same pattern: one entry in `opencode/default.nix` reading a `command.md` from the assistants tree.
 
 ## Codex output
 
-Codex receives every command as a manual-only command-derived skill. Users invoke `$name`. The composer emits `agents/openai.yaml` with `policy.allow_implicit_invocation: false` for every command, including secret bodies. The command policy is mandatory and does not change ordinary skill policies.
+Codex receives every command, including secret bodies, as a command-derived skill. Users invoke `$name`, and the model can also invoke it. The composer owns the Codex invocation policy for commands. Do not set it in `command.toml`, and do not copy it into ordinary skill policies.
 
-Agent-bound specialist commands use `spawn_agent` with the selected agent role, without a command-specific role. Shared `caller-context = true` emits neither the agent persona nor the spawn wrapper. For nested workflows, follow the source body directly or dispatch it from the coordinator. Do not execute a generated launch wrapper inside a worker. Resolve installed instructions through the available catalogue or configured skill roots, not a fixed home path.
-
-Codex does not substitute `$ARGUMENTS` or positional placeholders in these skills. Map the user's accompanying text to the body's declared arguments. New Codex-only reference guidance belongs in a native skill.
+Agent-bound specialist commands use `spawn_agent` with the selected agent role, without a command-specific role. Resolve installed instructions through the available catalogue or configured skill roots, not a fixed home path. New Codex-only reference guidance belongs in a native skill.

@@ -4,3 +4,6 @@ argument-hint = "[agent-name]"
 
 [compose]
 agent = "rosey"
+
+[compose.coordinator]
+before-launch = "If the arguments name no agent, ask the user for the agent name and role before you launch."

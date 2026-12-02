@@ -1,19 +1,20 @@
-# Skill evaluations
+# Skill checks
 
-Capture at least three concrete trigger scenarios before declaring a skill done. Each scenario is one line: a plausible user message and the expected behaviour (load, ignore, or defer to another skill).
+Run the trigger check for a new skill and after any description edit. These are manual checks. Record the queries and results in the change report, and do not commit them.
 
-Template:
+## Trigger check
 
-```markdown
-1. <user message> → load <skill-name>
-2. <user message> → ignore (out of scope)
-3. <user message> → defer to <other-skill>
-```
+1. Write six user messages that do not name the skill: three that should load it, and three near-misses that should not. Aim at least one near-miss at the nearest neighbouring skill.
+2. Run each message once in a fresh session on Claude Code and on Codex. Codex has the smallest catalogue budget.
+3. Pass when each should-load message loads the skill and no near-miss loads it.
+4. On a miss, change the intent categories in the description. Do not add the missed phrase.
 
-Use these to:
+For a skill that collides with a neighbour, run the 20-query loop once (8 to 10 should-load, 8 to 10 near-miss, three runs each), with the Claude Code `skill-creator` plugin or the agentskills.io procedure.
 
-- Sanity-check the description triggers without the agent seeing the body.
-- Spot overlap with adjacent skills.
-- Detect under-triggering (description too narrow) and over-triggering (description too broad).
+## Body check
 
-Re-run the scenarios after any description edit.
+Run one realistic task in a fresh session with the skill and again without it. Keep a rule only if the result changes.
+
+## Catalogue check
+
+Run `/skill-doctor` in Claude Code to see the context cost and use count of each skill. A skill that is never used is a candidate to merge or remove.

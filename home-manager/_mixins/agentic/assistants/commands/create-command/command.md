@@ -2,6 +2,6 @@
 
 Load the `write-command` skill and run its **create** flow.
 
-Command name argument: $ARGUMENTS. Use it if provided; otherwise ask for the name, the target verb, and which provider headers are needed.
+Command name argument: $ARGUMENTS. If it is blank, stop and report that you need the command name and its purpose.
 
-Apply `write-command` end-to-end: form decision, portable structure, headers per provider, argument-hint, side-effect declaration. Do not duplicate that guidance here.
+Apply `write-command` end-to-end: form, body, `command.toml`, arguments, side effects, and client delivery. Do not duplicate that guidance here.

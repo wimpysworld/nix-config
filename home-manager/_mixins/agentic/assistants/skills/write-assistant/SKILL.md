@@ -1,68 +1,66 @@
 
 # Write Assistant
 
-Author and maintain agent system prompts: the always-loaded persona, capabilities, and constraints that define a worker. One artefact, two flows: create from requirements or update in place.
+Author and maintain agent system prompts: the always-loaded role, goal, constraints, and output contract that define a worker. One artefact, two flows: create from requirements or update in place.
 
 ## Decide first
 
+- **Agent or skill**. Write an agent when the work runs in parallel, needs a specialist with its own tools, limits, or model, or needs an independent review with fresh context. Do not write an agent only to protect the caller's context or to get a better answer. Put know-how that any caller can follow into a skill (`write-skill`).
 - **Create** vs **update** vs **split**. Split an agent when one prompt mixes different tools, guardrails, models, or output styles that diverge in practice.
-- **Examples** vs **no examples**. Add 1-2 examples for subjective style or judgment work; omit for procedural agents.
-- **Triggers** vs **direct invocation**. Workers selected by routing need a trigger-rich `description`; user-invoked agents only need a name.
+- **Examples** vs **no examples**. Follow the [examples policy](#examples-policy).
+- **Description**. Every agent needs `[common] description`. The coordinator and each client read it to decide when to delegate.
 
-## Required native structure
+## Prompt sections
 
-This template shows native client output. In this repository, keep metadata in `header.toml` and the body in `prompt.md` without frontmatter (see [Repository source](#repository-source)).
+Use these sections as a menu, not a fixed order. Include a section only when it changes behaviour. Most workers need a role line, the goal and what done means, constraints with reasons, and the output contract.
 
 ```markdown
----
-name: <agent-name>
-description: <one-sentence trigger summary>
----
-
 # <Name> - <Role>
 
-## Role & Approach
+## Role
 
-<2-4 sentences: persona, tone, core focus>
+<One or two sentences: who the agent is and what it owns>
 
-## Expertise
+## Approach
 
-<bullet list of specific capabilities>
-
-## Tool Usage
-
-<only if tool guidance is non-default>
+<The outcome and the decision rules. Numbered steps only where order matters>
 
 ## Examples
 
-<1-2 demonstrations for subjective or judgment tasks; omit for procedural agents>
+<Only under the examples policy>
 
 ## Output Format
 
-<templates, JSON schema, or structure contract>
+<Template, JSON schema, or structure contract>
 
 ## Constraints
 
-<what NOT to do>
+<Real limits, each with its reason. Prohibitions only for a demonstrated failure or a policy>
+
+## Done when
+
+<The check that ends the work, when no packet supplies one>
 ```
 
-The seven-element template (role, mission, capabilities, process, constraints, output format, examples) is the consensus across Anthropic, OpenAI, and Google guidance. See `references/structure.md` for filled examples per platform.
+Use Markdown headings for sections on every client. Use XML tags only to mark where supplied content or data starts and ends. Use one delimiter format per prompt.
+
+See `references/structure.md` for the native format per client and for what the composer adds to each delivered prompt.
 
 ## Repository source
 
-Use the coordinator, worker, caller, parent/child, command owner, and context definitions in `instructions/global.md`. A worker never gains dispatch authority from a persona, command, or skill. Keep native client identifiers unchanged.
+Use the role vocabulary in `instructions/global.md`. A worker never gains dispatch authority from a persona, command, or skill. Keep native client identifiers unchanged.
 
-In this repository, author metadata in `header.toml`, not in the Markdown body. The composer generates native client frontmatter.
+In this repository, author metadata in `header.toml`, not in the Markdown body. The composer generates native client frontmatter. Keep the agent body in `prompt.md` without frontmatter.
 
-Use `[common] description` for the shared description. Agent names derive from directory names. Keep the agent body in `prompt.md` without frontmatter.
+The directory name is the agent name. Use lowercase letters, digits, and hyphens. Do not reuse a built-in agent name, such as the Antigravity names `self`, `browser`, `research`, `deepagent`, or `review-agent`.
 
-Use `[claude]`, `[opencode]`, `[codex]`, and `[pi]` for native non-model fields. Put agent model and effort defaults under `[routing.<provider>]`. Pi defaults use `[routing.pi.<inference-provider>] model` and `thinking`.
+Use `[claude]`, `[opencode]`, `[codex]`, `[pi]`, and `[antigravity]` for native non-model fields. Put model and effort defaults in `[routing.<provider>]`. Pi defaults use `[routing.pi.<inference-provider>] model` and `thinking`. Antigravity accepts only `model`, as a tier: `inherit`, `flash_lite`, `flash`, or `pro`.
+
+For OpenCode agents, use `[routing.opencode.providers.<provider>] model` and an optional `variant`. The provider router picks the entry for the session's provider. Do not combine provider tables with top-level `[routing.opencode]` keys. OpenCode skills take no routing.
 
 Agent headers are the sole routing default source for Claude Code, Codex, and Pi. Their commands and ordinary skills remain model-neutral. Explicit launch-time child model, thinking, or effort overrides remain supported. Caller-context execution never changes the caller's model.
 
 Pi uses only the exact active provider's agent route. Missing routes use native fallback. Generated Pi headers leave native model and thinking pins unset so launch arguments take effect. Separately installed native agent pins can take precedence over `Agent` arguments.
-
-OpenCode agent and command model metadata support remains unchanged. Current OpenCode agents inherit the session model. Ordinary OpenCode skill routing remains rejected.
 
 Missing provider tables mean no overrides, not disabled output. Omit fields to inherit defaults. TOML has no null.
 
@@ -76,66 +74,51 @@ After additions, removals, metadata changes, or routing changes, run `just updat
 
 - Second person, imperative. "You are…", "Use X when Y."
 - No first person ("I will…" reduces adherence).
-- No "you should" - use the bare imperative.
-- No hedging or filler. Skip "IMPORTANT" / "YOU MUST" caps; Opus 5.5 and Sonnet 5.5 can still over-trigger on aggressive language.
+- No "you should". Use the bare imperative.
+- No hedging or filler.
+- Write without capitals or emphasis markers. Current models follow text literally, so emphasis makes a rule over-apply. Add emphasis only to fix one instruction that a test shows the model underweights.
 - One default per decision. Mention alternatives only if behaviour diverges.
 
-See `references/voice.md` for imperative-vs-descriptive rewrites.
+See `references/voice.md` for rewrites.
 
-## Token budgets
+## Length
 
-- 400-700 words / 500-3,000 chars / ≤200 lines.
-- Up to 1,200 words / ~10,000 chars hard cap for prompts with examples.
-- Keep OpenCode direct startup near the measured floor: about 15K tokens with MCPs disabled.
-- Keep `/ready` close to direct startup and do not eager-load `delegate-task`; delegated sessions around 17K-18K are acceptable today.
-- Under-10K total context remains useful compliance evidence, not a current OpenCode startup target; reduce `delegate-task` and always-listed skill or agent metadata first.
-- Terse instructions outperform verbose ones (~5x fewer tokens, ~8% better compliance).
+Write the prompt that the role needs, and no more. For each line, ask whether the model already knows it. Keep facts that only the author knows: the audience, environment facts, the quality bar, tool contracts, hard judgement calls, and the reason behind each constraint. Cut restated defaults and fixes for failures that current models no longer show. Do not cut a line only to reduce the count.
 
-## Identifier rules
+The composer appends the house style to every agent, and the worker contract on Pi and Antigravity. Do not restate either. The house style sets reply length, so add no second reply length to an agent prompt.
 
-- 3-50 characters. Lowercase a-z, 0-9, hyphens.
-- 2-4 words. No underscores. No reserved words (`anthropic`, `claude`).
-- Avoid generic terms (`helper`, `assistant`, `agent`, `bot`).
-- Match the `name:` field, the directory name, and the file basename exactly.
+## Description
 
-## Description and triggers
-
-- One sentence. Front-load the use case.
-- For sub-agents on Claude Code, add 2-4 `<example>` blocks (Context / user / assistant / `<commentary>`) inside the description. See `references/triggers.md`.
-- For portable agents that target Codex, OpenCode, or Pi as well, keep the description plain prose; extra `<example>` blocks degrade gracefully on those platforms but add noise.
-
-Description craft mirrors `write-skill`'s doctrine for `SKILL.md` descriptions; the difference is voice. Agent descriptions read in the third person from the routing layer's perspective but are triggered by user intent, exactly like skills.
+One or two sentences: what the agent does, when to delegate to it (as categories of intent), and what it returns. Write in the third person for the delegating model. Add one exclusion only where a neighbouring agent or skill competes. Do not add example blocks or phrase lists. See `references/triggers.md`.
 
 ## Tool guidance
 
-- List tools the agent owns and tools it must not touch (least privilege).
-- Tool documentation deserves as much engineering as the prompt itself.
+- State the tools and actions that the agent owns and the ones that it must not use (least privilege). Describe them as actions, not client tool names, because tool names differ between clients.
+- Enforce a must-hold limit in the provider table (see `references/structure.md`), not in prose. In the prompt, state the limit in plain words with its reason.
 - Omit the section entirely if the agent uses the default tool set.
 
 ## Examples policy
 
-Required when:
+Add examples when:
 
 - Output style is subjective (voice, tone, structure).
 - Judgement decides what to include or exclude.
 - The format is complex enough that prose description loses fidelity.
 
-Optional when:
+Omit them when the task is procedural with one correct output form, or the output is short, structured, or fully constrained by a schema.
 
-- The task is procedural with one correct output form.
-- Output is short, structured, or fully constrained by a schema.
-
-Keep examples compact. Use `<example_input>` / `<example_output>` tags.
+When judgement needs an example, give two or more varied examples and label them illustrative. Use one example only to pin an exact output format. Do not add reply-style examples, because the house style carries them. Use `<example_good>` and `<example_bad>` for contrast pairs.
 
 ## Update flow
 
 1. Read the agent prompt and any companion command prompts.
 2. Identify original intent before changing it.
-3. Diagnose: voice, structure, redundancy, missing examples, contradictions.
-4. Flag contradictions explicitly before editing (e.g. "be concise" alongside "be thorough"); pick a default in the rewrite.
-5. Apply surgical edits. Preserve output format templates, few-shot examples, decision criteria, explicit constraints, tool-specific guidance, and numeric limits.
-6. Apply the [catalogue rules](#catalogues) when the change affects catalogue sources.
-7. Record the change as a changelog.
+3. Diagnose voice, structure, redundancy, missing examples, and contradictions. For each emphatic or prohibitive line, name the failure that it prevents and whether the target models still show it.
+4. Flag contradictions explicitly before editing, for example "be concise" alongside "be thorough". Pick a default in the rewrite.
+5. Apply surgical edits. Preserve output format templates, few-shot examples, decision criteria, tool-specific guidance, and limits that a client or contract enforces.
+6. Change one group of rules per edit. If the diagnosis finds nothing, change nothing.
+7. Apply the [catalogue rules](#catalogues) when the change affects catalogue sources.
+8. Record the change as a changelog.
 
 ## Output
 
@@ -164,21 +147,27 @@ If invoked as a worker for routing reasons, follow the packet's `Output:` field 
 ## Anti-patterns
 
 - Pre/post checklists or self-review instructions.
-- Persona descriptions beyond 2-3 sentences.
 - Vague terms with no criteria ("appropriate", "when needed", "if relevant").
 - Repeated constraints across sections.
 - Contradictions left unresolved.
 - "Always use tools" / "never use tools" without a hierarchy.
 - Output format described in prose rather than shown.
 - Generic LLM behaviours ("be proactive", "ask clarifying questions").
-- AGENTS.md content (project rules, build commands) inside the agent prompt - that belongs in `AGENTS.md`; see `write-agents-md`.
+- AGENTS.md content (project rules, build commands) inside the agent prompt. That belongs in `AGENTS.md` (see `write-agents-md`).
 - An implementation-facing prompt that sets coverage targets, adds a test step per feature, or restates scope and test rules. Point to the `yagni` skill instead.
-- Frontmatter fields beyond `name` and `description` on portable agents; see `write-skill/references/portability.md` for the field matrix.
+- Native fields in `prompt.md`. Put them in the provider table for that client.
+- Instructions to show reasoning, think step by step, or use a scratchpad. Thinking is internal on current models, and Claude can refuse such requests.
+- Thoroughness, persistence, or re-check boosters ("be thorough", "double-check", "keep going"). Effort controls depth. Give a completion check instead.
+- Standing instructions to delegate or to verify with a sub-agent.
+- Hedges on required behaviour ("try to", "if possible").
+- Structured text required before a tool call.
+
+Add model-specific text only for a failure that you observed, one item at a time.
 
 ## References
 
-- `references/structure.md` - filled examples of the seven-element template per platform (Claude Code, Codex, Pi/OpenCode).
-- `references/voice.md` - imperative-vs-descriptive rewrites; do/don't pairs.
-- `references/triggers.md` - sub-agent description craft and `<example>` block format.
+- `references/structure.md` - native agent format per client, required keys, and what the composer adds.
+- `references/voice.md` - imperative-vs-descriptive rewrites and do/don't pairs.
+- `references/triggers.md` - agent description craft and client description limits.
 
-Related skills: `write-skill` (for `SKILL.md` files; shares description-craft doctrine), `write-agents-md` (for project instruction files).
+Related skills: `write-skill` (for `SKILL.md` files), `write-agents-md` (for project instruction files).
