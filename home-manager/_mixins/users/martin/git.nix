@@ -48,6 +48,8 @@ lib.mkIf (noughtyLib.isUser [ "martin" ]) {
             allowedSignersFile = "${config.home.homeDirectory}/.ssh/allowed_signers";
           };
         };
+        # Sign commits but not tags, so tag creation needs no signing key.
+        tag.gpgSign = false;
         user = {
           email = "code@wimpress.io";
           name = "Martin Wimpress";
