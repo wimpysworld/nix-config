@@ -8,6 +8,8 @@
 #   VERSION    version or short revision the update moved to
 #   FILES      space-separated list of files to stage
 #   GH_TOKEN   token with permission to push and open pull requests
+#   NOTE       optional text appended to the pull request body
+#   AUTO_MERGE set to false to leave the pull request for a manual merge
 set -euo pipefail
 
 BRANCH_VERSION=$VERSION
@@ -44,12 +46,16 @@ PR_URL=$(gh pr create \
   --title "chore(${PKG_ID}): update to ${VERSION}" \
   --body "Automated ${PKG_NAME} update to ${VERSION}.
 
-Changelog: ${CHANGELOG}" \
+Changelog: ${CHANGELOG}${NOTE:+
+
+${NOTE}}" \
   --label "dependencies,automated")
 
 echo "📋 Created PR: ${PR_URL}"
 
 PR_NUMBER=$(echo "$PR_URL" | grep -o '[0-9]*$')
-if ! gh pr merge --auto --squash "$PR_NUMBER"; then
+if [[ "${AUTO_MERGE:-true}" == "false" ]]; then
+  echo "⏸️  Auto-merge left off for ${PR_NUMBER}: ${NOTE:-manual review requested}"
+elif ! gh pr merge --auto --squash "$PR_NUMBER"; then
   echo "::warning::Pull request ${PR_NUMBER} was created, but auto-merge could not be enabled"
 fi

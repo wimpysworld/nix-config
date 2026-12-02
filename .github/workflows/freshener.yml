@@ -53,6 +53,9 @@ jobs:
           - id: moltis
             name: Moltis
             changelog: https://github.com/moltis-org/moltis/releases
+          - id: modern-web-guidance
+            name: Modern Web Guidance
+            changelog: https://github.com/GoogleChrome/modern-web-guidance/releases
           - id: herdr-ctx-bar
             name: Herdr Context Bar
             changelog: https://github.com/pdalinis/herdr-ctx-bar/releases
@@ -104,4 +107,6 @@ jobs:
           CHANGELOG: ${{ matrix.changelog }}
           VERSION: ${{ steps.update.outputs.version }}
           FILES: ${{ steps.update.outputs.files }}
+          NOTE: ${{ steps.update.outputs.note }}
+          AUTO_MERGE: ${{ steps.update.outputs.automerge }}
         run: .github/freshener/open-pr.sh
