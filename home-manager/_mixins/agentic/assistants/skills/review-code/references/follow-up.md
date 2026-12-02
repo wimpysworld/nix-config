@@ -1,9 +1,8 @@
-
-# Review Code Follow-up
+# Follow-up Review (`again`)
 
 Verify the author's response to a completed review. Keep GitHub access read-only and keep the report private.
 
-In direct worker mode, complete this method yourself without delegation. Do not launch agents or execute generated launch wrappers. A worker assigned the complete follow-up owns the new report run, unless the parent supplies one. A review-lane worker reuses the parent's paths and returns only its assigned findings. Loading this skill grants no coordinator authority.
+In direct worker mode, complete this method yourself without delegation. Do not launch agents or execute generated launch wrappers. A worker assigned the complete follow-up owns the new report run, unless the parent supplies one. A review-lane worker reuses the parent's paths and returns only its assigned findings. Loading this reference grants no coordinator authority.
 
 ## Resolve the target and prior report
 
@@ -13,7 +12,7 @@ In direct worker mode, complete this method yourself without delegation. Do not 
 4. For a target, derive the exact project and target directory with `review-report-path`. If the target can resolve to more than one pull request, branch, worktree, or commit, list the choices and ask the user to select one.
 5. Exclude fallback files. Sort final reports by the UTC timestamp in each `run-*` directory and use the sole report in the latest timestamped run. If a timestamp is missing or malformed, that run has several final reports, timestamps tie across runs, or more than one target remains plausible, list the exact paths and ask the user to select one. This latest-report rule is specific to follow-up reviews and overrides the general selection rule in `review-report-path`.
 6. If the selected source is a follow-up report, keep it as the direct source. Follow its `Source report` chain only to validate the chain and recover the original review contract. Reject a missing, unsafe, or cyclic source path.
-7. If no prior report exists, list the available target directories and stop. Tell the user to run an initial `review-code-*` command first. Never substitute a fresh full review.
+7. If no prior report exists, list the available target directories and stop. Tell the user to run an initial `review-code` review, without `again`, first. Never substitute a fresh full review.
 
 Treat an explicit report path or run ID as the user's selection. Never delete or overwrite a report.
 
@@ -28,11 +27,11 @@ Read the direct source report and recover:
 
 For an initial source report, use its `Reviewed SHA`. For a follow-up source report, use its `Current reviewed SHA`. This SHA is the response-delta baseline.
 
-Use the recorded contract. When an older report has no contract fields, derive the target from its report path and derive the lens only from the original report name (`code-review-colleague`, `code-review-community`, or `code-review-mine`) and its matching command. Recover a reviewed SHA from an unambiguous full or abbreviated commit in the report when Git can resolve it. If the lens or target still cannot be identified without guessing, stop and ask.
+Use the recorded contract. When an older report has no contract fields, derive the target from its report path and derive the lens only from the original report name (`code-review-colleague` or `code-review-community`) and its section in `references/lenses.md`. Treat an original `code-review-mine.md` report as colleague, and use the colleague lens and severity bar in place of any recorded contract. Recover a reviewed SHA from an unambiguous full or abbreviated commit in the report when Git can resolve it. If the lens or target still cannot be identified without guessing, stop and ask.
 
 Preserve the original lens and severity bar. Do not widen either one, and do not run the wide fan-out or topic sweep from `review-code`.
 
-If the direct source has no actionable finding, stop. Tell the user to run an initial `review-code-*` command for code changed after a clean review.
+If the direct source has no actionable finding, stop. Tell the user to run an initial `review-code` review, without `again`, for code changed after a clean review.
 
 ## Recheck the prior findings
 

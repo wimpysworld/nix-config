@@ -1,8 +1,38 @@
-## Review Community Code
+# Review Lenses
 
-Review target: $ARGUMENTS. Accepts a pull request, a branch, a worktree, or a commit. Defaults to the current worktree when blank.
+Each lens sets the context, the lens and the severity bar for one review. Record the lens name, the lens and the severity bar in the report contract fields.
 
-Load the `review-code` skill in direct worker mode. Do not launch agents or execute generated launch wrappers. Pass `code-review-community` as the `<review-name>` for the report filename.
+## Colleague
+
+Report name: `code-review-colleague.md`.
+
+### Context
+
+These are the user's own changes or colleagues' pull requests at work. The review can be posted publicly under the user's name, so their professional credibility rides on every finding. Precision matters more than coverage.
+
+### Lens
+
+Actual defects only:
+
+- Correctness bugs and logic errors
+- Security vulnerabilities
+- Data loss
+- Concurrency faults
+- Error-handling gaps that bite in production
+- Behavioural regressions
+
+### Severity Bar
+
+Report nothing that is not a defect.
+
+- No style, naming, formatting, or comment wording.
+- No optional suggestions. No "consider" or "you might want to". No nits.
+- An empty finding list is a good outcome. Report it plainly; never pad it.
+- If the only thing to say is that the change looks correct, say exactly that.
+
+## Community
+
+Report name: `code-review-community.md`.
 
 ### Context
 

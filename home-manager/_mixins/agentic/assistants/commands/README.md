@@ -64,10 +64,6 @@ Claude Code, OpenCode, Pi, and Antigravity use `/name`. Codex uses manual-only `
 | [prune-tasks](./prune-tasks/command.toml) | Cancel or defer Linear tasks that no longer recur | penfold | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [ready](./ready/command.toml) | Get ready 🌱 | Unset | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [reflect](./reflect/command.toml) | Reflect on the session and suggest tooling changes 💭 | Unset | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
-| [review-code-again](./review-code-again/command.toml) | Review Code Again 🔁 | donatello | public | Task worker: donatello | Native subagent: donatello | spawn_agent: donatello | Agent worker: donatello | invoke_subagent: donatello |
-| [review-code-colleague](./review-code-colleague/command.toml) | Review Colleague Code 🔍 | donatello | public | Task worker: donatello | Native subagent: donatello | spawn_agent: donatello | Agent worker: donatello | invoke_subagent: donatello |
-| [review-code-community](./review-code-community/command.toml) | Review Community Code 🛡️ | donatello | public | Task worker: donatello | Native subagent: donatello | spawn_agent: donatello | Agent worker: donatello | invoke_subagent: donatello |
-| [review-code-mine](./review-code-mine/command.toml) | Review My Code 🪞 | donatello | public | Task worker: donatello | Native subagent: donatello | spawn_agent: donatello | Agent worker: donatello | invoke_subagent: donatello |
 | [review-task](./review-task/command.toml) | Review Task 🔬 | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |
 | [review-web-interface](./review-web-interface/command.toml) | Review web interface code | morph | public | Task worker: morph | Native subagent: morph | spawn_agent: morph | Agent worker: morph | invoke_subagent: morph |
 | [triage-tasks](./triage-tasks/command.toml) | Triage Tasks 🗂️ | penfold | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
@@ -289,26 +285,6 @@ Only description overrides and nonempty argument hints are shown. When any clien
 | [reflect](./reflect/command.toml) | codex | Same as common | Unset |
 | [reflect](./reflect/command.toml) | pi | Same as common | [focus] |
 | [reflect](./reflect/command.toml) | antigravity | Same as common | Unset |
-| [review-code-again](./review-code-again/command.toml) | claude | Same as common | [target\|report] |
-| [review-code-again](./review-code-again/command.toml) | opencode | Same as common | [target\|report] |
-| [review-code-again](./review-code-again/command.toml) | codex | Same as common | Unset |
-| [review-code-again](./review-code-again/command.toml) | pi | Same as common | [target\|report] |
-| [review-code-again](./review-code-again/command.toml) | antigravity | Same as common | Unset |
-| [review-code-colleague](./review-code-colleague/command.toml) | claude | Same as common | [pr\|branch\|worktree\|commit] |
-| [review-code-colleague](./review-code-colleague/command.toml) | opencode | Same as common | [pr\|branch\|worktree\|commit] |
-| [review-code-colleague](./review-code-colleague/command.toml) | codex | Same as common | Unset |
-| [review-code-colleague](./review-code-colleague/command.toml) | pi | Same as common | [pr\|branch\|worktree\|commit] |
-| [review-code-colleague](./review-code-colleague/command.toml) | antigravity | Same as common | Unset |
-| [review-code-community](./review-code-community/command.toml) | claude | Same as common | [pr\|branch\|worktree\|commit] |
-| [review-code-community](./review-code-community/command.toml) | opencode | Same as common | [pr\|branch\|worktree\|commit] |
-| [review-code-community](./review-code-community/command.toml) | codex | Same as common | Unset |
-| [review-code-community](./review-code-community/command.toml) | pi | Same as common | [pr\|branch\|worktree\|commit] |
-| [review-code-community](./review-code-community/command.toml) | antigravity | Same as common | Unset |
-| [review-code-mine](./review-code-mine/command.toml) | claude | Same as common | [pr\|branch\|worktree\|commit] |
-| [review-code-mine](./review-code-mine/command.toml) | opencode | Same as common | [pr\|branch\|worktree\|commit] |
-| [review-code-mine](./review-code-mine/command.toml) | codex | Same as common | Unset |
-| [review-code-mine](./review-code-mine/command.toml) | pi | Same as common | [pr\|branch\|worktree\|commit] |
-| [review-code-mine](./review-code-mine/command.toml) | antigravity | Same as common | Unset |
 | [review-task](./review-task/command.toml) | claude | Same as common | [issue-or-file] |
 | [review-task](./review-task/command.toml) | opencode | Same as common | Unset |
 | [review-task](./review-task/command.toml) | codex | Same as common | Unset |

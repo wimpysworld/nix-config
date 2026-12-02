@@ -73,12 +73,6 @@ class SkillFileTests(unittest.TestCase):
             for filename in ("command.toml", "command.md"):
                 path = f"commands/{name}/{filename}"
                 files[path] = (ASSISTANTS / path).read_text()
-        for suffix in ("community", "colleague", "mine", "again"):
-            name = f"review-code-{suffix}"
-            cases[name] = ("donatello", "worker", False)
-            for filename in ("command.toml", "command.md"):
-                path = f"commands/{name}/{filename}"
-                files[path] = (ASSISTANTS / path).read_text()
         for agent in ("garfield", "donatello"):
             for filename in ("header.toml", "prompt.md"):
                 path = f"agents/{agent}/{filename}"
@@ -308,30 +302,6 @@ class SkillFileTests(unittest.TestCase):
                             self.assertNotIn("If another agent launched you, you are a worker.", child_task)
                         else:
                             self.assertIn("If another agent launched you, you are a worker.", child_task)
-                        if selection == "donatello":
-                            skill = (
-                                "review-code-follow-up"
-                                if name == "review-code-again"
-                                else "review-code"
-                            )
-                            self.assertIn(
-                                f"Load the `{skill}` skill in direct worker mode.",
-                                child_task,
-                            )
-                            self.assertIn(
-                                "Do not launch agents or execute generated launch wrappers.",
-                                child_task,
-                            )
-                            self.assertNotIn("model", native)
-                            if platform not in ("codex", "antigravity"):
-                                hint = (
-                                    "[target|report]"
-                                    if name == "review-code-again"
-                                    else "[pr|branch|worktree|commit]"
-                                )
-                                self.assertEqual(native["argument-hint"], hint)
-                            else:
-                                self.assertNotIn("argument-hint", native)
                         if selection == "garfield":
                             self.assertNotIn("model", native)
                             self.assertNotIn("argument-hint", native)
@@ -390,8 +360,8 @@ class SkillFileTests(unittest.TestCase):
         ):
             self.assertIn(instruction, fanout)
         community = (
-            ASSISTANTS / "commands/review-code-community/command.md"
-        ).read_text()
+            ASSISTANTS / "skills/review-code/references/lenses.md"
+        ).read_text().split("## Community", 1)[1]
         for threat in (
             "All of equal weight",
             "obfuscated logic",
@@ -407,7 +377,9 @@ class SkillFileTests(unittest.TestCase):
         self.assertNotIn("dibble", community)
 
     def test_follow_up_keeps_direct_execution_and_delta_only_contract(self):
-        follow_up = (ASSISTANTS / "skills/review-code-follow-up/SKILL.md").read_text()
+        follow_up = (
+            ASSISTANTS / "skills/review-code/references/follow-up.md"
+        ).read_text()
         for instruction in (
             "In direct worker mode, complete this method yourself without delegation",
             "Do not launch agents or execute generated launch wrappers",

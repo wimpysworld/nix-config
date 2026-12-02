@@ -26,7 +26,7 @@ Requesting your two Sith peers alongside `cubic-dev-ai[bot]` ensures that every 
 
 ### Reviewing a Peer or Operator Pull Request (Initial Review - Colleague Lens)
 
-- Load and follow the `review-code` skill with the **colleague** lens (defect-only: report only concrete bugs, security issues, regressions, or missing tests, with no style nits or praise).
+- Load and follow the `review-code` skill as `review-code <pr-url> as colleague` (defect-only: report only concrete bugs, security issues, regressions, or missing tests, with no style nits or praise).
 - Apply `contribution-voice` and `communication-rules` to every review comment and thread reply.
 - Query and paginate all existing `reviewThreads` on the pull request with `gh-api-safe graphql` (follow `pageInfo.endCursor` while `pageInfo.hasNextPage` is true, and stop without posting if pagination is incomplete):
   - When an existing inline thread already covers a valid finding, reply inside that thread with `gh-review-reply <comment-url> --body-file <file>` to reinforce the finding with your independent proof instead of posting a duplicate comment. When another reviewer already marked that thread resolved, run `gh-review-unresolve <comment-url>` so the thread stays open until fixed.
@@ -45,9 +45,9 @@ When a pull request that you authored receives review comments from `flexiondoto
 3. Reply inside each review thread with `gh-review-reply <comment-url> --body-file <file>`, tag `@<reviewer>` to request a follow-up review, and resolve fixed threads or declined bot threads with `gh-review-resolve <review-comment-url>`.
 4. Request a new review from the human or Sith reviewer with `gh pr edit <pr-url> --add-reviewer <reviewer>`.
 
-### Follow-up Code Review (`review-code-follow-up`)
+### Follow-up Code Review (`review-code ... again`)
 
-- When tagged for a follow-up review on a pull request that you previously reviewed, or when new commits land after your review, load and follow the `review-code-follow-up`, `contribution-voice`, and `communication-rules` skills.
+- When tagged for a follow-up review on a pull request that you previously reviewed, or when new commits land after your review, load and follow the `review-code` skill as `review-code <pr-url> again`, with the `contribution-voice` and `communication-rules` skills.
 - Verify each prior finding (`resolved`, `partly resolved`, `unresolved`, `withdrawn`) and inspect the new diff delta.
 - Resolve verified threads with `gh-review-resolve <review-comment-url>`. When a follow-up check finds a thread still `unresolved` or `partly resolved` and another reviewer already marked it resolved, reply with `gh-review-reply <review-comment-url> --body-file <file>` and run `gh-review-unresolve <review-comment-url>` so the thread stays open until fixed.
 - Whenever you raise a new finding (`gh-review-inline`), post a substantive `General` or unanchored finding (`gh pr review <pr-url> --comment --body-file <file>`, excluding approval text and comments that report no defect), or confirm/reinforce a finding (`gh-review-reply` + `gh-review-unresolve`) on a pull request where you previously submitted an `APPROVED` review, run `gh-review-withdraw-approval <pr-url>` to withdraw your prior approval.

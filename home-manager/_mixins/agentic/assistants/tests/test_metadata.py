@@ -582,13 +582,6 @@ skills = false
             with self.subTest(caller_context_command=name):
                 self.assertTrue(result[name]["callerContext"])
         self.assertFalse(result["create-agents-md"]["callerContext"])
-        for suffix in ("community", "colleague", "mine", "again"):
-            name = f"review-code-{suffix}"
-            with self.subTest(review_command=name):
-                command = result[name]
-                self.assertIsNone(command["owner"])
-                self.assertFalse(command["callerContext"])
-                self.assertEqual(command["selected"], "donatello")
         for name, command in result.items():
             with self.subTest(command=name):
                 if command["callerContext"]:

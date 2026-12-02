@@ -189,9 +189,7 @@ The generated [command catalogue](commands/README.md) lists descriptions, associ
 
 After additions, removals, metadata changes, or routing changes, run `just update-assistant-catalogue`, then `just check-assistant-catalogue`. These shared recipes update and check all three catalogues. Edit the source metadata, not generated rows. Never decrypt bodies for catalogue generation.
 
-The four commands `review-code-community`, `review-code-colleague`, `review-code-mine`, and `review-code-again` each launch one Donatello worker. Donatello completes the review directly without further agent launches.
-
-The shared `review-code` skill supports direct worker mode and coordinator mode. Coordinator mode retains fan-out and selective verification. The `review-code-follow-up` skill keeps its prior-report and response-delta scope in direct worker mode. A complete-review worker allocates one exclusive report run when none is supplied. Review-lane workers reuse their parent's paths.
+The `review-code` skill is the single entry point for code review. It takes a target and the optional `as <lens>`, `with <agent>`, and `again` arguments. It supports direct worker mode and coordinator mode. Coordinator mode retains fan-out, delegation of a complete review to one Donatello worker, and selective verification. Only the coordinator runs `with <agent>`, because the worker guard blocks workers from starting agent command-line interfaces. The `again` follow-up review keeps its prior-report and response-delta scope. A complete-review worker allocates one exclusive report run when none is supplied. Review-lane workers reuse their parent's paths.
 
 `make-commit`, `make-pr`, `draft-commit-message`, and `draft-pr-message` run in the caller's context and inherit the caller's model. Only the coordinator can delegate a commit to Garfield for a large staged diff that the session did not author.
 

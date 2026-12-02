@@ -1,6 +1,0 @@
-[common]
-description = "Review Code Again 🔁"
-argument-hint = "[target|report]"
-
-[compose]
-agent = "donatello"
