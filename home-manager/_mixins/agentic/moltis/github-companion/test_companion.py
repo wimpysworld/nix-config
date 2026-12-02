@@ -8872,9 +8872,9 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         linear_stub = StubLinearSyncClient()
         replies_by_sha = {
             "sha_b_lines": "LANE_B_VERDICT: ready-to-merge\nSUMMARY: Clean refactor with full test coverage.",
-            "sha_b_files": "LANE_B_VERDICT: needs-decision\nSUMMARY: Alters public CLI options across six modules.",
+            "sha_b_files": "LANE_B_VERDICT: needs-decision\nSUMMARY: Accept public CLI option changes across six modules?\nDetail stays in Linear.",
             "sha_b_sens": "LANE_B_VERDICT: ready-to-merge\nSUMMARY: Safe flake input adjustment.",
-            "sha_b_excl": "LANE_B_VERDICT: needs-decision\nSUMMARY: Excluded repo requires maintainer review.",
+            "sha_b_excl": "LANE_B_VERDICT: needs-decision\nSUMMARY: Merge this change to an excluded repository?",
         }
 
         def skrye_reply(meta: dict[str, str], _params: dict) -> str:
@@ -8912,7 +8912,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         self.assertEqual(len(self.httpd.telegram_requests), 1)
         self.assertEqual(
             self.httpd.telegram_requests[0]["body"]["text"],
-            f"🧑‍⚖️ {lin_files_url} - {repo}#{pr_files}: feat: touch six modules",
+            f"🧑‍⚖️ {lin_files_url} - {repo}#{pr_files}: feat: touch six modules - Accept public CLI option changes across six modules?",
         )
         self.assertEqual((store.get_thread_state(companion.make_pr_key(repo, pr_files)) or {}).get("decision_notified_sha"), "sha_b_files")
         self.assertIsNone((store.get_thread_state(companion.make_pr_key(repo, pr_lines)) or {}).get("decision_notified_sha"))
@@ -8935,7 +8935,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         self.assertEqual(len(self.httpd.telegram_requests), 2)
         self.assertEqual(
             self.httpd.telegram_requests[1]["body"]["text"],
-            f"🧑‍⚖️ {lin_excl_url} - {excluded_repo}#{pr_excluded}: docs: update nix-config readme",
+            f"🧑‍⚖️ {lin_excl_url} - {excluded_repo}#{pr_excluded}: docs: update nix-config readme - Merge this change to an excluded repository?",
         )
         self.assertEqual((store.get_thread_state(companion.make_pr_key(excluded_repo, pr_excluded)) or {}).get("decision_notified_sha"), "sha_b_excl")
 
@@ -13607,6 +13607,27 @@ class OperatorDigestTests(GithubCompanionTestBase):
         self.assertIn("wimpysworld/tailor v1.2.4", text)
         self.assertIn("Dead-lettered items (12):", text)
         self.assertIn("+2 more", text)
+
+    def test_format_operator_digest_shows_decision_question(self) -> None:
+        # The digest must tell Martin what to decide, from the description's Decision needed block only.
+        description = (
+            "Source: [wimpysworld/tailor#7](https://github.com/wimpysworld/tailor/issues/7)\n\n"
+            "## Decision needed\n\n"
+            "**Question:** Merge the new --force flag?\n- **Recommended:** Merge - users get the flag now.\n\n"
+            "## Executive Summary\n\n**Question:** not this one\n"
+        )
+        text = companion.format_operator_digest(
+            date_str="2026-04-01",
+            ready_to_merge=[{"identifier": "WW-8", "title": "Clean", "estimate": 1, "description": "**Question:** stray"}],
+            needs_decision=[{"identifier": "WW-7", "title": "Add flag", "estimate": 2, "description": description}],
+            first_time_prs=[],
+            signoff_issues=[],
+            security_releases=[],
+            dead_letter_keys=[],
+        )
+        self.assertIn("- [S] WW-7: Add flag\n  Question: Merge the new --force flag?", text)
+        self.assertNotIn("not this one", text)
+        self.assertNotIn("stray", text)
 
     def test_schedule_skrye_only_weekend_skip_quiet_monday_and_dedup(self) -> None:
         linear_stub = StubLinearSyncClient()

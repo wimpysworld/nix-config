@@ -1024,6 +1024,19 @@ def _estimate_sort_key(item: dict) -> tuple[int, str, str]:
     return (est_rank, ident, title)
 
 
+_DECISION_SECTION_RE = re.compile(r"^##\s+Decision needed\s*$(.*?)(?=^##\s|\Z)", re.IGNORECASE | re.MULTILINE | re.DOTALL)
+_DECISION_QUESTION_RE = re.compile(r"^\s*\*\*Question:\*\*\s*(.+?)\s*$", re.MULTILINE)
+
+
+def extract_decision_question(description: object) -> str:
+    """Return the one-line `**Question:**` from a Linear description's `## Decision needed` block, or ''."""
+    if not isinstance(description, str):
+        return ""
+    section = _DECISION_SECTION_RE.search(description)
+    question = _DECISION_QUESTION_RE.search(section.group(1)) if section else None
+    return " ".join(question.group(1).split()) if question else ""
+
+
 def format_operator_digest(
     *,
     date_str: str,
@@ -1066,6 +1079,8 @@ def format_operator_digest(
             url = str(item.get("url") or "").strip()
             label = f"[{size}] {ident}: {title}" if ident else f"[{size}] {title}"
             lines.append(f"- {label} ({url})" if url else f"- {label}")
+            if question := extract_decision_question(item.get("description")):
+                lines.append(f"  Question: {question}")
         if len(ordered) > 10:
             lines.append(f"- +{len(ordered) - 10} more")
 
@@ -7869,6 +7884,7 @@ class GithubCompanionRunner:
         title: str,
         head_sha: str,
         current_ms: int,
+        question: str = "",
     ) -> dict | None:
         clean_key = str(pr_key or "").strip()
         clean_url = str(linear_url or "").strip()
@@ -7879,7 +7895,8 @@ class GithubCompanionRunner:
         if entry.get("decision_notified_sha") == clean_sha:
             return None
         clean_title = " ".join(str(title or entry.get("title") or "").splitlines()).strip() or f"{repo}#{number}"
-        msg = f"🧑‍⚖️ {clean_url} - {repo}#{number}: {clean_title}"
+        clean_question = " ".join(str(question or "").split())
+        msg = f"🧑‍⚖️ {clean_url} - {repo}#{number}: {clean_title}" + (f" - {clean_question}" if clean_question else "")
         sent, err = self.execution_coordinator._send_telegram_safe(msg)
         if not sent:
             return None
@@ -8604,6 +8621,7 @@ class GithubCompanionRunner:
                 title=title,
                 head_sha=head_sha,
                 current_ms=current_ms,
+                question=next(iter(lane_b_summary.splitlines()), ""),
             )
             if ping is not None:
                 notifications.append(ping)
