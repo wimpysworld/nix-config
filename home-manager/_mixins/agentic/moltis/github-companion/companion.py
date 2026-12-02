@@ -32,6 +32,7 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
 import linear_sync
+import release_flow
 import shadow_eval
 import shadow_report
 
@@ -140,7 +141,7 @@ TEAM_LABEL_TRIGGER_REASONS: dict[str, str] = {
     "team:review": "team_review",
 }
 MODEL_FAMILY_BY_AGENT: dict[str, str] = {"skrye": "gemini", "zannah": "gemini", "traya": "gpt"}
-LINEAR_ISSUE_DISPATCH_KINDS = frozenset({"linear_triage_research", "linear_todo_implement", "linear_operator_comment"})
+LINEAR_ISSUE_DISPATCH_KINDS = frozenset({"linear_triage_research", "linear_todo_implement", "linear_operator_comment", "release_version_bump"})
 LINEAR_PR_DISPATCH_KINDS = frozenset({"community_pr_blind_review", "community_pr_lane_a_merge", "community_pr_lane_b_review"})
 SWEEP_DISPATCH_KINDS = frozenset({"reconcile_sweep", "weekly_sweep"})
 MODE_1B_DISPATCH_KINDS = frozenset({"community_triage", "community_auto_review", *TEAM_LABELS, *LINEAR_ISSUE_DISPATCH_KINDS, *LINEAR_PR_DISPATCH_KINDS})
@@ -163,6 +164,7 @@ DEFAULT_HABERDASHER_CONFIG_PATH = "haberdasher.yaml"
 HABERDASHER_SOURCES_CACHE_TTL_MS = 6 * 60 * 60 * 1000
 DEFAULT_SECURITY_PATCH_RELEASE_COOLDOWN_SECS = 2 * 60 * 60
 SECURITY_RELEASE_CHECK_INTERVAL_MS = 60 * 60 * 1000
+RELEASE_VERSION_BUMP_MAX_DISPATCHES = 3
 SENSITIVE_COMMUNITY_PR_FILENAMES = frozenset({
     "flake.nix", "flake.lock",
     "cargo.toml", "cargo.lock",
@@ -4901,6 +4903,7 @@ class GhApiSafeClient:
         commit_sha: str,
         *,
         dry_run: bool = False,
+        allow_patch_over_feat: bool = False,
         timeout: float | None = None,
     ) -> subprocess.CompletedProcess:
         """Create and push an annotated semver release tag via `gh-security-release-tag`."""
@@ -4913,7 +4916,7 @@ class GhApiSafeClient:
         ):
             raise ValueError(f"Unsupported repository for security release tag: {repo!r}")
         clean_tag = (tag or "").strip()
-        if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", clean_tag):
+        if not release_flow.is_release_tag(clean_tag):
             raise ValueError(f"Invalid semver tag for security release: {tag!r}")
         clean_sha = (commit_sha or "").strip()
         if not re.fullmatch(r"[0-9a-f]{40}", clean_sha):
@@ -4921,6 +4924,7 @@ class GhApiSafeClient:
         cmd = [
             self.gh_security_release_tag_bin,
             *(["--dry-run"] if dry_run else []),
+            *(["--allow-patch-over-feat"] if allow_patch_over_feat else []),
             clean_repo,
             clean_tag,
             clean_sha,
@@ -4950,7 +4954,7 @@ class GhApiSafeClient:
         ):
             raise ValueError(f"Unsupported repository for tag release progress: {repo!r}")
         clean_tag = (tag or "").strip()
-        if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", clean_tag):
+        if not release_flow.is_release_tag(clean_tag):
             raise ValueError(f"Invalid semver tag for tag release progress: {tag!r}")
 
         release_published = False
@@ -11680,8 +11684,19 @@ class GithubCompanionRunner:
                 if not isinstance(progress, dict):
                     continue
 
-                if progress.get("any_failed"):
-                    failed_run_url = str(
+                nix_hash_pr = None
+                if progress.get("release_published") and not progress.get("any_in_progress") and not progress.get("any_failed"):
+                    try:
+                        nix_hash_pr = release_flow.advance_nix_hash_pr(self.gh_client, repo, tag)
+                    except Exception as exc:
+                        sys.stderr.write(
+                            f"moltis-github-companion security-release-watch nix-hash warning ({repo} {tag}): {exc}\n"
+                        )
+                        continue
+                hold_reason = (nix_hash_pr or {}).get("hold")
+
+                if progress.get("any_failed") or hold_reason:
+                    failed_run_url = "" if hold_reason else str(
                         progress.get("failed_run_url") or progress.get("latest_run_url") or ""
                     ).strip()
                     if linear_issue_id:
@@ -11705,7 +11720,9 @@ class GithubCompanionRunner:
                             scope="security-patch-release"
                         ):
                             comment_body = (
-                                f"Release workflow for tag `{tag}` failed: {failed_run_url}"
+                                f"Held release `{tag}`: {hold_reason}"
+                                if hold_reason
+                                else f"Release workflow for tag `{tag}` failed: {failed_run_url}"
                                 if failed_run_url
                                 else f"Release workflow for tag `{tag}` failed."
                             )
@@ -11718,10 +11735,11 @@ class GithubCompanionRunner:
                                     f"moltis-github-companion security-release-watch comment warning ({repo} {tag}): {exc}\n"
                                 )
                     alert_target = failed_run_url or linear_issue_url
+                    alert_what = "release held" if hold_reason else "release workflow failed"
                     alert_msg = (
-                        f"🚨 {repo} {tag} release workflow failed ({alert_target})"
+                        f"🚨 {repo} {tag} {alert_what} ({alert_target})"
                         if alert_target
-                        else f"🚨 {repo} {tag} release workflow failed"
+                        else f"🚨 {repo} {tag} {alert_what}"
                     )
                     telegram_sent = False
                     if not self.read_only_trial and self.telegram_client is not None:
@@ -11755,11 +11773,9 @@ class GithubCompanionRunner:
                         "telegram_sent": telegram_sent,
                         "telegram_message": alert_msg,
                     })
-                elif (
-                    progress.get("release_published")
-                    and not progress.get("any_in_progress")
-                    and (progress.get("all_succeeded") or _safe_int(progress.get("total_runs"), 0) == 0)
-                ):
+                elif progress.get("release_published") and not progress.get("any_in_progress"):
+                    if not release_flow.release_done(progress, nix_hash_pr):
+                        continue
                     release_url = str(
                         progress.get("release_url") or f"https://github.com/{repo}/releases/tag/{tag}"
                     ).strip()
@@ -11941,12 +11957,34 @@ class GithubCompanionRunner:
                     continue
 
                 is_haberdasher_auto = (not has_breaking_commits) and (repo in haberdasher_set) and can_auto_tag
+                # The automatic tag needs a green rollup on the head commit. `NONE` can mean checks have not started.
+                if is_haberdasher_auto and ci_state != "SUCCESS":
+                    continue
+
+                # Keep the release issue keyed on the computed tag, so the operator override stays on one issue.
+                issue_tag = next_tag
+                prev_notified = _as_dict(notified.get(repo))
+                override_tag = None
+                hold_reason = None
+                prev_linear_id = str(prev_notified.get("linear_issue_id") or "").strip()
+                if is_haberdasher_auto and prev_linear_id and prev_notified.get("current_tag") == latest_tag:
+                    try:
+                        override_tag = release_flow.parse_release_version_override(
+                            self._get_linear_issue_operator_guidance({"id": prev_linear_id}), latest_tag
+                        )
+                    except ValueError as exc:
+                        hold_reason = str(exc)
+                allow_patch_over_feat = False
+                if override_tag:
+                    allow_patch_over_feat = has_feature_commits and override_tag == bump_semver_patch(latest_tag)
+                    release_kind = "patch" if override_tag == bump_semver_patch(latest_tag) else "minor"
+                    next_tag = override_tag
+                override_retry = bool(override_tag) and prev_notified.get("release_version_override") != override_tag
 
                 # Deduplicate per (repo, latest_tag, head_oid), allowing untagged legacy or manual entries
-                # to upgrade once automatic Haberdasher tagging becomes available.
+                # to upgrade once automatic Haberdasher tagging becomes available. A new operator override retries.
                 dedup_key = f"{repo}:{latest_tag}:{head_oid}"
-                prev_notified = _as_dict(notified.get(repo))
-                if prev_notified.get("dedup_key") == dedup_key:
+                if prev_notified.get("dedup_key") == dedup_key and not override_retry:
                     prev_auto_attempted = bool(prev_notified.get("auto_tag_attempted"))
                     prev_auto_status = str(prev_notified.get("auto_tag_status") or "").strip().lower()
                     already_handled_auto = (
@@ -11980,7 +12018,7 @@ class GithubCompanionRunner:
                         ])
                 elif has_feature_commits:
                     branch_status_lines = [
-                        f"`{default_branch}` contains unreleased feature commits since `{latest_tag}`; cutting minor release `{next_tag}`:",
+                        f"`{default_branch}` contains unreleased feature commits since `{latest_tag}`; cutting {release_kind} release `{next_tag}`:",
                         *(f"- {subj}" for subj in feature_commits[:10]),
                     ]
                 else:
@@ -11989,7 +12027,7 @@ class GithubCompanionRunner:
                     ]
 
                 notes_lines = [f"- {subj}" for subj in commit_subjects[:15] if subj] or pr_lines
-                release_cmd = f'git tag -a {next_tag} {head_oid} -m "Release {next_tag}" && git push origin {next_tag}'
+                release_cmd = f'git tag -a {next_tag} {head_oid} -m "v{next_tag.removeprefix("v")}" && git push origin {next_tag}'
 
                 if has_breaking_commits:
                     title = f"Release {repo} {next_tag} (security release blocked by breaking commits)"
@@ -12023,7 +12061,7 @@ class GithubCompanionRunner:
                     "## Draft release notes",
                     *notes_lines,
                     "",
-                    "## Manual fallback tag command",
+                    "## Manual fallback tag command (operator only)",
                     "```sh",
                     release_cmd,
                     "```",
@@ -12034,7 +12072,7 @@ class GithubCompanionRunner:
                 try:
                     linear_issue, created = self.linear_client.ensure_release_task(
                         repo=repo,
-                        next_tag=next_tag,
+                        next_tag=issue_tag,
                         title=title,
                         description=description,
                         state=target_state,
@@ -12140,8 +12178,88 @@ class GithubCompanionRunner:
                             sys.stderr.write(
                                 f"moltis-github-companion security-patch-release state warning ({repo}): {exc}\n"
                             )
+                    own_login = GITHUB_AGENT_LOGINS[self.state_store.agent_name]
+                    peer_login = next(GITHUB_AGENT_LOGINS[a] for a in SWEEP_OWNERS if a != self.state_store.agent_name)
+                    # Refuse a bump for a tag that the helper would reject after the merge.
+                    if not hold_reason:
+                        try:
+                            self.gh_client.create_security_release_tag(
+                                repo, next_tag, head_oid, dry_run=True, allow_patch_over_feat=allow_patch_over_feat
+                            )
+                        except Exception as exc:
+                            hold_reason = _sanitize_health_reason(exc, max_len=240) or str(exc)
+                    bump = {"state": "ready"}
+                    if not hold_reason:
+                        try:
+                            bump = release_flow.ensure_version_bump_pr(
+                                self.gh_client, repo, next_tag, head_oid, author=own_login, reviewer=peer_login
+                            )
+                        except Exception as exc:
+                            sys.stderr.write(f"moltis-github-companion security-release-bump warning ({repo} {next_tag}): {exc}\n")
+                            bump = {"state": "error"}
+                    bump_dispatches = (
+                        _safe_int(prev_notified.get("version_bump_dispatches"), 0)
+                        if prev_notified.get("current_tag") == latest_tag and prev_notified.get("next_tag") == next_tag
+                        else 0
+                    )
+                    if bump["state"] == "missing" and bump_dispatches >= RELEASE_VERSION_BUMP_MAX_DISPATCHES:
+                        hold_reason = (
+                            f"No `{bump['branch']}` pull request by `{own_login}` after "
+                            f"{bump_dispatches} version bump turns."
+                        )
+                    if bump["state"] != "ready" and not hold_reason:
+                        if bump["state"] == "missing":
+                            bump_dispatches += 1
+                            self.execution_coordinator.execute_dispatch(
+                                kind="release_version_bump",
+                                repo=repo,
+                                subject_kind="Repository",
+                                head_sha=head_oid,
+                                trigger_reason="release_version_bump",
+                                linear_issue_id=linear_id,
+                                linear_issue_identifier=linear_identifier,
+                                linear_issue_url=linear_url,
+                                extra_instructions="\n".join([
+                                    f"release_version: {bump['version']}",
+                                    f"release_branch: {bump['branch']}",
+                                    f"base_branch: {default_branch}",
+                                    f"pr_title: chore(release): bump version to {bump['version']}",
+                                ]),
+                            )
+                        notified[repo] = {
+                            "dedup_key": dedup_key,
+                            "repo": repo,
+                            "current_tag": latest_tag,
+                            "next_tag": next_tag,
+                            "head_oid": head_oid,
+                            "release_kind": release_kind,
+                            "linear_issue_id": linear_id,
+                            "linear_issue_identifier": linear_identifier,
+                            "linear_url": linear_url,
+                            "release_version_override": override_tag,
+                            "version_bump_state": bump["state"],
+                            "version_bump_dispatches": bump_dispatches,
+                            "auto_tag_attempted": False,
+                            "auto_tag_status": "awaiting_version_bump",
+                            "pending": True,
+                            "notified_at_ms": current_ms,
+                        }
+                        state_dirty = True
+                        actions.append({
+                            "action": "security_release_awaiting_version_bump",
+                            "repo": repo,
+                            "next_tag": next_tag,
+                            "head_oid": head_oid,
+                            "linear_issue_id": linear_id,
+                            "version_bump": bump,
+                        })
+                        continue
                     try:
-                        self.gh_client.create_security_release_tag(repo, next_tag, head_oid)
+                        if hold_reason:
+                            raise RuntimeError(hold_reason)
+                        self.gh_client.create_security_release_tag(
+                            repo, next_tag, head_oid, allow_patch_over_feat=allow_patch_over_feat
+                        )
                     except Exception as exc:
                         tag_err = _sanitize_health_reason(exc, max_len=240) or str(exc)
                         if (
@@ -12170,7 +12288,7 @@ class GithubCompanionRunner:
                             try:
                                 self.linear_client.post_comment(
                                     linear_id,
-                                    f"Failed to push release tag `{next_tag}` at `{head_oid[:12]}`: {tag_err}",
+                                    f"{'Held' if hold_reason else 'Failed to push'} release tag `{next_tag}` at `{head_oid[:12]}`: {tag_err}",
                                 )
                                 breaker.record_success()
                             except Exception as cmt_exc:
@@ -12204,6 +12322,7 @@ class GithubCompanionRunner:
                             "feature_commits": feature_commits,
                             "has_non_patch_commits": has_non_patch_commits,
                             "non_patch_commits": non_patch_commits,
+                            "release_version_override": override_tag,
                             "auto_tag_attempted": True,
                             "auto_tag_status": "failed",
                             "pending": True,

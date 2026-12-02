@@ -425,14 +425,19 @@ let
         # family-wide `gh api` deny below remains unchanged.
         "gh-notification-dismiss"
         # gh-security-release-tag is a fixed GitHub write path under Fence.
-        # The helper accepts `[--dry-run] <owner>/<repo> <tag> <commit-sha>`,
-        # verifies the owner and Haberdasher publication list, confirms
-        # non-archived default-branch HEAD with SUCCESS checks, zero open
-        # security pull requests, a merged security pull request past its
-        # cooldown, no breaking commits, and the exact expected semver bump,
-        # then creates one tag via `POST repos/<owner>/<repo>/git/refs`
-        # through the private gh backend. The family-wide `gh release` and
-        # `gh api` denies below remain unchanged.
+        # The helper accepts `[--dry-run] [--allow-patch-over-feat]
+        # <owner>/<repo> <tag> <commit-sha>`, verifies the owner and
+        # Haberdasher publication list, confirms non-archived default-branch
+        # HEAD with SUCCESS checks, zero open security pull requests, a merged
+        # security pull request past its cooldown, no breaking commits, a tag
+        # prefix (`v` or none) that matches the latest release, and the exact
+        # expected semver bump. `--allow-patch-over-feat` permits the patch
+        # bump when `feat:` commits exist. Breaking commits still fail. It
+        # then creates an unsigned annotated tag via
+        # `POST repos/<owner>/<repo>/git/tags` and its ref via
+        # `POST repos/<owner>/<repo>/git/refs` through the private gh
+        # backend. The family-wide `gh release` and `gh api` denies below
+        # remain unchanged.
         "gh-security-release-tag"
         # gh-workflow-approve is a fixed GitHub write path under Fence.
         # The helper accepts `<owner>/<repo> <run-id>`, verifies the owner is

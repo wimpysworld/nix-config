@@ -14137,11 +14137,11 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
             ],
         )
 
-        # Validation rejects untrusted repo, non-v semver tag, prerelease tag, and bad SHA
+        # Validation rejects untrusted repo, non-semver tag, prerelease tag, and bad SHA
         for bad_repo, bad_tag, bad_sha in (
             ("untrusted/repo", "v0.6.7", valid_sha),
             ("wimpysworld/../escape", "v0.6.7", valid_sha),
-            ("wimpysworld/tailor", "0.6.7", valid_sha),
+            ("wimpysworld/tailor", "release-0.6.7", valid_sha),
             ("wimpysworld/tailor", "v0.6.7-rc.1", valid_sha),
             ("wimpysworld/tailor", "v0.6.7", "deadbeef"),
             ("wimpysworld/tailor", "v0.6.7", "A" * 40),
@@ -14338,7 +14338,8 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
 
         def fake_gh(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
             if cmd[0] == "gh-security-release-tag":
-                tag_cmds.append(list(cmd))
+                if "--dry-run" not in cmd:
+                    tag_cmds.append(list(cmd))
                 return subprocess.CompletedProcess(cmd, 0, stdout="pushed\n", stderr="")
             ep = cmd[1] if len(cmd) > 1 else ""
             if ep == "notifications":
@@ -14468,8 +14469,8 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
             [],
         )
 
-        # Gate 4 hold: 5h after merge, no open security PR, but default branch CI is FAILURE -> held
-        status_box["defaultBranchRef"]["target"]["statusCheckRollup"] = {"state": "FAILURE"}  # type: ignore[index]
+        # Gate 4 hold: 5h after merge, no open security PR, but default branch CI is empty -> the auto-tag path holds
+        status_box["defaultBranchRef"]["target"]["statusCheckRollup"] = None  # type: ignore[index]
         self.assertEqual(
             runner._evaluate_security_patch_releases(
                 open_prs_by_key={},
@@ -14646,11 +14647,15 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
 
         def fake_gh(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
             if cmd[0] == "gh-security-release-tag":
-                tag_cmds.append(list(cmd))
                 if tag_should_fail["flag"]:
                     return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="ref update rejected")
+                if "--dry-run" not in cmd:
+                    tag_cmds.append(list(cmd))
                 return subprocess.CompletedProcess(cmd, 0, stdout="pushed\n", stderr="")
             ep = cmd[1] if len(cmd) > 1 else ""
+            if ep == f"repos/{hab_repo}/contents/package.json?ref={sha_tag_fail}":
+                b64 = base64.b64encode(json.dumps({"version": "0.6.6"}).encode("utf-8")).decode("ascii")
+                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"content": b64}), stderr="")
             if ep == f"repos/{companion.DEFAULT_HABERDASHER_CONFIG_REPO}/contents/{companion.DEFAULT_HABERDASHER_CONFIG_PATH}":
                 b64 = base64.b64encode(f"sources: [{hab_repo}]\n".encode("utf-8")).decode("ascii")
                 return subprocess.CompletedProcess(
@@ -14745,7 +14750,7 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
         self.assertEqual(extra_act["next_tag"], "v2.1.1")
         self.assertEqual(
             extra_act["release_command"],
-            f'git tag -a v2.1.1 {sha_extra} -m "Release v2.1.1" && git push origin v2.1.1',
+            f'git tag -a v2.1.1 {sha_extra} -m "v2.1.1" && git push origin v2.1.1',
         )
         self.assertEqual(linear_stub.issues[extra_act["linear_issue_id"]]["state"]["name"], "Backlog")
         self.assertIn(f"📦 {extra_repo}: security patch v2.1.1 ready", extra_act["telegram_message"])
@@ -14793,7 +14798,8 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
         self.assertIn("git tag -a ", break_act["release_command"])
         self.assertIn(f"📦 {hab_repo}: security release blocked by breaking commits", break_act["telegram_message"])
 
-        # 4) Tag failure on Haberdasher repo moves Linear to Backlog + needs-decision + failure comment + 🚨 Telegram
+        # 4) A refused tag dry run on Haberdasher repo moves Linear to Backlog + needs-decision + failure comment + 🚨 Telegram.
+        # It catches a version bump started for a tag that gh-security-release-tag then rejects: package.json needs a bump here.
         tag_should_fail["flag"] = True
         repo_statuses[hab_repo] = _make_repo_status(
             hab_repo,
@@ -14810,8 +14816,7 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
         self.assertEqual(len(res_tag_fail), 1)
         tf_act = res_tag_fail[0]
         self.assertEqual(tf_act["action"], "security_release_tag_failed")
-        self.assertEqual(len(tag_cmds), 2)
-        self.assertEqual(tag_cmds[1], ["gh-security-release-tag", hab_repo, "v0.6.7", sha_tag_fail])
+        self.assertEqual(len(tag_cmds), 1)
         tf_lin_id = tf_act["linear_issue_id"]
         self.assertEqual(linear_stub.issues[tf_lin_id]["state"]["name"], "Backlog")
         self.assertIn("needs-decision", companion.extract_linear_issue_labels(linear_stub.issues[tf_lin_id]))
@@ -14827,7 +14832,7 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
             current_ms=t_after_fail,
         )
         self.assertEqual(res_after_fail, [])
-        self.assertEqual(len(tag_cmds), 2)
+        self.assertEqual(len(tag_cmds), 1)
 
         # 5) Legacy untagged notified_releases entry (pre-auto-tag WW-723 shape) upgrades to auto-tag v0.7.0,
         # supersedes the old v0.6.7 Linear issue, and stays deduplicated afterwards.
@@ -14920,7 +14925,7 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
             current_ms=t_upgrade + companion.SECURITY_RELEASE_CHECK_INTERVAL_MS + 60_000,
         )
         self.assertEqual(res_after_wf_fail, [])
-        self.assertEqual(len(tag_cmds), 3)
+        self.assertEqual(len(tag_cmds), 2)
 
     def test_parse_haberdasher_sources_yaml_and_config_env_precedence(self) -> None:
         self.assertEqual(companion.DEFAULT_SECURITY_PATCH_RELEASE_REPOS, ())

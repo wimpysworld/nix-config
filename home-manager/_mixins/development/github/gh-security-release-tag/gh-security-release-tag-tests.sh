@@ -37,6 +37,10 @@ if [[ ${1:-} == "api" && ${2:-} == "--method" && ${3:-} == "GET" && ${4:-} == "r
 	cat "${FAKE_GH_HAB_FILE}"
 	exit 0
 fi
+if [[ ${1:-} == "api" && ${2:-} == "--method" && ${3:-} == "POST" && ${4:-} == */git/tags ]]; then
+	printf '{"sha":"3333333333333333333333333333333333333333"}\n'
+	exit 0
+fi
 if [[ ${1:-} == "api" && ${2:-} == "--method" && ${3:-} == "POST" ]]; then
 	printf '{"ref":"refs/tags/created"}\n'
 	exit 0
@@ -69,6 +73,7 @@ PY
 readonly HEAD_SHA="1111111111111111111111111111111111111111"
 readonly PREV_SHA="0000000000000000000000000000000000000000"
 readonly OTHER_SHA="2222222222222222222222222222222222222222"
+readonly TAG_OBJECT_SHA="3333333333333333333333333333333333333333"
 # 2026-04-01T12:00:00Z = 1775044800
 # 2026-04-01T14:30:00Z = 1775053800 (9000s after merge, >= 7200s default cooldown)
 # 2026-04-01T13:00:00Z = 1775048400 (3600s after merge, < 7200s default cooldown)
@@ -192,7 +197,7 @@ rc=0
 : >"${log_file}"
 run_helper stdout stderr rc --help
 [[ ${rc} -eq 0 ]] || fail "--help exited ${rc}"
-[[ ${stdout} == *"gh-security-release-tag [--dry-run] <owner>/<repo> <tag> <commit-sha>"* ]] || fail "--help missing usage"
+[[ ${stdout} == *"gh-security-release-tag [--dry-run] [--allow-patch-over-feat] <owner>/<repo> <tag> <commit-sha>"* ]] || fail "--help missing usage"
 [[ ! -s ${log_file} ]] || fail "--help unexpectedly invoked gh"
 
 # 2. Bad args, flags, owner, tag, and SHA exit 64 without calling gh.
@@ -203,11 +208,11 @@ bad_cases=(
 	"wimpysworld/deb-get v0.6.7 ${HEAD_SHA} extra"
 	"--force wimpysworld/deb-get v0.6.7 ${HEAD_SHA}"
 	"--dry-run --dry-run wimpysworld/deb-get v0.6.7 ${HEAD_SHA}"
+	"--allow-patch-over-feat --allow-patch-over-feat wimpysworld/deb-get v0.6.7 ${HEAD_SHA}"
 	"wimpysworld/deb-get --dry-run v0.6.7 ${HEAD_SHA}"
 	"evilorg/deb-get v0.6.7 ${HEAD_SHA}"
 	"wimpysworld/../deb-get v0.6.7 ${HEAD_SHA}"
 	"./deb-get v0.6.7 ${HEAD_SHA}"
-	"wimpysworld/deb-get 0.6.7 ${HEAD_SHA}"
 	"wimpysworld/deb-get v0.6.7-rc.1 ${HEAD_SHA}"
 	"wimpysworld/deb-get v0.6 ${HEAD_SHA}"
 	"wimpysworld/deb-get latest ${HEAD_SHA}"
@@ -345,6 +350,19 @@ run_helper stdout stderr rc --dry-run wimpysworld/deb-get v0.7.0 "${HEAD_SHA}"
 [[ ${stdout} == "gh-security-release-tag: dry-run passed for wimpysworld/deb-get v0.7.0 (${HEAD_SHA})" ]] || fail "unexpected minor dry-run stdout: ${stdout}"
 assert_no_post "feat: commit dry-run"
 
+# T3. --allow-patch-over-feat accepts the patch tag over feat: commits.
+: >"${log_file}"
+run_helper stdout stderr rc --dry-run --allow-patch-over-feat wimpysworld/deb-get v0.6.7 "${HEAD_SHA}"
+[[ ${rc} -eq 0 ]] || fail "override patch tag over feat: exited ${rc} (stderr: ${stderr})"
+assert_no_post "override patch tag over feat: dry-run"
+
+# T3. --allow-patch-over-feat still rejects breaking commits.
+write_graphql_fixture '{"defaultBranchRef": {"target": {"history": {"nodes": [{"oid": "'"${HEAD_SHA}"'", "messageHeadline": "feat(api)!: change config schema", "committedDate": "2026-04-01T12:00:00Z"}, {"oid": "'"${PREV_SHA}"'", "messageHeadline": "chore: release v0.6.6", "committedDate": "2026-03-15T10:00:00Z"}]}}}}'
+: >"${log_file}"
+run_helper stdout stderr rc --allow-patch-over-feat wimpysworld/deb-get v0.6.7 "${HEAD_SHA}"
+[[ ${rc} -eq 64 ]] || fail "override with breaking commit exited ${rc}, expected 64"
+assert_no_post "override with breaking commit"
+
 # 13. Patch-only commits reject minor tag v0.7.0, accept v0.6.7 on dry-run and real run.
 write_graphql_fixture '{}'
 
@@ -375,16 +393,34 @@ run_helper stdout stderr rc wimpysworld/deb-get v0.6.7 "${HEAD_SHA}"
 [[ ${rc} -eq 64 ]] || fail "latestRelease already at HEAD exited ${rc}, expected 64"
 assert_no_post "latestRelease already at HEAD"
 
-# 16. Real run sends exactly one POST to repos/<owner>/<repo>/git/refs with ref and sha.
+# T1. A tag whose prefix differs from latestRelease is rejected.
 write_graphql_fixture '{}'
 : >"${log_file}"
-run_helper stdout stderr rc wimpysworld/deb-get v0.6.7 "${HEAD_SHA}"
-[[ ${rc} -eq 0 ]] || fail "real run exited ${rc} (stderr: ${stderr})"
-[[ ${stdout} == "gh-security-release-tag: created tag v0.6.7 in wimpysworld/deb-get at ${HEAD_SHA}." ]] || fail "unexpected real run stdout: ${stdout}"
-grep -qx 'api --method GET repos/wimpysworld/Haberdasher/contents/haberdasher.yaml' "${log_file}" || fail "missing Haberdasher GET in real run"
-grep -qx 'api graphql' "${log_file}" || fail "missing GraphQL call in real run"
-post_count="$(grep -c -- '--method POST' "${log_file}")"
-[[ ${post_count} -eq 1 ]] || fail "expected exactly 1 POST call, got ${post_count}"
-grep -qx "api --method POST repos/wimpysworld/deb-get/git/refs -f ref=refs/tags/v0.6.7 -f sha=${HEAD_SHA}" "${log_file}" || fail "unexpected POST call: $(cat "${log_file}")"
+run_helper stdout stderr rc wimpysworld/deb-get 0.6.7 "${HEAD_SHA}"
+[[ ${rc} -eq 64 ]] || fail "unprefixed tag after v-prefixed release exited ${rc}, expected 64"
+assert_no_post "unprefixed tag after v-prefixed release"
+
+# T2. Real run creates an annotated tag object, then a ref to that object.
+assert_annotated_tag_run() {
+	local tag="$1"
+	local version="${tag#v}"
+	: >"${log_file}"
+	run_helper stdout stderr rc wimpysworld/deb-get "${tag}" "${HEAD_SHA}"
+	[[ ${rc} -eq 0 ]] || fail "real run ${tag} exited ${rc} (stderr: ${stderr})"
+	[[ ${stdout} == "gh-security-release-tag: created tag ${tag} in wimpysworld/deb-get at ${HEAD_SHA}." ]] || fail "unexpected real run stdout: ${stdout}"
+	grep -qx 'api --method GET repos/wimpysworld/Haberdasher/contents/haberdasher.yaml' "${log_file}" || fail "missing Haberdasher GET in real run"
+	grep -qx 'api graphql' "${log_file}" || fail "missing GraphQL call in real run"
+	[[ "$(grep -- '--method POST' "${log_file}")" == "api --method POST repos/wimpysworld/deb-get/git/tags -f tag=${tag} -f message=v${version} -f object=${HEAD_SHA} -f type=commit
+api --method POST repos/wimpysworld/deb-get/git/refs -f ref=refs/tags/${tag} -f sha=${TAG_OBJECT_SHA}" ]] || fail "unexpected POST calls for ${tag}: $(cat "${log_file}")"
+}
+assert_annotated_tag_run v0.6.7
+
+# T1 and T2. An unprefixed latestRelease yields an unprefixed tag with a v-prefixed message.
+write_graphql_fixture '{"latestRelease": {"tagName": "1.3.2"}}'
+: >"${log_file}"
+run_helper stdout stderr rc wimpysworld/deb-get v1.3.3 "${HEAD_SHA}"
+[[ ${rc} -eq 64 ]] || fail "v-prefixed tag after unprefixed release exited ${rc}, expected 64"
+assert_no_post "v-prefixed tag after unprefixed release"
+assert_annotated_tag_run 1.3.3
 
 printf 'gh-security-release-tag-tests: all checks passed.\n'
