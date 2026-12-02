@@ -13,7 +13,8 @@ if [[ -z "$current" ]]; then
   echo "❌ Could not determine current Weave version"
   exit 1
 fi
-if [[ -z "$latest" ]]; then
+# The version reaches Nix source, so accept only digits and dots.
+if [[ ! "$latest" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
   echo "❌ Could not determine latest stable Weave version"
   exit 1
 fi

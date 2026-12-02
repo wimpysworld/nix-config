@@ -27,7 +27,8 @@ if [[ -z "$current" ]]; then
   echo "❌ Could not determine current wolfictl version"
   exit 1
 fi
-if [[ -z "$latest" || "$latest" == "null" ]]; then
+# The version reaches sed and Nix source, so accept only digits and dots.
+if [[ ! "$latest" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
   echo "❌ Could not determine latest wolfictl version"
   exit 1
 fi
@@ -56,7 +57,7 @@ sed -i "s|^  version = \".*\"|  version = \"${latest}\"|" "$PKG_NIX"
 for platform in "${PLATFORMS[@]}"; do
   asset="wolfictl_${platform}_${latest}_${platform}"
   sum=$(awk -v want="$asset" '$2 == want { print $1; exit }' <<< "$checksums")
-  if [[ -z "$sum" ]]; then
+  if [[ ! "$sum" =~ ^[0-9a-f]{64}$ ]]; then
     echo "❌ No checksum published for ${asset}"
     exit 1
   fi

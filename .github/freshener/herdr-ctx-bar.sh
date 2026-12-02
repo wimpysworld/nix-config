@@ -13,7 +13,8 @@ if [[ -z "$current" ]]; then
 	echo "❌ Could not determine current herdr-ctx-bar version"
 	exit 1
 fi
-if [[ -z "$latest" || "$latest" == "null" ]]; then
+# The version reaches Nix source, so accept only digits and dots.
+if [[ ! "$latest" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
 	echo "❌ Could not determine latest herdr-ctx-bar version"
 	exit 1
 fi

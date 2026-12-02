@@ -16,7 +16,8 @@ if [[ -z "$current" ]]; then
   echo "❌ Could not determine current chainctl version"
   exit 1
 fi
-if [[ -z "$latest" || "$latest" == "null" ]]; then
+# The version reaches sed and Nix source, so accept only digits and dots.
+if [[ ! "$latest" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
   echo "❌ Could not determine latest chainctl version"
   exit 1
 fi

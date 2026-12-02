@@ -26,7 +26,8 @@ echo "Current defold-gdc: ${current_gdc_version} ${current_gdc_hash}"
 latest=$(curl -fsSL "https://api.github.com/repos/defold/defold/releases?per_page=20" \
   | jq -r '[.[] | select(.prerelease == false)][0].tag_name')
 
-if [[ -z "$latest" || "$latest" == "null" ]]; then
+# The tag reaches URLs, sed and Nix source, so accept only digits and dots.
+if [[ ! "$latest" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
   echo "❌ Could not determine latest Defold release"
   exit 1
 fi
