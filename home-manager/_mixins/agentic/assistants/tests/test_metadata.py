@@ -897,14 +897,13 @@ reasoningEffort = "high"
             "codex",
             """{
           inherit (codexSettings) agents;
-          inherit (codexSettings.features) multi_agent multi_agent_v2;
+          inherit (codexSettings.features) multi_agent_v2;
         }""",
         )
         self.assertEqual(codex["agents"]["max_depth"], 1)
         self.assertIs(codex["multi_agent_v2"], False)
         self.assertEqual(codex["agents"]["max_concurrent_threads_per_session"], 12)
         self.assertNotIn("max_threads", codex["agents"])
-        self.assertIs(codex["multi_agent"], True)
         claude = self.project_runtime(
             "claude-code",
             """{

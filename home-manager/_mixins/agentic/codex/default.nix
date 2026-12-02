@@ -496,9 +496,10 @@ let
       # current default rather than changing behaviour. There is no environment
       # variable equivalent. See https://developers.openai.com/codex/memories
       memories = false;
-      # These keys do not select V1: the model catalogue picks V2 for the
+      # This key does not select V1: the model catalogue picks V2 for the
       # configured models. See the PreToolUse guard in codexLeafHookEvents.
-      multi_agent = true;
+      # The deprecated multi_agent key is omitted, because Codex warns
+      # whenever it is present and its default is already true.
       multi_agent_v2 = false;
       skill_mcp_dependency_install = false;
       # Silence model-change announcement banners.
