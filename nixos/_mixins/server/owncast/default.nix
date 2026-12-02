@@ -17,6 +17,7 @@ lib.mkIf (noughtyLib.isHost prodOn) {
       owncast
     ];
   };
+  noughty.backups.sqlite.databases.owncast.path = "/var/lib/owncast/data/owncast.db";
   services = {
     caddy = lib.mkIf config.services.owncast.enable {
       # Reverse proxy to the Owncast instance

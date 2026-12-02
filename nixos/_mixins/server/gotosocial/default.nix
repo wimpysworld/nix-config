@@ -6,17 +6,15 @@
   ...
 }:
 let
-  gotosocial-backup = pkgs.writeShellApplication {
-    name = "gotosocial-backup";
+  gotosocial-media-backup = pkgs.writeShellApplication {
+    name = "gotosocial-media-backup";
     runtimeInputs = with pkgs; [
-      gotosocial
-      gzip
-      openssl
-      sqlite
       coreutils
-      findutils
+      gnugrep
+      gnused
+      rclone
     ];
-    text = builtins.readFile ./gotosocial-backup.sh;
+    text = builtins.readFile ./gotosocial-media-backup.sh;
   };
 in
 lib.mkMerge [
@@ -121,43 +119,63 @@ lib.mkMerge [
       };
     };
 
+    noughty.backups.sqlite.databases.gotosocial = {
+      path = "/var/lib/gotosocial/database.sqlite";
+      extraStageScript = ''
+        export_tmp="/tmp/gotosocial-export-$$.json"
+        rm -f "$export_tmp"
+        /run/current-system/sw/bin/gotosocial-admin export --path "$export_tmp"
+        mv "$export_tmp" "$STAGE_DIR/export.json"
+      '';
+    };
+
     systemd.tmpfiles.rules = [
       "d /mnt/data/gotosocial           0755 gotosocial gotosocial"
       "d /mnt/data/gotosocial/storage   0755 gotosocial gotosocial"
     ];
   })
 
-  # The local backup job runs only on malak. The migration target, cognus, will
-  # send backups off-box to R2, so keep this file-based backup tied to malak and
-  # separate from the service definition, which may move hosts.
+  # Daily backup of local-only persistent GoToSocial media to R2 and IDrive e2.
   (lib.mkIf (noughtyLib.isHost [ "malak" ]) {
     environment.systemPackages = [
-      gotosocial-backup
+      gotosocial-media-backup
     ];
 
-    sops.secrets.gotosocial-backup = {
-      group = "root";
-      mode = "0640";
+    sops.templates."gotosocial-media-backup.env" = {
+      content = ''
+        RCLONE_CONFIG_R2_TYPE=s3
+        RCLONE_CONFIG_R2_PROVIDER=Cloudflare
+        RCLONE_CONFIG_R2_ACCESS_KEY_ID=${config.sops.placeholder.restic-cf-access-key-id}
+        RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=${config.sops.placeholder.restic-cf-secret-access-key}
+        RCLONE_CONFIG_R2_ENDPOINT=${config.sops.placeholder.restic-cf-endpoint}
+        RCLONE_CONFIG_R2_ACL=private
+        RCLONE_CONFIG_IDRIVE_TYPE=s3
+        RCLONE_CONFIG_IDRIVE_PROVIDER=IDrive
+        RCLONE_CONFIG_IDRIVE_ACCESS_KEY_ID=${config.sops.placeholder.restic-idrive-access-key-id}
+        RCLONE_CONFIG_IDRIVE_SECRET_ACCESS_KEY=${config.sops.placeholder.restic-idrive-secret-access-key}
+        RCLONE_CONFIG_IDRIVE_ENDPOINT=${config.sops.placeholder.restic-idrive-endpoint}
+      '';
+      mode = "0400";
       owner = "root";
-      path = "/etc/gotosocial-backup.conf";
-      sopsFile = ../../../../secrets/gotosocial-backup.yaml;
     };
 
-    systemd.services.gotosocial-backup = {
-      description = "Backup GoToSocial database and export";
+    systemd.services.gotosocial-media-backup = {
+      description = "Copy local-only persistent GoToSocial media to R2 and IDrive e2";
       serviceConfig = {
-        ExecStart = "${pkgs.bash}/bin/bash -c '${gotosocial-backup}/bin/gotosocial-backup'";
+        EnvironmentFile = config.sops.templates."gotosocial-media-backup.env".path;
+        ExecStart = "${gotosocial-media-backup}/bin/gotosocial-media-backup";
+        Type = "oneshot";
         User = "root";
       };
     };
 
-    systemd.timers.gotosocial-backup = {
-      description = "Run GotoSocial backup every 4 hours";
+    systemd.timers.gotosocial-media-backup = {
+      description = "Run daily GoToSocial local-only media backup to R2 and IDrive e2";
       wantedBy = [ "timers.target" ];
       timerConfig = {
-        OnBootSec = "5min";
-        OnUnitActiveSec = "4h";
-        RandomizedDelaySec = 300;
+        OnCalendar = "*-*-* 04:00:00";
+        Persistent = true;
+        RandomizedDelaySec = "10m";
       };
     };
   })

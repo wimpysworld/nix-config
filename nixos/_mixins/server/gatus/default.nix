@@ -37,6 +37,7 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
       };
     };
   };
+  noughty.backups.sqlite.databases.gatus.path = "/var/lib/gatus/gatus.db";
   services = {
     gatus = {
       enable = true;
