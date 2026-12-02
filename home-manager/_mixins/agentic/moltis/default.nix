@@ -1733,7 +1733,6 @@ in
         user = {
           name = "Martin";
           timezone = "Europe/London";
-          write_mode = "off";
         };
 
         auxiliary = {
@@ -1744,7 +1743,35 @@ in
 
         chat.compaction.mode = "structured";
 
-        skills.enable_self_improvement = false;
+        skills = {
+          enable_self_improvement = false;
+          # This repository provides its own skills, as it does for Claude
+          # Code and Codex. Bundled skills also push the catalogue past its
+          # fixed 30,000-byte budget, and Moltis then drops every skill
+          # description (crates/skills/src/prompt_gen.rs, tag 20261023.01).
+          # The names are the directories under crates/skills/src/assets/.
+          disabled_bundled_categories = [
+            "apple"
+            "audio"
+            "autonomous-ai-agents"
+            "creative"
+            "data-science"
+            "devops"
+            "dogfood"
+            "email"
+            "gaming"
+            "github"
+            "media"
+            "messaging"
+            "mlops"
+            "note-taking"
+            "productivity"
+            "research"
+            "smart-home"
+            "social-media"
+            "software-development"
+          ];
+        };
 
         tools = {
           policy.deny = [ "mcp_*" ];
@@ -1765,6 +1792,9 @@ in
         };
 
         memory = {
+          # Stop Moltis writing `USER.md`, which is the sops-rendered profile
+          # (crates/config/src/schema/memory.rs, tag 20261023.01).
+          user_profile_write_mode = "off";
           provider = "custom";
           base_url = "http://127.0.0.1:${toString llamaSwapPort}/v1";
           model = embeddingModel.publicName;

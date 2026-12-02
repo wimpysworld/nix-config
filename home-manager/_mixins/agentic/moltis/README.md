@@ -43,9 +43,9 @@ Fence command controls on Darwin are weaker than the Linux controls. The user ac
 - The GitHub companion routes across three model tiers. `update_model` (`MOLTIS_GITHUB_COMPANION_UPDATE_MODEL`) uses `gemini::gemini-4-hydrogen@reasoning-medium` for automated dependency updates only (Dependabot, `github-actions[bot]`, and `wimpysworld/nix-config` Freshener). `sweep_model` (`MOLTIS_GITHUB_COMPANION_SWEEP_MODEL`) uses `gemini::gemini-4-neon@reasoning-medium` for 6-hour `reconcile_sweep` and weekly `weekly_sweep` runs, including Step 3B security alert fixes. `code_model` (`MOLTIS_GITHUB_COMPANION_CODE_MODEL`) uses `gemini::gemini-4-neon@reasoning-high` for all other dispatches: targeted non-automated tasks, Mode 1B tasks (including `community_triage` and `team:*`), and Linear issue and pull-request tasks. Telegram and Matrix chat use Neon medium, and the disabled fallback `heartbeat.model` uses Hydrogen medium.
 - The execution presets `research`, `coder`, `reviewer`, `qa`, `ux`, and `docs` all use `gemini::gemini-4-neon@reasoning-high` with `reasoning_effort = "high"`. Their upstream identities, prompts, iteration limits, and delegation settings stay unchanged. The built-in `reviewer` stays separate from the custom `review` preset.
 - `auxiliary` and `compression` presets use `gemini::gemini-4-hydrogen@reasoning-medium` with `reasoning_effort = "medium"`.
-- `identity` sets `name` to `agentName` (`host.name`), and `user` sets `name = "Martin"`, `timezone = "Europe/London"`, and `write_mode = "off"`.
+- `identity` sets `name` to `agentName` (`host.name`), and `user` sets `name = "Martin"` and `timezone = "Europe/London"`. `memory.user_profile_write_mode = "off"` stops Moltis writing the sops-rendered `USER.md`.
 - `auxiliary.title_generation` uses `gemini::gemini-4-hydrogen@reasoning-medium`. The `compaction` and `vision` settings select the same model but remain unwired in this Moltis version. `chat.compaction.mode = "structured"` still uses the session provider.
-- `skills.enable_self_improvement` is `false`.
+- `skills.enable_self_improvement` is `false`, and `skills.disabled_bundled_categories` lists every bundled skill category. This repository provides its own skills, and the bundled skills push the catalogue past its 30,000-byte budget, so Moltis would drop every skill description.
 - `tools.agent_max_auto_continues` is `0`, which disables auto-continue `done` replies for all agents, so heartbeat runs that call several tools still return `HEARTBEAT_OK`. `tools.exec` sets `approval_mode = "never"` and `sandbox.mode = "off"` (Moltis runs inside `moltis-fenced`), and `tools.fs` sets `workspace_root` to `$HOME` with `track_reads = true` and `must_read_before_write = true`.
 - `moltis-in-fence` exports per-agent GitHub and Git identity variables (`GH_TOKEN`, `GIT_AUTHOR_NAME`, `GIT_COMMITTER_NAME`, `GIT_AUTHOR_EMAIL`, and `GIT_COMMITTER_EMAIL`), disables commit and tag signing (`commit.gpgSign = false`, `tag.gpgSign = false`) via `GIT_CONFIG_*`, and rewrites GitHub SSH URLs (`git@github.com:` and `ssh://git@github.com/`) to `https://github.com/` authenticated through `gh auth git-credential`.
 - `memory` uses `provider = "custom"` with `base_url = "http://127.0.0.1:8080/v1"` and `model = "qwen3-embedding-0.6b"`. Before `moltis` starts, `moltis-in-fence` deletes rows from `chunks`, `files`, and `embedding_cache` in `memory.db` when any chunk uses a different embedding model.
@@ -376,7 +376,7 @@ The pinned upstream workspace seeding code creates no `GUIDELINES.md` default, s
 
 ## Command allowlist
 
-Moltis has no slash-command surface. Its importer models a command as a skill (`create_skill_from_command`, `crates/import-core/src/skills.rs`), so selected commands deploy as skills under `~/.moltis/skills/`. An entry qualifies only when its `command.toml` proves `caller-context = true` and its body assumes no native platform tooling. The allowlist (`moltisCommandAllowlist` in `../assistants/default.nix`):
+Moltis has built-in slash commands only, and no user-defined command surface. Its importer models a command as a skill (`create_skill_from_command`, `crates/import-core/src/skills.rs`), so selected commands deploy as skills under `~/.moltis/skills/`. An entry qualifies only when its `command.toml` proves `caller-context = true`, its body assumes no tooling that Moltis lacks, and every command or skill that its body names also exists on Moltis. The allowlist (`moltisCommandAllowlist` in `../assistants/default.nix`):
 
 - `ack` - acknowledge feedback, conversational
 - `ahem` - correct the last response, conversational
@@ -398,7 +398,7 @@ Each command runs in the caller's context, so no dispatch wrapper is needed, and
 
 ## Preset naming rule
 
-Never name a projected Moltis agent preset `coordinator`, `auxiliary`, `compression`, or `review`. These collide with Moltis built-in presets and the WW-273 TOML lanes, and preset definitions merge over built-ins at load.
+Never name a projected Moltis agent preset `research`, `coder`, `reviewer`, `qa`, `ux`, `docs`, `coordinator`, `auxiliary`, `compression`, `review`, or `main`. The first ten are TOML presets on these hosts: `builtin-presets.nix` redefines the seven Moltis built-ins, and `default.nix` adds the other three lanes. Moltis ignores a Markdown agent with a TOML preset's name, without an error, because the TOML preset wins (`crates/config/src/agent_defs.rs`). `main` is the main agent workspace and preset key.
 
 ## Verification
 

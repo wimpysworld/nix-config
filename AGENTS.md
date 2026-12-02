@@ -98,7 +98,7 @@ Add a test only when it catches a class of defect that evaluation, builds, and l
 - `_mixins/` directories - self-contained modules, each with a single concern and a `default.nix` entry point.
 - `nixos/_mixins/` - system-level services, kernel, boot, networking, system packages.
 - `home-manager/_mixins/` - user programs, dotfiles, user scripts, Home packages.
-- `pkgs/` - custom packages exposed through the local overlay; register new packages in `pkgs/default.nix`.
+- `pkgs/<name>/default.nix` - custom packages exposed through the local overlay; register each one in `pkgs/default.nix`.
 - `.github/workflows/` - CI behaviour and auto-merge gates.
 
 Use `home.packages` in Home Manager and `environment.systemPackages` in NixOS. Never use `environment.systemPackages` in Home Manager.
@@ -120,6 +120,7 @@ Edit shared assistant sources under `home-manager/_mixins/agentic/assistants/`, 
 | Metadata validation and projection | `metadata.nix` |
 | Discovery and shared composition | `compose.nix` |
 | Client delivery and Codex command composition | `default.nix` |
+| Moltis instructions, tools, guidelines, heartbeat, identity | `../moltis/*.md` |
 
 Load the matching `write-assistant`, `write-command`, `write-skill`, or `write-agents-md` skill before changing those artefacts. Keep authoring guidance in those skills, not copied into agent prompts.
 
@@ -230,8 +231,6 @@ Keep imports unconditional; each sub-module gates itself. Never use `lib.optiona
 ## Scripts, packages, and secrets
 
 Shell scripts use `pkgs.writeShellApplication`, never `writeShellScriptBin`. Each script lives in its own directory with `default.nix` and `script-name.sh`. Put runtime tools in `runtimeInputs`; shellcheck runs automatically. Use `home-manager/_mixins/scripts/_template/` for new script modules.
-
-Custom packages belong under `pkgs/<name>/default.nix` and must be registered in `pkgs/default.nix`.
 
 Secrets are encrypted with sops-nix using age keys: user key `~/.config/sops/age/keys.txt`; host key `/var/lib/private/sops/age/keys.txt`. Edit with `sops secrets/secrets.yaml` or `sops secrets/host-<hostname>.yaml`; rekey with `sops updatekeys secrets/secrets.yaml`.
 
