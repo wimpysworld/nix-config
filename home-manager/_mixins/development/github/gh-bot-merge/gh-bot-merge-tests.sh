@@ -370,6 +370,31 @@ fi
 assert_cli_rejected 'empty --match-head-commit' --match-head-commit '' "${url_ww}"
 assert_cli_rejected 'non-SHA --match-head-commit' --dry-run --match-head-commit main "${url_ww}"
 
+# Catches a matching pin that is rejected, which stalls every pinned release merge.
+reset_stub
+write_pr_json wimpysworld 'github-actions[bot]' 'ci/nix-hash-1.3.3' '.reviewDecision = "APPROVED"'
+run_helper --dry-run --match-head-commit "${DEFAULT_HEAD_OID}" "${url_ww}"
+if [[ ${status} -ne 0 ]]; then
+	fail 'dry-run accepts matching --match-head-commit' "status ${status}: ${stderr}"
+elif [[ $(review_count) -ne 0 || $(merge_count) -ne 0 ]]; then
+	fail 'dry-run accepts matching --match-head-commit' "reviews=$(review_count) merges=$(merge_count)"
+else
+	pass 'dry-run accepts matching --match-head-commit without mutating'
+fi
+
+reset_stub
+write_pr_json wimpysworld 'github-actions[bot]' 'ci/nix-hash-1.3.3' '.reviewDecision = "APPROVED"'
+run_helper --match-head-commit "${DEFAULT_HEAD_OID}" "${url_ww}"
+if [[ ${status} -ne 0 ]]; then
+	fail 'merge accepts matching --match-head-commit' "status ${status}: ${stderr}"
+elif [[ $(review_count) -ne 0 || $(merge_count) -ne 1 ]]; then
+	fail 'merge accepts matching --match-head-commit' "reviews=$(review_count) merges=$(merge_count)"
+elif ! grep -q -- "--match-head-commit ${DEFAULT_HEAD_OID}" "${state_dir}/merges"; then
+	fail 'merge accepts matching --match-head-commit' "$(cat "${state_dir}/merges")"
+else
+	pass 'merge accepts matching --match-head-commit and merges once at that commit'
+fi
+
 reset_stub
 write_pr_json wimpysworld 'app/dependabot' 'dependabot/nix/nixpkgs-3ec6363' '.statusCheckRollup = []'
 run_helper "${url_ww}"
