@@ -1,6 +1,0 @@
-[common]
-description = "Audit Code Security 🔍"
-
-[compose]
-agent = "batfink"
-caller-context = true

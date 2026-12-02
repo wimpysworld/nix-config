@@ -15,8 +15,6 @@ Claude Code, OpenCode, Pi, and Antigravity use `/name`. Codex uses manual-only `
 | [ahem](./ahem/command.toml) | Politely re-issue the Communication Rules 📜 | Unset | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [align-documentation](./align-documentation/command.toml) | Align Documentation 📚 | velma | public | Task worker: velma | Native subagent: velma | spawn_agent: velma | Agent worker: velma | invoke_subagent: velma |
 | [ask](./ask/command.toml) | Answer a question 💬 | Unset | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
-| [audit-code-security](./audit-code-security/command.toml) | Audit Code Security 🔍 | batfink | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
-| [audit-infra-security](./audit-infra-security/command.toml) | Audit Infrastructure Security 🛡️ | batfink | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [audit-tasks](./audit-tasks/command.toml) | Audit Linear project tasks before approved updates | penfold | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [babysit-pr](./babysit-pr/command.toml) | Babysit a PR to the finish line 🍼 | donatello | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [call](./call/command.toml) | Make the call 🎯 | Unset | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
@@ -58,6 +56,7 @@ Claude Code, OpenCode, Pi, and Antigravity use `/name`. Codex uses manual-only `
 | [project-performance-review](./project-performance-review/command.toml) | Project Performance Review ⚡ | gonzales | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [project-polish-comments](./project-polish-comments/command.toml) | Project Polish Comments ✨ | velma | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [project-quality-review](./project-quality-review/command.toml) | Project Quality Review 🏅 | penfold | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
+| [project-security-review](./project-security-review/command.toml) | Project Security Review 🛡️ | batfink | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [project-smells-review](./project-smells-review/command.toml) | Project Smells Review 🦨 | penry | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [project-tests-review](./project-tests-review/command.toml) | Project Tests Review 🧪 | penry | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [project-yagni-review](./project-yagni-review/command.toml) | Project YAGNI Review ✂️ | penry | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |

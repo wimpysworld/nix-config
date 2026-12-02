@@ -33,7 +33,7 @@ Calibration:
 - A dimension or check that `.tailor.yml` manages reads "Managed by Tailor" and does not affect the verdict.
 - Run forge checks (branch protection, required reviews, release signing) read-only, with `gh` subcommands or `gh-api-safe`, when the remote is GitHub and `gh` is authenticated. Check only settings that `.tailor.yml` does not manage. Otherwise mark them "Not assessed".
 
-Cite project evidence: files, workflows, manifests and tags. Name code only for a red flag, with one or two `path:line` examples per class. A red flag counts only when the code is on a production path, the input comes from outside the trust boundary, and no control is nearby. When one condition is unknown, list it as a question for `audit-code-security`. Point detailed supply-chain findings to `audit-code-security` and infrastructure findings to `audit-infra-security`.
+Cite project evidence: files, workflows, manifests and tags. Name code only for a red flag, with one or two `path:line` examples per class. A red flag counts only when the code is on a production path, the input comes from outside the trust boundary, and no control is nearby. When one condition is unknown, list it as a question for `project-security-review`. Point detailed supply-chain and infrastructure findings to `project-security-review`.
 
 ### Fan-out
 

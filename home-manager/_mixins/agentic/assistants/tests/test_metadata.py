@@ -577,7 +577,7 @@ skills = false
             "handover-fresh",
             "handover-fork",
             "project-tests-review",
-            "audit-code-security",
+            "project-security-review",
         ):
             with self.subTest(caller_context_command=name):
                 self.assertTrue(result[name]["callerContext"])
