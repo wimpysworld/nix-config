@@ -1,5 +1,5 @@
 [common]
-description = "Project Code Review 🔍"
+description = "Project YAGNI Review ✂️"
 
 [compose]
 agent = "penry"

@@ -1,0 +1,6 @@
+[common]
+description = "Project Quality Review 🏅"
+
+[compose]
+agent = "penfold"
+caller-context = true

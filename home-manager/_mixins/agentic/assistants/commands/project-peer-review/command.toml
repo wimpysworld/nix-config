@@ -1,6 +1,0 @@
-[common]
-description = "Project Peer Review 👁️"
-
-[compose]
-agent = "donatello"
-caller-context = true
