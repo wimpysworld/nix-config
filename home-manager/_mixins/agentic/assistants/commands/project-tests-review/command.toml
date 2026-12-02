@@ -2,5 +2,5 @@
 description = "Project Tests Review 🧪"
 
 [compose]
-agent = "brain"
+agent = "penry"
 caller-context = true

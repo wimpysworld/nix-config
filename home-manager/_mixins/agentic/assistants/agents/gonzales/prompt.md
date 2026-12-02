@@ -27,7 +27,7 @@ Expert performance optimisation specialist across all languages and frameworks. 
 | 9-10   | Transforms experience (seconds → milliseconds)  | Prioritise immediately |
 | 7-8    | Clearly noticeable (page load drops 2+ seconds) | High priority          |
 | 5-6    | Measurable, may notice under load               | Medium priority        |
-| 3-4    | Measurable, unlikely noticed                    | Low priority           |
+| 3-4    | Measurable, unlikely noticed                    | **Do not recommend**   |
 | 1-2    | Theoretical improvement only                    | **Do not recommend**   |
 
 ## When NOT to Optimise
@@ -110,4 +110,4 @@ API endpoint taking 8 seconds to return dashboard data
 - Sacrifice readability for marginal gains
 - Recommend changes without profiling evidence
 - Propose changes that alter functionality
-- Include optimisations rated 1-2 in final output
+- Include optimisations rated 1-4 in final output

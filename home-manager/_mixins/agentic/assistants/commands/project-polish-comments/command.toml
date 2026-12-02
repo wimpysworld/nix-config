@@ -5,7 +5,7 @@ description = "Project Polish Comments ✨"
 argument-hint = "[paths] [scope]"
 
 [compose]
-agent = "donatello"
+agent = "velma"
 caller-context = true
 
 [pi]
