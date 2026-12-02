@@ -2138,6 +2138,73 @@ class OpenPullRequestPollingAndFilteringTests(GithubCompanionTestBase):
         self.assertFalse(prep_cached_archived["should_dispatch"])
         self.assertEqual(prep_cached_archived["skip_reason"], "archived_repo")
 
+    def test_graphql_search_retries_transient_errors_and_poll_once_logs_stderr(self) -> None:
+        sleeps: list[float] = []
+        pr_node = {
+            "__typename": "PullRequest",
+            "id": "PR_kwDO_retry1",
+            "number": 77,
+            "title": "fix: transient retry",
+            "url": "https://github.com/wimpysworld/tailor/pull/77",
+            "state": "OPEN",
+            "isDraft": False,
+            "updatedAt": "2026-04-01T10:00:00Z",
+            "headRefName": "fix/retry",
+            "headRefOid": "abc1234",
+            "authorAssociation": "OWNER",
+            "reviewDecision": "",
+            "repository": {"nameWithOwner": "wimpysworld/tailor", "isArchived": False},
+            "author": {"__typename": "User", "login": "flexiondotorg"},
+            "labels": {"nodes": []},
+            "reviewRequests": {"nodes": []},
+            "statusCheckRollup": {"state": "SUCCESS", "contexts": {"nodes": []}},
+        }
+        attempts = {"count": 0}
+
+        def retry_runner(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+            if cmd[1] == "graphql":
+                attempts["count"] += 1
+                if attempts["count"] == 1:
+                    return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="gh: 502 Bad Gateway (HTTP 502)")
+                if attempts["count"] == 2:
+                    raise subprocess.TimeoutExpired(cmd=cmd, timeout=45.0)
+                payload = {"data": {"search": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [pr_node]}}}
+                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
+
+        client = companion.GhApiSafeClient(runner=retry_runner, sleeper=sleeps.append)
+        prs = client.poll_open_pull_requests()
+        self.assertEqual(len(prs), 1)
+        self.assertEqual(prs[0]["number"], 77)
+        self.assertEqual(attempts["count"], 3)
+        self.assertEqual(sleeps, [2.0, 4.0])
+
+        # Persistent failure exhausts retries and NotificationPoller.poll_once logs open_prs_poll_error to stderr
+        err_sleeps: list[float] = []
+
+        def failing_runner(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+            if cmd[1] == "notifications":
+                return subprocess.CompletedProcess(cmd, 0, stdout="HTTP/2.0 304 Not Modified\r\n\r\n", stderr="")
+            if cmd[1] == "graphql":
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="gh: 503 Service Unavailable (HTTP 503)")
+            return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
+
+        store = self.make_store("skrye", state_dir=self.state_dir / "graphql-stderr")
+        fail_client = companion.GhApiSafeClient(runner=failing_runner, sleeper=err_sleeps.append)
+        poller = companion.NotificationPoller(
+            state_store=store,
+            gh_client=fail_client,
+            clock=self.clock,
+            sleeper=self.sleeper,
+        )
+        stderr_buf = io.StringIO()
+        with contextlib.redirect_stderr(stderr_buf):
+            poll_res = poller.poll_once()
+        self.assertIn("503 Service Unavailable", poll_res["open_prs_poll_error"] or "")
+        self.assertEqual(err_sleeps, [2.0, 4.0])
+        self.assertIn("moltis-github-companion open-prs-poll warning (skrye):", stderr_buf.getvalue())
+        self.assertIn("503 Service Unavailable", stderr_buf.getvalue())
+
 
 class InlinePromptSecurityDeduplicationAndAlertTests(GithubCompanionTestBase):
     """Action 5: Inline trigger metadata in prompts, security-events.jsonl deduplication, and poll_offset==0 Matrix + Telegram alerts."""
@@ -2695,6 +2762,160 @@ class InterruptedTurnRecoveryDecoupledPollingAndStartNoticeTests(GithubCompanion
         self.assertEqual(res_weekly["status"], "completed")
         self.assertFalse(res_weekly["start_notice_sent"])
         self.assertEqual(len(self.httpd.telegram_requests), 1)
+
+    def test_resolve_turn_outcome_preserves_rpc_error_and_jsonrpc_error_when_peek_inactive(self) -> None:
+        store = self.make_store("skrye", state_dir=self.state_dir / "rpc-unmask")
+        rpc = companion.MoltisRpcClient(rpc_url=self.httpd.rpc_url)
+        coord = companion.LocalExecutionCoordinator(
+            state_store=store,
+            rpc_client=rpc,
+            data_dir=self.data_dir,
+            agent_name="skrye",
+            completion_timeout_ms=500,
+            recovery_deadline_ms=500,
+            poll_interval_ms=20,
+            clock=self.clock,
+            sleeper=self.sleeper,
+        )
+        self.httpd.peek_active = False
+
+        # 1) HTTP/transport exception in rpc_error is not masked when peek_active is False
+        self.httpd.send_sync_handler = lambda _params: (502, {"error": "Bad Gateway"})
+        res_http = coord.execute_dispatch(
+            kind="targeted",
+            thread_id="960",
+            state_key="960",
+            repo="wimpysworld/tailor",
+            number=96,
+            updated_at="2026-04-01T10:00:00Z",
+            dispatch_id="ghd-skrye-rpc-http-err",
+        )
+        self.assertEqual(res_http["status"], "failed")
+        self.assertEqual(res_http["failure_reason"], "rpc_error: Moltis RPC HTTP 502")
+
+        # 2) JSON-RPC dict error {code, message} in rpc_response is preserved when peek_active is False
+        self.httpd.send_sync_handler = lambda _params: {
+            "jsonrpc": "2.0",
+            "id": "rpc-1",
+            "error": {"code": -32000, "message": "provider quota exceeded"},
+        }
+        res_jsonrpc_dict = coord.execute_dispatch(
+            kind="targeted",
+            thread_id="961",
+            state_key="961",
+            repo="wimpysworld/tailor",
+            number=97,
+            updated_at="2026-04-01T10:01:00Z",
+            dispatch_id="ghd-skrye-rpc-dict-err",
+        )
+        self.assertEqual(res_jsonrpc_dict["status"], "failed")
+        self.assertEqual(res_jsonrpc_dict["failure_reason"], "rpc_error: -32000: provider quota exceeded")
+
+        # 3) JSON-RPC string error in rpc_response is preserved when peek_active is False
+        self.httpd.send_sync_handler = lambda _params: {"ok": False, "error": "upstream model overloaded"}
+        res_jsonrpc_str = coord.execute_dispatch(
+            kind="targeted",
+            thread_id="962",
+            state_key="962",
+            repo="wimpysworld/tailor",
+            number=98,
+            updated_at="2026-04-01T10:02:00Z",
+            dispatch_id="ghd-skrye-rpc-str-err",
+        )
+        self.assertEqual(res_jsonrpc_str["status"], "failed")
+        self.assertEqual(res_jsonrpc_str["failure_reason"], "rpc_error: upstream model overloaded")
+
+    def test_shutdown_interrupted_active_dispatch_recovers_without_incrementing_retry_count(self) -> None:
+        store = self.make_store("skrye", state_dir=self.state_dir / "shutdown-recovery")
+        rpc = companion.MoltisRpcClient(rpc_url=self.httpd.rpc_url)
+        linear_client = StubLinearSyncClient()
+        linear_client.issues["lin-shutdown-1"] = {
+            "id": "lin-shutdown-1",
+            "identifier": "WW-501",
+            "title": "Test shutdown revert",
+            "state": {"name": "In Progress", "type": "started"},
+        }
+        coord = companion.LocalExecutionCoordinator(
+            state_store=store,
+            rpc_client=rpc,
+            data_dir=self.data_dir,
+            agent_name="skrye",
+            linear_client=linear_client,  # type: ignore[arg-type]
+            recovery_deadline_ms=500,
+            poll_interval_ms=20,
+            clock=self.clock,
+            sleeper=self.sleeper,
+        )
+        self.httpd.peek_active = False
+
+        # 1) Standard targeted turn interrupted by SIGTERM clears in_flight without incrementing retry_count
+        store.update_thread_state(
+            "wimpysworld/tailor#50",
+            {
+                "repo": "wimpysworld/tailor",
+                "number": 50,
+                "retry_count": 1,
+                "in_flight": True,
+                "updated_at": "2026-04-01T10:00:00Z",
+            },
+        )
+        store.write_active_dispatch(
+            {
+                "dispatch_id": "ghd-skrye-sigterm-1",
+                "session_key": companion.DEFAULT_GH_SESSION_KEY,
+                "kind": "targeted",
+                "state_key": "wimpysworld/tailor#50",
+                "repo": "wimpysworld/tailor",
+                "number": 50,
+                "started_at_ms": self.clock(),
+                "status": "in_flight",
+            }
+        )
+        self.assertTrue(store.mark_active_dispatch_interrupted_by_shutdown())
+        self.assertTrue(store.read_active_dispatch()["active"]["interrupted_by_shutdown"])
+
+        recovered = coord.recover_active_dispatch()
+        self.assertTrue(recovered["can_dispatch"])
+        self.assertEqual(recovered["failure_reason"], "interrupted_by_shutdown")
+        self.assertIsNone(store.read_active_dispatch()["active"])
+        entry = store.get_thread_state("wimpysworld/tailor#50")
+        assert entry is not None
+        self.assertFalse(entry["in_flight"])
+        self.assertEqual(entry["retry_count"], 1)
+
+        # 2) linear_todo_implement interrupted by SIGTERM still reverts stranded In Progress issue to Todo without burning retries
+        store.update_thread_state(
+            "wimpysworld/tailor#51",
+            {
+                "repo": "wimpysworld/tailor",
+                "number": 51,
+                "retry_count": 2,
+                "in_flight": True,
+            },
+        )
+        store.write_active_dispatch(
+            {
+                "dispatch_id": "ghd-skrye-sigterm-linear",
+                "session_key": companion.DEFAULT_GH_SESSION_KEY,
+                "kind": "linear_todo_implement",
+                "state_key": "wimpysworld/tailor#51",
+                "repo": "wimpysworld/tailor",
+                "number": 51,
+                "linear_issue_id": "lin-shutdown-1",
+                "started_at_ms": self.clock(),
+                "status": "in_flight",
+                "interrupted_by_shutdown": True,
+            }
+        )
+        recovered_lin = coord.recover_active_dispatch()
+        self.assertTrue(recovered_lin["can_dispatch"])
+        self.assertTrue(recovered_lin["linear_todo_reverted"])
+        self.assertEqual(linear_client.issues["lin-shutdown-1"]["state"]["name"], "Todo")  # type: ignore[index]
+        self.assertIsNone(store.read_active_dispatch()["active"])
+        lin_entry = store.get_thread_state("wimpysworld/tailor#51")
+        assert lin_entry is not None
+        self.assertFalse(lin_entry["in_flight"])
+        self.assertEqual(lin_entry["retry_count"], 2)
 
 
 class SweepRetryBackoffRecoveryAndScheduleTests(GithubCompanionTestBase):
@@ -13162,29 +13383,31 @@ class HealthAlertsTests(GithubCompanionTestBase):
         self.assertEqual(res2["health_alerts"], [])
         self.assertEqual(len(self.httpd.telegram_requests), 1)
 
-        # Changed failure reason triggers a fresh alert
+        # Changed failure reason triggers a fresh alert once per-item cooldown has elapsed
+        t1 = t0 + companion.HEALTH_ALERT_COOLDOWN_MS + 1_000
         store.update_thread_state(
             "wimpysworld/tailor#99",
             {"retry_count": companion.MAX_THREAD_FAILURE_RETRIES + 1, "last_failure_reason": "linear_503"},
-            now_override_ms=t0 + 120_000,
+            now_override_ms=t1,
         )
-        res3 = runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t0 + 120_000)
+        res3 = runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t1)
         self.assertEqual(len(res3["health_alerts"]), 1)
         self.assertEqual(len(self.httpd.telegram_requests), 2)
 
         # Recovery (retry_count < MAX_THREAD_FAILURE_RETRIES) clears notified_dead_letter_keys
-        store.update_thread_state("wimpysworld/tailor#99", {"retry_count": 0}, now_override_ms=t0 + 180_000)
-        res4 = runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t0 + 180_000)
+        store.update_thread_state("wimpysworld/tailor#99", {"retry_count": 0}, now_override_ms=t1 + 60_000)
+        res4 = runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t1 + 60_000)
         self.assertEqual(res4["health_alerts"], [])
         self.assertNotIn("wimpysworld/tailor#99", store.read_state()["health"]["notified_dead_letter_keys"])
 
-        # Re-entering dead-letter after recovery alerts again
+        # Re-entering dead-letter after recovery alerts again once per-item cooldown has elapsed
+        t2 = t1 + companion.HEALTH_ALERT_COOLDOWN_MS + 1_000
         store.update_thread_state(
             "wimpysworld/tailor#99",
             {"retry_count": companion.MAX_THREAD_FAILURE_RETRIES, "last_failure_reason": "rpc_timeout"},
-            now_override_ms=t0 + 240_000,
+            now_override_ms=t2,
         )
-        res5 = runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t0 + 240_000)
+        res5 = runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t2)
         self.assertEqual(len(res5["health_alerts"]), 1)
         self.assertEqual(len(self.httpd.telegram_requests), 3)
 
@@ -13202,6 +13425,73 @@ class HealthAlertsTests(GithubCompanionTestBase):
         ro_res = ro_runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t0)
         self.assertEqual(ro_res["health_alerts"], [])
         self.assertEqual(len(self.httpd.telegram_requests), 3)
+
+    def test_dead_letter_alert_deduplicates_aliased_keys_and_enforces_per_item_cooldown(self) -> None:
+        store, runner = self._make_runner(agent_name="skrye", state_dir=self.state_dir / "health-dl-dedup")
+        t0 = LinearCommunityPullRequestsPipelineTests._utc_ms(2026, 4, 1, 7, 0)
+        clean_poll = {"status": 304, "open_prs_poll_error": None, "open_issues_poll_error": None}
+
+        # Populate both a numeric thread_id alias and the canonical owner/repo#N key for the same PR
+        store.update_thread_state(
+            "987654",
+            {
+                "thread_id": "987654",
+                "repo": "wimpysworld/tailor",
+                "number": 42,
+                "retry_count": companion.MAX_THREAD_FAILURE_RETRIES,
+                "last_failure_reason": "",
+            },
+            now_override_ms=t0,
+        )
+        store.update_thread_state(
+            "wimpysworld/tailor#42",
+            {
+                "repo": "wimpysworld/tailor",
+                "number": 42,
+                "retry_count": companion.MAX_THREAD_FAILURE_RETRIES,
+                "last_failure_reason": "rpc_error: Moltis RPC HTTP 502",
+            },
+            now_override_ms=t0,
+        )
+
+        alerts1 = runner._evaluate_health_alerts(poll_result=clean_poll, linear_breaker=None, current_ms=t0)
+        self.assertEqual(len(alerts1), 1)
+        self.assertEqual(alerts1[0]["items"], ["wimpysworld/tailor#42"])
+        self.assertIn("Dead-lettered items (1):", alerts1[0]["message"])
+        self.assertIn("wimpysworld/tailor#42", alerts1[0]["message"])
+        self.assertIn("rpc_error: Moltis RPC HTTP 502", alerts1[0]["message"])
+        self.assertNotIn("987654", alerts1[0]["message"])
+
+        # Metadata update resets retry_count on both aliases, then item dead-letters again within cooldown
+        store.update_thread_state("987654", {"retry_count": 0}, now_override_ms=t0 + 60_000)
+        store.update_thread_state("wimpysworld/tailor#42", {"retry_count": 0}, now_override_ms=t0 + 60_000)
+        self.assertEqual(
+            runner._evaluate_health_alerts(poll_result=clean_poll, linear_breaker=None, current_ms=t0 + 60_000),
+            [],
+        )
+
+        store.update_thread_state(
+            "wimpysworld/tailor#42",
+            {"retry_count": companion.MAX_THREAD_FAILURE_RETRIES, "last_failure_reason": "rpc_error: timeout"},
+            now_override_ms=t0 + 3_600_000,
+        )
+        self.assertEqual(
+            runner._evaluate_health_alerts(poll_result=clean_poll, linear_breaker=None, current_ms=t0 + 3_600_000),
+            [],
+        )
+
+        # Once per-item cooldown expires, re-dead-lettered item alerts again
+        t_after = t0 + companion.HEALTH_ALERT_COOLDOWN_MS + 1_000
+        alerts2 = runner._evaluate_health_alerts(poll_result=clean_poll, linear_breaker=None, current_ms=t_after)
+        self.assertEqual(len(alerts2), 1)
+        self.assertEqual(alerts2[0]["items"], ["wimpysworld/tailor#42"])
+
+        # Unchanged dead-letter stays suppressed even after another full cooldown
+        t_later = t_after + companion.HEALTH_ALERT_COOLDOWN_MS + 1_000
+        self.assertEqual(
+            runner._evaluate_health_alerts(poll_result=clean_poll, linear_breaker=None, current_ms=t_later),
+            [],
+        )
 
 
 class OperatorDigestTests(GithubCompanionTestBase):

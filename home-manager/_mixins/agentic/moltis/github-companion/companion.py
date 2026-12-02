@@ -15,6 +15,7 @@ import math
 import os
 import random
 import re
+import signal
 import ssl
 import stat
 import subprocess
@@ -2414,6 +2415,28 @@ def classify_terminal_turn_outcome(reply_text: str | None, *, assistant_record: 
     return True, None
 
 
+def _extract_rpc_response_error(rpc_response: object) -> str | None:
+    """Extract error detail from a JSON-RPC response dict when `error` is present."""
+    if not isinstance(rpc_response, dict):
+        return None
+    err = rpc_response.get("error")
+    if err is None or err is False:
+        return None
+    if isinstance(err, dict):
+        code = err.get("code")
+        message = str(err.get("message") or "").strip()
+        if code is not None and message:
+            return f"{code}: {message}"
+        if message:
+            return message
+        if code is not None:
+            return str(code)
+        serialized = json.dumps(err, sort_keys=True, ensure_ascii=False)
+        return serialized if serialized != "{}" else None
+    text = str(err).strip()
+    return text or None
+
+
 def extract_rpc_reply_text(rpc_response: object) -> str:
     """Extract assistant reply text from a chat.send_sync RPC response envelope."""
     if not isinstance(rpc_response, dict) or rpc_response.get("error") is not None or rpc_response.get("ok") is False:
@@ -4442,6 +4465,28 @@ class CompanionStateStore:
             atomic_write_json_in_dir(dir_fd, ACTIVE_DISPATCH_FILENAME, payload)
             return payload
 
+    def mark_active_dispatch_interrupted_by_shutdown(self, now_override_ms: int | None = None) -> bool:
+        """Best-effort, non-blocking marker on active-dispatch.json when SIGTERM interrupts a turn."""
+        stamp_ms = _safe_int(now_override_ms, now_ms()) if now_override_ms is not None else now_ms()
+        try:
+            with self._locked_dir(blocking=False) as dir_fd:
+                current = self._try_read_json(dir_fd, ACTIVE_DISPATCH_FILENAME) or {}
+                active = current.get("active")
+                if not isinstance(active, dict) or not active.get("dispatch_id"):
+                    return False
+                updated_active = dict(active)
+                updated_active["interrupted_by_shutdown"] = True
+                payload = {
+                    "version": 1,
+                    "agent_name": self.agent_name,
+                    "active": updated_active,
+                    "updated_at_ms": stamp_ms,
+                }
+                atomic_write_json_in_dir(dir_fd, ACTIVE_DISPATCH_FILENAME, payload)
+                return True
+        except Exception:
+            return False
+
     def append_security_event(self, event: dict, now_override_ms: int | None = None) -> dict:
         stamp_ms = _safe_int(now_override_ms, now_ms()) if now_override_ms is not None else now_ms()
         record = {"agent_name": self.agent_name, "timestamp_ms": stamp_ms, **event}
@@ -4755,10 +4800,22 @@ def build_open_issues_graphql_query(owners: Iterable[str] = POLL_ISSUE_OWNERS) -
     return OPEN_ISSUES_GRAPHQL_QUERY_TEMPLATE % json.dumps(f"is:issue is:open archived:false {owner_clauses}".strip())
 
 
+_GRAPHQL_TRANSIENT_MAX_ATTEMPTS = 3
+_GRAPHQL_TRANSIENT_BACKOFF_BASE_SECS = 2.0
+_TRANSIENT_GRAPHQL_ERROR_RE = re.compile(
+    r"(?:\bhttp\s+50[234]\b|\b502\s+bad\s+gateway\b|\b503\s+service\s+unavailable\b|\b504\s+gateway\s+time[- ]?out\b|\bgateway\s+time[- ]?out\b|\bservice\s+unavailable\b|\bbad\s+gateway\b|something went wrong while executing your query|timed?\s*out)",
+    re.IGNORECASE,
+)
+
+
+def _is_transient_graphql_error(detail: str) -> bool:
+    return bool(detail and _TRANSIENT_GRAPHQL_ERROR_RE.search(detail))
+
+
 class GhApiSafeClient:
     """Subprocess wrapper around `gh-api-safe`, `gh-notification-dismiss`, `gh-workflow-approve`, `gh-security-release-tag`, and scoped `gh` PR label edits."""
 
-    def __init__(self, gh_api_safe_bin: str = "gh-api-safe", gh_notification_dismiss_bin: str = "gh-notification-dismiss", gh_workflow_approve_bin: str = "gh-workflow-approve", gh_security_release_tag_bin: str = "gh-security-release-tag", gh_bin: str = "gh", runner: Callable[..., subprocess.CompletedProcess] | None = None, timeout: float = 45.0):
+    def __init__(self, gh_api_safe_bin: str = "gh-api-safe", gh_notification_dismiss_bin: str = "gh-notification-dismiss", gh_workflow_approve_bin: str = "gh-workflow-approve", gh_security_release_tag_bin: str = "gh-security-release-tag", gh_bin: str = "gh", runner: Callable[..., subprocess.CompletedProcess] | None = None, timeout: float = 45.0, sleeper: Callable[[float], None] = time.sleep):
         self.gh_api_safe_bin = gh_api_safe_bin
         self.gh_notification_dismiss_bin = gh_notification_dismiss_bin
         self.gh_workflow_approve_bin = gh_workflow_approve_bin
@@ -4766,6 +4823,7 @@ class GhApiSafeClient:
         self.gh_bin = gh_bin
         self.runner = runner or subprocess.run
         self.timeout = timeout
+        self.sleeper = sleeper
 
     def invoke(self, args: list[str], timeout: float | None = None) -> subprocess.CompletedProcess:
         return self.runner([self.gh_api_safe_bin, *args], capture_output=True, text=True, timeout=timeout or self.timeout, check=False)
@@ -5039,27 +5097,49 @@ class GhApiSafeClient:
         return parse_gh_api_paginated_http_output(stdout)
 
     def _query_graphql_search_nodes(self, query: str, timeout: float | None = None) -> list[dict]:
-        proc = self.invoke(["graphql", "--paginate", "-f", f"query={query}"], timeout=timeout)
-        stdout, stderr = (proc.stdout or "").strip(), (proc.stderr or "").strip()
-        if proc.returncode != 0:
-            raise RuntimeError(f"gh-api-safe graphql open pull requests exited {proc.returncode}: {stderr or stdout}")
-        if not stdout:
-            return []
-        raw_nodes: list[dict] = []
-        last_has_next_page = False
-        for item in parse_gh_api_paginated_http_output(stdout)[2]:
-            if not isinstance(item, dict):
-                continue
-            if item.get("errors"):
+        for attempt in range(_GRAPHQL_TRANSIENT_MAX_ATTEMPTS):
+            is_last_attempt = attempt + 1 >= _GRAPHQL_TRANSIENT_MAX_ATTEMPTS
+            try:
+                proc = self.invoke(["graphql", "--paginate", "-f", f"query={query}"], timeout=timeout)
+            except subprocess.TimeoutExpired:
+                if not is_last_attempt:
+                    self.sleeper(_GRAPHQL_TRANSIENT_BACKOFF_BASE_SECS * (2**attempt))
+                    continue
+                raise
+            stdout, stderr = (proc.stdout or "").strip(), (proc.stderr or "").strip()
+            if proc.returncode != 0:
+                detail = stderr or stdout
+                if not is_last_attempt and _is_transient_graphql_error(detail):
+                    self.sleeper(_GRAPHQL_TRANSIENT_BACKOFF_BASE_SECS * (2**attempt))
+                    continue
+                raise RuntimeError(f"gh-api-safe graphql open pull requests exited {proc.returncode}: {detail}")
+            if not stdout:
+                return []
+            raw_nodes: list[dict] = []
+            last_has_next_page = False
+            transient_error = False
+            graphql_error = False
+            for item in parse_gh_api_paginated_http_output(stdout)[2]:
+                if not isinstance(item, dict):
+                    continue
+                if item.get("errors"):
+                    graphql_error = True
+                    err_text = json.dumps(item.get("errors"), ensure_ascii=False)
+                    if _is_transient_graphql_error(err_text) or _is_transient_graphql_error(stderr):
+                        transient_error = True
+                    break
+                search_obj = _as_dict(_as_dict(item.get("data")).get("search") or item.get("search"))
+                if search_obj:
+                    last_has_next_page = bool(_as_dict(search_obj.get("pageInfo")).get("hasNextPage"))
+                nodes = next((cand for cand in (search_obj.get("nodes"), item.get("nodes"), item.get("items")) if isinstance(cand, list)), None)
+                raw_nodes.extend([n for n in nodes if isinstance(n, dict)] if isinstance(nodes, list) else [item])
+            if graphql_error or last_has_next_page:
+                if not is_last_attempt and (transient_error or _is_transient_graphql_error(stderr)):
+                    self.sleeper(_GRAPHQL_TRANSIENT_BACKOFF_BASE_SECS * (2**attempt))
+                    continue
                 raise RuntimeError("Incomplete or failed GraphQL open pull-request pagination")
-            search_obj = _as_dict(_as_dict(item.get("data")).get("search") or item.get("search"))
-            if search_obj:
-                last_has_next_page = bool(_as_dict(search_obj.get("pageInfo")).get("hasNextPage"))
-            nodes = next((cand for cand in (search_obj.get("nodes"), item.get("nodes"), item.get("items")) if isinstance(cand, list)), None)
-            raw_nodes.extend([n for n in nodes if isinstance(n, dict)] if isinstance(nodes, list) else [item])
-        if last_has_next_page:
-            raise RuntimeError("Incomplete or failed GraphQL open pull-request pagination")
-        return raw_nodes
+            return raw_nodes
+        return []
 
     def poll_open_items(self, owners: Iterable[str] = POLL_PR_OWNERS, timeout: float | None = None) -> tuple[list[dict], list[dict]]:
         """Query open pull requests and open issues across the configured owners via a single GraphQL search query."""
@@ -5949,6 +6029,9 @@ class NotificationPoller:
                     open_pull_requests = self.gh_client.poll_open_pull_requests()
             except Exception as exc:
                 open_prs_poll_error = str(exc) or exc.__class__.__name__
+                sys.stderr.write(
+                    f"moltis-github-companion open-prs-poll warning ({self.state_store.agent_name}): {open_prs_poll_error}\n"
+                )
             if open_pull_requests:
                 pr_ingest = self.state_store.record_polled_pull_requests(open_pull_requests, self_github_login=GITHUB_AGENT_LOGINS[self.state_store.agent_name], now_override_ms=finish_ms)
                 actionable_prs = list(pr_ingest["actionable_prs"])
@@ -6270,11 +6353,15 @@ class LocalExecutionCoordinator:
         *,
         failure_reason: str,
         now_override_ms: int,
+        count_as_retry: bool = True,
     ) -> tuple[dict, bool, bool, str, int]:
         """Reconcile any stranded linear_todo_implement issue on recovery and finalize or defer active-dispatch.json."""
         linear_todo_reverted, reconciled, rec_err = self._revert_stranded_linear_todo_on_recovery(active_record)
         if reconciled:
-            fin = self._finalize_failed_dispatch(active_record, failure_reason=failure_reason, now_override_ms=now_override_ms)
+            if count_as_retry:
+                fin = self._finalize_failed_dispatch(active_record, failure_reason=failure_reason, now_override_ms=now_override_ms)
+            else:
+                fin = self._release_shutdown_interrupted_dispatch(active_record, now_override_ms=now_override_ms)
             return fin, linear_todo_reverted, False, failure_reason, _safe_int(active_record.get("linear_recovery_attempts"), 0)
 
         attempts = _safe_int(active_record.get("linear_recovery_attempts"), 0) + 1
@@ -6366,6 +6453,14 @@ class LocalExecutionCoordinator:
         dispatch_result["failure_reason"] = reason
         return {"watermark": watermark_result, "queued_followup": queued}
 
+    def _release_shutdown_interrupted_dispatch(self, active_record: dict, now_override_ms: int | None = None) -> dict:
+        """Release in_flight and clear active-dispatch.json after a SIGTERM shutdown without incrementing retry_count."""
+        stamp_ms = _safe_int(now_override_ms, self.clock()) if now_override_ms is not None else self.clock()
+        state_key = str(active_record.get("state_key") or active_record.get("thread_id") or "").strip()
+        watermark_result = self.state_store.clear_thread_in_flight(state_key, now_override_ms=stamp_ms) if state_key else None
+        self.state_store.write_active_dispatch(None, now_override_ms=stamp_ms)
+        return {"watermark": watermark_result, "queued_followup": bool(_as_dict(watermark_result).get("pending_followup"))}
+
     def _finalize_failed_dispatch(self, active_record: dict, failure_reason: str | None = None, now_override_ms: int | None = None) -> dict:
         """Clear active-dispatch.json after a failed or interrupted turn and increment retry_count up to 3."""
         stamp_ms = _safe_int(now_override_ms, self.clock()) if now_override_ms is not None else self.clock()
@@ -6443,15 +6538,33 @@ class LocalExecutionCoordinator:
                 else:
                     fin = self._finalize_failed_dispatch(active_record, failure_reason=failure_reason, now_override_ms=stamp_ms)
         else:
-            default_timeout = "turn_recovery_timeout" if is_recovery else (f"rpc_error: {rpc_error}" if rpc_error is not None else "turn_completion_timeout")
-            failure_reason = "interrupted_turn_without_terminal_reply" if check.get("peek_active") is False else default_timeout
+            rpc_response_error = _extract_rpc_response_error(rpc_response)
+            deferred_failure = str(active_record.get("deferred_failure_reason") or "").strip()
+            shutdown_interrupted = bool(
+                is_recovery
+                and active_record.get("interrupted_by_shutdown")
+                and rpc_error is None
+                and not rpc_response_error
+                and not deferred_failure
+            )
+            if rpc_error is not None:
+                failure_reason = f"rpc_error: {rpc_error}"
+            elif rpc_response_error:
+                failure_reason = f"rpc_error: {rpc_response_error}"
+            elif shutdown_interrupted:
+                failure_reason = "interrupted_by_shutdown"
+            elif check.get("peek_active") is False:
+                failure_reason = "interrupted_turn_without_terminal_reply"
+            else:
+                failure_reason = "turn_recovery_timeout" if is_recovery else "turn_completion_timeout"
             if is_recovery:
-                if check.get("peek_active") is False and str(active_record.get("deferred_failure_reason") or "").strip():
-                    failure_reason = str(active_record.get("deferred_failure_reason") or "").strip()
+                if rpc_error is None and not rpc_response_error and check.get("peek_active") is False and deferred_failure:
+                    failure_reason = deferred_failure
                 fin, linear_todo_reverted, recovery_deferred, failure_reason, linear_recovery_attempts = self._finalize_recovery_failure(
                     active_record,
                     failure_reason=failure_reason,
                     now_override_ms=stamp_ms,
+                    count_as_retry=not shutdown_interrupted,
                 )
             elif defer_failure:
                 state_key = str(active_record.get("state_key") or active_record.get("thread_id") or "").strip()
@@ -11105,22 +11218,40 @@ class GithubCompanionRunner:
                     "sent": True,
                 })
 
-        new_dead_letters: list[tuple[str, int, str, str]] = []
-        active_thread_keys = set(threads.keys())
-        for stale_key in list(notified_dl.keys()):
-            if stale_key not in active_thread_keys:
-                notified_dl.pop(stale_key, None)
+        canonical_threads: dict[str, tuple[int, str]] = {}
         for key, entry in sorted(threads.items()):
             if not isinstance(entry, dict):
                 continue
+            repo = str(entry.get("repo") or "").strip()
+            number = _safe_int(entry.get("number"), 0)
+            canonical_key = make_pr_key(repo, number) if (repo and number > 0) else key
             retry_count = _safe_int(entry.get("retry_count"), 0)
-            if retry_count < MAX_THREAD_FAILURE_RETRIES:
-                notified_dl.pop(key, None)
-                continue
             raw_reason = str(entry.get("last_failure_reason") or "").strip()
+            prev = canonical_threads.get(canonical_key)
+            if prev is None:
+                canonical_threads[canonical_key] = (retry_count, raw_reason)
+            else:
+                prev_retries, prev_reason = prev
+                if retry_count > prev_retries:
+                    canonical_threads[canonical_key] = (retry_count, raw_reason or prev_reason)
+                else:
+                    canonical_threads[canonical_key] = (prev_retries, prev_reason or raw_reason)
+
+        new_dead_letters: list[tuple[str, int, str, str]] = []
+        active_canonical_keys = set(canonical_threads.keys())
+        for stale_key in list(notified_dl.keys()):
+            if stale_key not in active_canonical_keys:
+                notified_dl.pop(stale_key, None)
+        for alert_key in list(last_alerts.keys()):
+            if alert_key.startswith("dead_letter:") and _cooldown_allows(alert_key):
+                last_alerts.pop(alert_key, None)
+        for canonical_key, (retry_count, raw_reason) in sorted(canonical_threads.items()):
+            if retry_count < MAX_THREAD_FAILURE_RETRIES:
+                notified_dl.pop(canonical_key, None)
+                continue
             fingerprint = f"{retry_count}:{raw_reason}"
-            if notified_dl.get(key) != fingerprint:
-                new_dead_letters.append((key, retry_count, raw_reason, fingerprint))
+            if notified_dl.get(canonical_key) != fingerprint and _cooldown_allows(f"dead_letter:{canonical_key}"):
+                new_dead_letters.append((canonical_key, retry_count, raw_reason, fingerprint))
 
         if new_dead_letters:
             lines = [f"🚨 [{display_name} health] Dead-lettered items ({len(new_dead_letters)}):"]
@@ -11133,6 +11264,7 @@ class GithubCompanionRunner:
             if _try_send(msg):
                 for dl_key, _, _, dl_fp in new_dead_letters:
                     notified_dl[dl_key] = dl_fp
+                    last_alerts[f"dead_letter:{dl_key}"] = current_ms
                 emitted.append({
                     "key": "dead_letter",
                     "items": [dl_key for dl_key, _, _, _ in new_dead_letters],
@@ -13047,6 +13179,16 @@ def main(argv: list[str] | None = None) -> int:
         _ensure_shadow_report_index(cfg)
     execution_coordinator = LocalExecutionCoordinator(state_store=store, rpc_client=rpc_client, data_dir=cfg["data_dir"], agent_name=cfg["agent_name"], agent_display_name=cfg["agent_display_name"], update_model=cfg["update_model"], sweep_model=cfg["sweep_model"], code_model=cfg["code_model"], matrix_client=matrix_client, telegram_client=telegram_client, room_id=cfg["room_id"], schedule_dow=cfg["schedule_dow"], schedule_day_name=cfg["schedule_day_name"], linear_client=linear_client, gh_client=gh_client, shadow_worker=shadow_worker)
     runner = GithubCompanionRunner(state_store=store, gh_client=gh_client, poller=poller, trust_filter=trust_filter, execution_coordinator=execution_coordinator, matrix_client=matrix_client, read_only_trial=cfg["read_only_trial"], linear_client=linear_client, telegram_client=telegram_client, poll_interval_minutes=cfg["poll_interval_minutes"])
+    previous_sigterm = None
+    if hasattr(signal, "SIGTERM"):
+        def _handle_sigterm(signum: int, _frame: object) -> None:
+            store.mark_active_dispatch_interrupted_by_shutdown()
+            raise SystemExit(128 + signum)
+
+        try:
+            previous_sigterm = signal.signal(signal.SIGTERM, _handle_sigterm)
+        except (ValueError, OSError):
+            previous_sigterm = None
     try:
         if cfg["once"]:
             poller.wait_until_due()
@@ -13067,6 +13209,9 @@ def main(argv: list[str] | None = None) -> int:
                 time.sleep(backoff)
                 backoff = min(backoff * 2.0, 60.0)
     finally:
+        if previous_sigterm is not None and hasattr(signal, "SIGTERM"):
+            with contextlib.suppress(Exception):
+                signal.signal(signal.SIGTERM, previous_sigterm)
         if shadow_worker is not None:
             with contextlib.suppress(Exception):
                 shadow_worker.drain(timeout=5.0)
