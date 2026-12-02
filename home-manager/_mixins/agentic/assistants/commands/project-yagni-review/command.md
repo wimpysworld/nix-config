@@ -17,13 +17,13 @@ In scope:
 - Dead code: unreachable blocks, unused exports and functions, commented-out code, obsolete feature flags, dead configuration.
 - Unused flexibility: abstractions with one implementation, factories with one product, wrappers that only delegate, options that nothing sets.
 - Replaceable code: hand-rolled standard library or platform features, and packages with a standard library equivalent. Read the target version from the manifests and toolchain files (`go.mod`, `pyproject.toml`, `Cargo.toml`, `.tool-versions`, `package.json`). Verify each replacement at that version with official documentation or a language MCP tool first, then Context7, then Exa.
-- Shrinkable code: duplicated logic, over-wide APIs, repeated conditionals, configuration sprawl, dependencies that can go.
+- Shrinkable code: over-wide APIs, repeated conditionals, configuration sprawl, dependencies that can go.
 - Test bloat, as `yagni` defines it: tests that name no defect, coverage-chasing tests, change-detector tests, constant pins, snapshot sprawl, over-mocking, duplicated cases for one failure, tests of private helpers, tests that no gate runs.
 - Test structure: setup and teardown copied across files, fixtures rebuilt in every test, cases that belong in one table-driven test.
 
 Never flag regression tests for a known bug, tests that guard security or data-loss paths, wrappers that enforce policy or keep a public API stable, or support for runtimes that the project still targets.
 
-Out of scope: naming and patterns that spread (`project-smells-review`), the project verdict (`project-quality-review`), missing tests (`project-tests-review`).
+Out of scope: copies of one block in code, naming and patterns that spread (`project-smells-review`), the project verdict (`project-quality-review`), missing tests (`project-tests-review`).
 
 Every recommendation leaves observable behaviour unchanged: the public API, outputs, side effects, defaults and error handling. Drop any finding that would change behaviour. Every finding states its evidence, for example no callers, unreachable, or an equivalent standard library feature at the target version.
 

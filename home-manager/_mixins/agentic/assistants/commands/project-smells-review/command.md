@@ -25,7 +25,7 @@ Before any worker starts, load and follow the `review-report-path` skill. Create
 
 Report a comment only when it misleads. Report an object-coupling smell only when it sits in code that other code copies.
 
-Out of scope: dead code, speculative generality and test bloat (`project-yagni-review`), narrating comments (`project-polish-comments`).
+Out of scope: dead code, speculative generality and test bloat (`project-yagni-review`), narrating comments (`project-polish-comments`). A Contradicted rule excludes a rule whose breach another review owns, such as tests that no gate runs (`project-yagni-review`).
 
 ### Fan-out
 

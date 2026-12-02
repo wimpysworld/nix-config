@@ -46,6 +46,8 @@ Record any other assumption, such as an insider or a compromised runner.
 
 For each dependency finding, record the package manager, package, installed version, advisory ID, severity, exploitability and fixed version.
 
+One lane owns each shared surface. In update automation, the CI/CD lane owns injection and tokens, and the Dependencies lane owns artefact provenance. The Secrets lane owns the file modes of decrypted secrets.
+
 #### Code lane
 
 Map the sources: HTTP, webhooks, command-line arguments, queues, jobs, uploads, files, environment and configuration, third-party callbacks, LLM prompts, RAG documents and tool results. Map the sinks: database queries, OS commands, file paths, templates and HTML, redirects, outbound URLs, deserialisation, authentication and authorisation decisions, logs, crypto, model calls and tool calls.
@@ -126,3 +128,4 @@ Aggregate from the worker replies. Read a findings file only when a completed wo
 - An empty report is a valid result. When no lane finds a viable path, say so and stop.
 - Skip a lane whose surface does not exist, and do not report the missing surface as a finding.
 - Skip style, naming and quality issues that carry no attack path.
+- Report the control gap, not the documentation that describes it. Documentation drift belongs to `project-documentation-review`.
