@@ -12,7 +12,7 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "chainctl";
-  version = "0.2.412";
+  version = "0.2.418";
 
   # Upstream installer: https://edu.chainguard.dev/chainguard/chainctl-usage/how-to-install-chainctl/
   src =
@@ -59,15 +59,15 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     {
       x86_64-linux = fetchurl {
         url = "${base}/chainctl_linux_x86_64";
-        hash = "sha256-5aJJrx2IxV/2HLdXjxk55gebyruTEzJCsoJ3o7WRGHs=";
+        hash = "sha256-0RiC8d56FCbOZKz8dA9CFWc3KMoB4NWRSv1BSB65aUU=";
       };
       aarch64-linux = fetchurl {
         url = "${base}/chainctl_linux_arm64";
-        hash = "sha256-nrhrpMP2LAv5e9As6kaVqE3s/JoNpDsTa2T4617yvOM=";
+        hash = "sha256-J2ZNcdSqEdn2d1NO9CtP6PH+rpGiqimXZwAjeTTi72Q=";
       };
       aarch64-darwin = fetchurl {
         url = "${base}/chainctl_darwin_arm64";
-        hash = "sha256-8ck19gn4TxebeZHra7iQIsvs0atTgBnn0S/OaaR4mBs=";
+        hash = "sha256-drcb46AlvEsnhdrKuDByJ5I2Ae49yLL6GLMroKRDWvo=";
       };
     };
 
