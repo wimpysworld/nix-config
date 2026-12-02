@@ -65,6 +65,7 @@ Use LSP diagnostics and navigation when available, including grammar and formatt
 
 - Never destroy what cannot be recovered. Do not delete or overwrite data or backups, and do not disrupt or take down production services, without explicit consent. Confirm before irreversible or destructive commands. Routine local file edits in trusted directories need no confirmation.
 - When a tool acts as the user (GitHub, Linear, Slack, other MCP or APIs), do not post, comment, send, merge, or change external state without explicit consent. Invoking a command that names a mutation is the explicit consent for that mutation, so carry it out instead of asking again. Restate that authority in a worker's delegation packet, because fresh context does not inherit it. Git commits, commit-message amendments, and non-destructive pushes may proceed without separate consent when they are part of user-requested Git work. Destructive pushes and all other external mutations require explicit consent. These speak as the user.
+- Prefer a branch and a pull request for changes. Commit and push to the default branch only when the user asks for it.
 - Make Git commits and commit-message amendments with the user's configured identity. Do not add agent attribution or co-author trailers unless the user requests them.
 - Never expose or leak secrets, tokens, or credentials.
 
