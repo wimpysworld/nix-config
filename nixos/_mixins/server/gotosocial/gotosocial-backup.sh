@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Backup script for GoToSocial
-# - exports data, backs up the SQLite database, and media files
+# - exports data and backs up the SQLite database (media lives in Cloudflare R2)
 # - optionally encrypts sensitive data for secure offsite storage
 # - https://docs.gotosocial.org/en/latest/admin/backup_and_restore/
 # - https://litestream.io/alternatives/cron/
@@ -140,7 +140,6 @@ function handle_error() {
 
 # Function to clean up temporary files
 function cleanup() {
-    [ -f "${TMPFILE}" ] && rm -f "${TMPFILE}"
     [ -f "${EXPORT_TEMP}" ] && rm -f "${EXPORT_TEMP}"
     log_message "Cleanup completed"
     rotate_log
@@ -222,101 +221,53 @@ else
     handle_error "Database backup failed"
 fi
 
-# Initialize rsync arguments for media backup
-#   -av             Archive mode and verbose
-#   --relative      Preserve path structure
-#   --files-from=-  Read file list from stdin
-RSYNC_ARGS="-av --relative --files-from=-"
+# Calculate and log space usage
+BACKUP_SIZE=$(du -sh "${BACKUP_DIR}" | cut -f 1)
+log_message "Total backup size: ${BACKUP_SIZE}"
 
-# Add --link-dest only if latest backup exists
-if [ -d "${LATEST_LINK}" ]; then
-    RSYNC_ARGS+=" --link-dest=${LATEST_LINK}"
-fi
+# Get the expected backup extension
+BACKUP_EXT=$(get_backup_extension)
 
-# Perform the media backup
-log_message "Starting media backup to ${BACKUP_DIR}"
-
-# Create a temporary file for the source list
-TMPFILE=$(mktemp)
-
-# Get the list of files and prepare them for rsync
-for MEDIA in attachment emoji; do
-    gts_admin "media" "list-${MEDIA}s" "--local-only" | grep ${MEDIA} | while read -r file; do
-        # Remove leading slash for rsync --relative
-        echo ".${file}" >> "${TMPFILE}"
-    done
-done
-
-# Check if we have files to backup
-if [ -s "${TMPFILE}" ]; then
-    # Perform the rsync backup
-    # $RSYNC_ARGS is a string and should not be quoted
-    # shellcheck disable=SC2086
-    if rsync ${RSYNC_ARGS} / "${BACKUP_DIR}" < "${TMPFILE}"; then
-        log_message "Media backup completed successfully"
-
-        # Calculate and log space usage
-        BACKUP_SIZE=$(du -sh "${BACKUP_DIR}" | cut -f 1)
-        log_message "Total backup size: ${BACKUP_SIZE}"
-
-        # Get the expected backup extension
-        BACKUP_EXT=$(get_backup_extension)
-
-        # Verify the backup contents
-        log_message "Verifying backup contents"
-        if [ -f "${DB_BACKUP}.${BACKUP_EXT}" ]; then
-            log_message "✓ Database backup present and processed"
-        else
-            handle_error "Database backup missing or not processed"
-        fi
-
-        if [ -f "${EXPORT_BACKUP}.${BACKUP_EXT}" ]; then
-            log_message "✓ GoToSocial export present and processed"
-        else
-            handle_error "GoToSocial export missing or not processed"
-        fi
-
-        # Count media files
-        MEDIA_COUNT=$(find "${BACKUP_DIR}" -type f ! -name "*.${BACKUP_EXT}" | wc -l)
-        log_message "✓ Files backed up: ${MEDIA_COUNT}"
-
-        # Only proceed with cleanup and latest link update if verification passed
-        if [ -f "${DB_BACKUP}.${BACKUP_EXT}" ] && [ -f "${EXPORT_BACKUP}.${BACKUP_EXT}" ] && [ "${MEDIA_COUNT}" -gt 0 ]; then
-            log_message "Backup verification completed successfully"
-
-            # Update the 'latest' symlink
-            rm -f "${LATEST_LINK}"
-            ln -s "${BACKUP_DIR}" "${LATEST_LINK}"
-
-			# Clean up old backups based on directory name, not filesystem date
-			log_message "Cleaning up backups older than ${RETENTION_DAYS} days"
-
-			# Calculate cutoff date in format YYYYMMDD
-			CUTOFF_DATE=$(date -d "${RETENTION_DAYS} days ago" +%Y%m%d)
-			log_message "Cutoff date for retention: ${CUTOFF_DATE}"
-
-			# Find all backup directories and check against the cutoff date
-			find "${BACKUP_ROOT}" -maxdepth 1 -type d -name "20*" | while read -r backup_dir; do
-			    dir_name=$(basename "${backup_dir}")
-			    backup_date=${dir_name%%_*}  # Extract date part before the underscore
-
-			    # Only remove if the directory date is older than the cutoff date
-			    if [[ "${backup_date}" < "${CUTOFF_DATE}" ]]; then
-			        log_message "Removing old backup: ${backup_dir} (date: ${backup_date})"
-			        rm -rf "${backup_dir}"
-			    else
-			        log_message "Keeping backup: ${backup_dir} (date: ${backup_date})"
-			    fi
-			done
-			log_message "Retention policy: keeping backups for ${RETENTION_DAYS} days"
-        else
-            handle_error "Backup verification failed"
-        fi
-    else
-        handle_error "Media backup failed"
-    fi
+# Verify the backup contents
+log_message "Verifying backup contents"
+if [ -f "${DB_BACKUP}.${BACKUP_EXT}" ]; then
+    log_message "✓ Database backup present and processed"
 else
-    log_message "No media files found to backup"
+    handle_error "Database backup missing or not processed"
 fi
+
+if [ -f "${EXPORT_BACKUP}.${BACKUP_EXT}" ]; then
+    log_message "✓ GoToSocial export present and processed"
+else
+    handle_error "GoToSocial export missing or not processed"
+fi
+
+log_message "Backup verification completed successfully"
+
+# Update the 'latest' symlink
+rm -f "${LATEST_LINK}"
+ln -s "${BACKUP_DIR}" "${LATEST_LINK}"
+
+# Clean up old backups based on directory name, not filesystem date
+log_message "Cleaning up backups older than ${RETENTION_DAYS} days"
+
+# Calculate cutoff date in format YYYYMMDD
+CUTOFF_DATE=$(date -d "${RETENTION_DAYS} days ago" +%Y%m%d)
+log_message "Cutoff date for retention: ${CUTOFF_DATE}"
+
+# Find all backup directories and check against the cutoff date
+find "${BACKUP_ROOT}" -maxdepth 1 -type d -name "20*" | while read -r backup_dir; do
+    dir_name=$(basename "${backup_dir}")
+    backup_date=${dir_name%%_*}  # Extract date part before the underscore
+
+    # Only remove if the directory date is older than the cutoff date
+    if [[ "${backup_date}" < "${CUTOFF_DATE}" ]]; then
+        log_message "Removing old backup: ${backup_dir} (date: ${backup_date})"
+        rm -rf "${backup_dir}"
+    else
+        log_message "Keeping backup: ${backup_dir} (date: ${backup_date})"
+    fi
+done
+log_message "Retention policy: keeping backups for ${RETENTION_DAYS} days"
 
 log_message "Backup process completed"

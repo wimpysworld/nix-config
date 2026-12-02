@@ -9,11 +9,9 @@ let
   gotosocial-backup = pkgs.writeShellApplication {
     name = "gotosocial-backup";
     runtimeInputs = with pkgs; [
-      gnugrep
       gotosocial
       gzip
       openssl
-      rsync
       sqlite
       coreutils
       findutils
@@ -28,11 +26,18 @@ lib.mkMerge [
         gotosocial-log = "journalctl _SYSTEMD_UNIT=gotosocial.service";
       };
     };
+    # The nixpkgs gotosocial-admin wrapper uses `systemd-run -u gotosocial-admin.service`
+    # without passing EnvironmentFile. A drop-in supplies the S3 credentials to
+    # that transient unit without defining a static unit that would block systemd-run.
+    systemd.services.gotosocial-admin = {
+      overrideStrategy = "asDropin";
+      serviceConfig.EnvironmentFile = config.sops.secrets.gotosocial-env.path;
+    };
     sops = {
       secrets = {
         gotosocial-env = {
           group = "gotosocial";
-          mode = "0644";
+          mode = "0600";
           owner = "gotosocial";
           path = "/mnt/data/gotosocial/secrets.env";
           sopsFile = ../../../../secrets/gotosocial.yaml;
@@ -82,6 +87,9 @@ lib.mkMerge [
             "80.209.186.64/28"
           ];
           bind-address = "127.0.0.1";
+          cache = {
+            s3-object-info = 16000;
+          };
           db-type = "sqlite";
           # https://docs.gotosocial.org/en/latest/advanced/replicating-sqlite/
           db-sqlite-journal-mode = "WAL";
@@ -96,11 +104,19 @@ lib.mkMerge [
           letsencrypt-enabled = false;
           media-description-max-chars = 1500;
           media-ffmpeg-pool-size = 1;
+          media-remote-cache-duration = "30 days";
           port = 8282;
           statuses-max-chars = 1000;
           statuses-media-max-files = 5;
           statuses-poll-max-options = 5;
-          storage-local-base-path = "/mnt/data/gotosocial/storage";
+          statuses-cleanup-remote-older-than = "1 year";
+          storage-backend = "s3";
+          storage-s3-bucket = "wimpysworld-gotosocial";
+          storage-s3-bucket-lookup = "path";
+          storage-s3-proxy = false;
+          storage-s3-redirect-url = "https://media.wimpysworld.social";
+          storage-s3-region = "auto";
+          storage-s3-use-ssl = true;
         };
       };
     };
@@ -128,7 +144,7 @@ lib.mkMerge [
     };
 
     systemd.services.gotosocial-backup = {
-      description = "Backup GotoSocial database and local media";
+      description = "Backup GoToSocial database and export";
       serviceConfig = {
         ExecStart = "${pkgs.bash}/bin/bash -c '${gotosocial-backup}/bin/gotosocial-backup'";
         User = "root";
