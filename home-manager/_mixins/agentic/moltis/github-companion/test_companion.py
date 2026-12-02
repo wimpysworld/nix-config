@@ -14569,6 +14569,7 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
         )
         linear_stub = StubLinearSyncClient()
         tag_cmds: list[list[str]] = []
+        dry_run_cmds: list[list[str]] = []
         tag_should_fail = {"flag": False}
         sha_minor = "bbbb1111bbbb2222cccc3333dddd4444eeee5555"
         sha_break = "cccc1111bbbb2222cccc3333dddd4444eeee5555"
@@ -14647,6 +14648,8 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
 
         def fake_gh(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
             if cmd[0] == "gh-security-release-tag":
+                if "--dry-run" in cmd:
+                    dry_run_cmds.append(list(cmd))
                 if tag_should_fail["flag"]:
                     return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="ref update rejected")
                 if "--dry-run" not in cmd:
@@ -14817,6 +14820,7 @@ class SecurityPatchReleaseGateTests(GithubCompanionTestBase):
         tf_act = res_tag_fail[0]
         self.assertEqual(tf_act["action"], "security_release_tag_failed")
         self.assertEqual(len(tag_cmds), 1)
+        self.assertEqual(dry_run_cmds[-1], ["gh-security-release-tag", "--dry-run", hab_repo, "v0.6.7", sha_tag_fail])
         tf_lin_id = tf_act["linear_issue_id"]
         self.assertEqual(linear_stub.issues[tf_lin_id]["state"]["name"], "Backlog")
         self.assertIn("needs-decision", companion.extract_linear_issue_labels(linear_stub.issues[tf_lin_id]))
