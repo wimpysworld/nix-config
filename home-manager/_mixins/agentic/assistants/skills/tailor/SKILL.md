@@ -190,7 +190,7 @@ Store every project's canonical icon as a real file at `pages/icon.svg`, even wh
 
 ## Version numbering
 
-Keep the `v` prefix on Git tags only. Omit the `v` prefix from every etched binary version and package version.
+Keep the `v` prefix on Git tags only. Omit the `v` prefix from every etched binary version and package version. New projects use `v` tags, and existing projects keep the tag prefix from their release history.
 
 - **Use `v` on Git tags**: `just release x.y.z` creates `v<x.y.z>`. Go modules, GitHub Actions release triggers (`tags: ["v*.*.*"]`), and GoReleaser expect `v`-prefixed tags.
 - **Omit `v` everywhere else**:

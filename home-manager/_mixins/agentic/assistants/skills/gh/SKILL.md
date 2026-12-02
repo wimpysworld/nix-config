@@ -7,9 +7,16 @@ Coding agents run fenced. Fence permits the everyday mutations:
 `git push`, `gh pr comment`, `gh-review-inline`, `gh-review-reply`, `gh-review-resolve`, `gh-review-unresolve`, `gh-review-withdraw-approval`, `gh issue create`,
 `gh issue edit`, `gh issue comment`, `gh issue close`, `gh issue reopen`, `gh issue develop`, `gh project item-add`,
 `gh project item-edit`, `gh run rerun`, `gh run cancel`, `gh pr update-branch`,
-and `gh pr review --approve`. The source policy also permits
-`gh-code-scanning-dismiss` for authorised alert dismissals and
-`gh-release-notes-edit` for updating an existing release's notes body.
+and `gh pr review --approve`. The source policy also permits these
+narrow write helpers:
+
+- `gh-bot-merge [--dry-run] <pr-url>` approves and squash-merges an eligible pull request.
+- `gh-workflow-approve <owner>/<repo> <run-id>` approves one held `pull_request` workflow run.
+- `gh-security-release-tag [--dry-run] [--allow-patch-over-feat] <owner>/<repo> <tag> <commit-sha>` pushes one verified, annotated security release tag. The tag keeps the prefix of the latest release. The flag permits the next patch tag over `feat:` commits, and only when the operator records that version.
+- `gh-notification-dismiss <thread-id>` dismisses one notification.
+- `gh-code-scanning-dismiss` dismisses an authorised alert.
+- `gh-release-notes-edit` updates an existing release's notes body.
+
 This documents source capability, not installation in the current environment.
 Invoking a command that names a mutation is consent for that mutation,
 so run it rather than asking again. Adding a helper does not authorise
@@ -17,8 +24,10 @@ changes to existing alerts or releases.
 
 Fence denies raw `gh api`, `gh pr merge`, `gh workflow run`, the
 `gh release` mutations, `gh repo create` and `gh repo edit`, `gh config`,
-`gh secret`, `gh variable`, and the other destructive namespaces. Output
-those for the operator to run in an unfenced shell. Raw reads go through
+`gh secret`, `gh variable`, and the other destructive namespaces. When a
+helper above covers the action, use the helper. To merge, run
+`gh-bot-merge --dry-run` first. Output the other denied commands for the
+operator to run in an unfenced shell. Raw reads go through
 `gh-api-safe`.
 
 ## Body text policy
