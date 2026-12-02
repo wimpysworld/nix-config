@@ -1,3 +1,3 @@
 [common]
 name = "write-assistant"
-description = "Writes and revises agent system prompts and their metadata for Claude Code, Codex, OpenCode, Pi and Antigravity. Use when creating, updating or reviewing an agent or sub-agent prompt, its routing, its tools or its description."
+description = "Writes and revises agent system prompts and their metadata for Claude Code, Codex, OpenCode, Pi and Antigravity. Use when creating, updating or reviewing an agent or sub-agent prompt, its model, its routing, its tools or its description."
