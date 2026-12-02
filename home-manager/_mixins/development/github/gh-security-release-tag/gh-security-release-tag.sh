@@ -15,15 +15,16 @@ die() {
 
 usage() {
 	cat <<'EOF'
-gh-security-release-tag: create one verified security release tag via git/refs.
+gh-security-release-tag: create one verified annotated security release tag.
 
 USAGE
-    gh-security-release-tag [--dry-run] <owner>/<repo> <tag> <commit-sha>
+    gh-security-release-tag [--dry-run] [--allow-patch-over-feat] <owner>/<repo> <tag> <commit-sha>
     gh-security-release-tag --help
 
 EXAMPLES
     gh-security-release-tag --dry-run wimpysworld/deb-get v0.6.7 0123456789abcdef0123456789abcdef01234567
     gh-security-release-tag wimpysworld/deb-get v0.6.7 0123456789abcdef0123456789abcdef01234567
+    gh-security-release-tag --allow-patch-over-feat wimpysworld/sidra 1.3.4 0123456789abcdef0123456789abcdef01234567
 
 ENVIRONMENT
     GH_SECURITY_RELEASE_TAG_COOLDOWN_SECS
@@ -32,24 +33,30 @@ ENVIRONMENT
         Optional UTC epoch seconds override for deterministic cooldown checks.
 
 POLICY
-    - Optional leading --dry-run only; any other flag is rejected with exit 64.
+    - Optional leading --dry-run and --allow-patch-over-feat, each at most once; any other
+      flag is rejected with exit 64.
     - <owner>/<repo> must match ^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$
       with no dot segments, and <owner> must be one of:
       wimpysworld, linuxmatters, quickemu-project, noughtylinux, oval-tutu, flexiondotorg.
-    - <tag> must match strict stable semver ^v[0-9]+\.[0-9]+\.[0-9]+$.
+    - <tag> must match strict stable semver ^v?[0-9]+\.[0-9]+\.[0-9]+$.
     - <commit-sha> must match ^[0-9a-f]{40}$.
     - Before creating any tag, gh-security-release-tag verifies live via GitHub:
         1. <owner>/<repo> appears in wimpysworld/Haberdasher haberdasher.yaml sources.
         2. The repository is not archived.
         3. defaultBranchRef.target.oid equals <commit-sha> with statusCheckRollup.state == SUCCESS.
         4. refs/tags/<tag> does not already exist.
-        5. latestRelease is a stable non-draft, non-prerelease semver release at a different commit.
+        5. latestRelease is a stable non-draft, non-prerelease semver release at a different commit,
+           and its tag has the same 'v' prefix (or none) as <tag>.
         6. Zero open security PRs exist.
         7. At least one security PR merged after latestRelease.publishedAt and cooldown elapsed.
         8. Commits since latestRelease contain no breaking changes, and <tag> matches the exact
-           expected minor (if any feat: commit) or patch bump.
-    - On success without --dry-run, gh-security-release-tag calls:
-        POST repos/<owner>/<repo>/git/refs -f ref=refs/tags/<tag> -f sha=<commit-sha>
+           expected minor (if any feat: commit) or patch bump. With --allow-patch-over-feat,
+           the expected bump is the patch bump even when feat: commits exist.
+    - On success without --dry-run, gh-security-release-tag creates an unsigned annotated tag
+      with the message v<version> (<version> is <tag> without 'v'), then its ref:
+        POST repos/<owner>/<repo>/git/tags -f tag=<tag> -f message=v<version>
+             -f object=<commit-sha> -f type=commit
+        POST repos/<owner>/<repo>/git/refs -f ref=refs/tags/<tag> -f sha=<tag-object-sha>
 EOF
 }
 
@@ -59,13 +66,24 @@ if [[ $# -eq 1 && ($1 == "--help" || $1 == "-h") ]]; then
 fi
 
 dry_run=false
-if [[ $# -ge 1 && $1 == "--dry-run" ]]; then
-	dry_run=true
+allow_patch_over_feat=false
+while [[ $# -gt 3 ]]; do
+	case "$1" in
+		--dry-run)
+			[[ ${dry_run} == false ]] || die "--dry-run may appear only once"
+			dry_run=true
+			;;
+		--allow-patch-over-feat)
+			[[ ${allow_patch_over_feat} == false ]] || die "--allow-patch-over-feat may appear only once"
+			allow_patch_over_feat=true
+			;;
+		*) break ;;
+	esac
 	shift
-fi
+done
 
 if [[ $# -ne 3 ]]; then
-	die "expected usage: gh-security-release-tag [--dry-run] <owner>/<repo> <tag> <commit-sha> (try: gh-security-release-tag --help)"
+	die "expected usage: gh-security-release-tag [--dry-run] [--allow-patch-over-feat] <owner>/<repo> <tag> <commit-sha> (try: gh-security-release-tag --help)"
 fi
 
 repo="$1"
@@ -101,9 +119,9 @@ case "${owner_lower}" in
 		;;
 esac
 
-readonly TAG_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+$'
+readonly TAG_PATTERN='^v?[0-9]+\.[0-9]+\.[0-9]+$'
 if [[ ! ${tag} =~ ${TAG_PATTERN} ]]; then
-	die "tag '${tag}' must match strict stable semver ^v[0-9]+\.[0-9]+\.[0-9]+$"
+	die "tag '${tag}' must match strict stable semver ^v?[0-9]+\.[0-9]+\.[0-9]+$"
 fi
 
 readonly SHA_PATTERN='^[0-9a-f]{40}$'
@@ -128,7 +146,7 @@ export GH_PROMPT_DISABLED=true
 export GH_TELEMETRY=false
 
 set +e
-python3 - "${GH_SECURITY_RELEASE_TAG_GH_BIN}" "${repo}" "${owner}" "${name}" "${tag}" "${commit_sha}" "${cooldown_secs}" "${now_epoch}" <<'PY'
+python3 - "${GH_SECURITY_RELEASE_TAG_GH_BIN}" "${repo}" "${owner}" "${name}" "${tag}" "${commit_sha}" "${cooldown_secs}" "${now_epoch}" "${allow_patch_over_feat}" <<'PY'
 import base64
 from datetime import datetime
 import json
@@ -210,7 +228,7 @@ query($owner: String!, $name: String!, $tagRef: String!) {
 }
 """
 
-SEMVER_RE = re.compile(r"^v([0-9]+)\.([0-9]+)\.([0-9]+)$")
+SEMVER_RE = re.compile(r"^(v?)([0-9]+)\.([0-9]+)\.([0-9]+)$")
 BREAKING_PREFIX_RE = re.compile(r"^[a-z]+(\([^)]+\))?!:", re.IGNORECASE)
 BREAKING_CHANGE_RE = re.compile(r"breaking change", re.IGNORECASE)
 FEAT_PREFIX_RE = re.compile(r"^feat(\([^)]+\))?:", re.IGNORECASE)
@@ -375,7 +393,8 @@ def is_security_pr(pr: object) -> bool:
 
 
 def main() -> None:
-    gh_bin, repo, owner, name, tag, commit_sha, cooldown_str, now_str = sys.argv[1:9]
+    gh_bin, repo, owner, name, tag, commit_sha, cooldown_str, now_str, allow_str = sys.argv[1:10]
+    allow_patch_over_feat = allow_str == "true"
     cooldown_secs = int(cooldown_str)
     now_epoch = int(now_str) if now_str else int(time.time())
 
@@ -461,8 +480,11 @@ def main() -> None:
         fail(f"latestRelease in '{repo}' has invalid tagName")
     semver_match = SEMVER_RE.fullmatch(latest_tag)
     if not semver_match:
-        fail(f"latestRelease tag '{latest_tag}' does not match strict semver ^v[0-9]+\\.[0-9]+\\.[0-9]+$")
-    major, minor, patch = (int(semver_match.group(1)), int(semver_match.group(2)), int(semver_match.group(3)))
+        fail(f"latestRelease tag '{latest_tag}' does not match strict semver ^v?[0-9]+\\.[0-9]+\\.[0-9]+$")
+    prefix = semver_match.group(1)
+    if tag.startswith("v") != (prefix == "v"):
+        fail(f"requested tag '{tag}' prefix differs from latestRelease tag '{latest_tag}'")
+    major, minor, patch = (int(semver_match.group(2)), int(semver_match.group(3)), int(semver_match.group(4)))
     latest_published_epoch = parse_iso8601_epoch(latest_release.get("publishedAt"), "latestRelease.publishedAt")
     tag_commit = latest_release.get("tagCommit")
     latest_tag_oid = tag_commit.get("oid") if isinstance(tag_commit, dict) else None
@@ -545,10 +567,10 @@ def main() -> None:
         if FEAT_PREFIX_RE.search(headline):
             has_feat = True
 
-    if has_feat:
-        expected_tag = f"v{major}.{minor + 1}.0"
+    if has_feat and not allow_patch_over_feat:
+        expected_tag = f"{prefix}{major}.{minor + 1}.0"
     else:
-        expected_tag = f"v{major}.{minor}.{patch + 1}"
+        expected_tag = f"{prefix}{major}.{minor}.{patch + 1}"
 
     if tag != expected_tag:
         fail(
@@ -572,14 +594,33 @@ if [[ ${dry_run} == true ]]; then
 fi
 
 set +e
+tag_object_json="$("${GH_SECURITY_RELEASE_TAG_GH_BIN}" api --method POST "repos/${repo}/git/tags" \
+	-f "tag=${tag}" \
+	-f "message=v${tag#v}" \
+	-f "object=${commit_sha}" \
+	-f "type=commit" \
+	</dev/null)"
+post_status=$?
+set -e
+if [[ ${post_status} -ne 0 ]]; then
+	printf 'gh-security-release-tag: gh exited %s while creating tag object %s in %s.\n' "${post_status}" "${tag}" "${repo}" >&2
+	exit "${post_status}"
+fi
+
+tag_object_sha="$(jq -r '.sha // empty' <<<"${tag_object_json}" 2>/dev/null || true)"
+if [[ ! ${tag_object_sha} =~ ${SHA_PATTERN} ]]; then
+	die "tag object response for ${tag} in ${repo} has no valid sha; refs/tags/${tag} was not created"
+fi
+
+set +e
 "${GH_SECURITY_RELEASE_TAG_GH_BIN}" api --method POST "repos/${repo}/git/refs" \
 	-f "ref=refs/tags/${tag}" \
-	-f "sha=${commit_sha}" \
+	-f "sha=${tag_object_sha}" \
 	</dev/null >/dev/null
 post_status=$?
 set -e
 if [[ ${post_status} -ne 0 ]]; then
-	printf 'gh-security-release-tag: gh exited %s while creating tag %s in %s.\n' "${post_status}" "${tag}" "${repo}" >&2
+	printf 'gh-security-release-tag: gh exited %s while creating ref refs/tags/%s in %s.\n' "${post_status}" "${tag}" "${repo}" >&2
 	exit "${post_status}"
 fi
 

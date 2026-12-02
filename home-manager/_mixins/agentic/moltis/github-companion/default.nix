@@ -76,6 +76,7 @@ let
     fileset = lib.fileset.unions [
       ./companion.py
       ./linear_sync.py
+      ./release_flow.py
       ./shadow_eval.py
       ./shadow_report.py
       ../linear-token/linear_token.py

@@ -941,6 +941,8 @@ pkgs.runCommand "moltis-tools" { } ''
   test -f ${githubCompanionWrapper.linearSyncScript}
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 -c 'import sys; sys.path.insert(0, "${githubCompanionWrapper.companionSrc}/github-companion"); import linear_sync; assert linear_sync.load_linear_token_module() is not None'
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/github-companion/test_linear_sync.py
+  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 -c 'import sys; sys.path.insert(0, "${githubCompanionWrapper.companionSrc}/github-companion"); import release_flow'
+  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/github-companion/test_release_flow.py
   test -f ${githubCompanionWrapper.shadowEvalScript}
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 -c 'import sys; sys.path.insert(0, "${githubCompanionWrapper.companionSrc}/github-companion"); import shadow_eval'
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/github-companion/test_shadow_eval.py
