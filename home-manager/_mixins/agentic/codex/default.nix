@@ -610,6 +610,12 @@ let
     # `disableBundledSkills`. The `bundled` and `config` sub-fields are
     # independent, so the generated user skills keep loading.
     skills = {
+      # Raise the skill catalogue budget to 10,000 tokens, the highest value
+      # that Codex accepts. The default is 2 per cent of the context window
+      # (5,440 tokens on gpt-6.2-astra), and above it Codex shortens skill
+      # descriptions without a warning. The write-skill catalogue check
+      # keeps the catalogue under this limit.
+      max_context_tokens = 10000;
       bundled = {
         enabled = false;
       };

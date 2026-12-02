@@ -46,6 +46,8 @@ Use the generated [skill catalogue](../README.md) for descriptions and source de
 
 After additions, removals, metadata changes, or routing changes, run `just update-assistant-catalogue`, then `just check-assistant-catalogue`. These shared recipes update and check all three catalogues. Edit source metadata, never generated rows. Never decrypt bodies for catalogue generation. Keep workflow explanations in authoring documentation, not duplicate inventories.
 
+Keep the Codex skill catalogue, which holds every skill and command, at or under 10,000 tokens. Above that limit, Codex shortens descriptions without a warning, and this repository already sets the highest budget that Codex accepts. After adding a skill or command, run the catalogue check in `references/evaluations.md`.
+
 ## Body
 
 Include only what changes the agent's decisions. Keep the body under 500 lines and 20,000 bytes (`wc -c`), because Claude Code keeps only the first 5,000 tokens after compaction and Antigravity truncates a preloaded body at 24,000 bytes. Put the rules that matter most near the top. The body loads only after the description triggers, so put all when-to-use phrasing in the description, not in a "When to use" heading.

@@ -17,4 +17,23 @@ Run one realistic task in a fresh session with the skill and again without it. K
 
 ## Catalogue check
 
+After you add a skill or a command, or lengthen a description, measure the Codex catalogue. Codex lists each skill and command as `- {name}: {description} (file: {path})` and charges `ceil((bytes + 1) / 4)` tokens per line. Above 10,000 tokens, Codex shortens descriptions on every model without a warning, and no setting raises the limit. This estimate counts full paths, so it is slightly higher than the Codex count:
+
+```sh
+python3 - <<'EOF'
+import math, pathlib, re
+root = pathlib.Path.home() / ".codex/skills"
+total = 0
+for f in sorted(root.glob("*/SKILL.md")):
+    t = f.read_text()
+    name = re.search(r'^name:\s*"?([^"\n]+)', t, re.M).group(1)
+    m = re.search(r'^description:\s*"?(.*?)"?$', t, re.M)
+    line = f"- {name}: {m.group(1) if m else ''} (file: {f})"
+    total += math.ceil((len(line.encode()) + 1) / 4)
+print(total, "of 10000 tokens")
+EOF
+```
+
+The installed tree changes only after activation. When the total is above 9,500 tokens, shorten the longest descriptions to the 250-character rule before you add more.
+
 Run `/skill-doctor` in Claude Code to see the context cost and use count of each skill. A skill that is never used is a candidate to merge or remove.

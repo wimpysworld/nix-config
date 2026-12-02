@@ -76,4 +76,4 @@ These are default values. Clients shorten or drop descriptions when the catalogu
 | Codex | 1,024 characters | 2 per cent of the context window, or 8,000 characters when unknown. `skills.max_context_tokens` raises it up to 10,000 tokens | Shortens descriptions without a warning, then omits skills with a warning |
 | Antigravity | 1,024 characters | 20,000 tokens, shared with agents, workflows, and MCP tools | Evicts the largest items first to name-only entries |
 
-This repository sets no `skills.max_context_tokens`. Commands are model-invocable on Claude Code, Codex, and Antigravity, so command descriptions share the same budget.
+This repository sets `skills.max_context_tokens = 10000` in `codex/default.nix`. That is the highest value that Codex accepts, so the Codex limit for this repository is 10,000 tokens on every model. Commands are model-invocable on Claude Code, Codex, and Antigravity, so command descriptions share the same budget.

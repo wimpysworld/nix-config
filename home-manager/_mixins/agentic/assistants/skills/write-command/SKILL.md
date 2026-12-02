@@ -33,7 +33,7 @@ argument-hint: "[optional-arg] <required-arg>"
 
 Rules:
 
-- `description` 60 characters or fewer. Imperative or noun phrase. No trailing period. Trailing emoji is fine and conventional in this repo. State what the command does for the user, not which skill it loads. Claude Code, Codex and Antigravity models also read it to select the command.
+- `description` 60 characters or fewer. Imperative or noun phrase. No trailing period. Trailing emoji is fine and conventional in this repo. State what the command does for the user, not which skill it loads. Claude Code, Codex and Antigravity models also read it to select the command. Every command also uses part of the 10,000-token Codex skill catalogue, so run the catalogue check in the `write-skill` evaluations reference after you add one.
 - `argument-hint` 25 characters or fewer. `[arg]` for optional, `<arg>` for required. When the body handles a blank argument, the argument is optional and the hint uses `[...]`.
 - Put vendor-specific fields such as `allowed-tools` in native provider tables in `command.toml`. To stop the model from invoking one Claude Code command, set `[claude] disable-model-invocation = true` for that command. See `references/portability.md`.
 
