@@ -130,7 +130,8 @@ class PendingContext(AdvisoryCase):
         self.assertEqual(set(injected), {"injectSteps"})
         self.assertEqual(len(injected["injectSteps"]), 1)
         self.assertIn(
-            "create_issue", injected["injectSteps"][0]["ephemeralMessage"]
+            "create_issue",
+            injected["injectSteps"][0]["systemMessage"]["systemMessage"],
         )
 
         follow_up = antigravity_hook_cli(

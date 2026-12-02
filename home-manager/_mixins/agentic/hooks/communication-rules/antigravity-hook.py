@@ -205,7 +205,8 @@ def main(argv: list[str] | None = None) -> int:
             scanner_notice = _run_scanner(args, raw) if (raw and payload) else ""
             notice = queued or scanner_notice
             if notice:
-                print(json.dumps({"injectSteps": [{"ephemeralMessage": notice}]}))
+                step = {"systemMessage": {"systemMessage": notice}}
+                print(json.dumps({"injectSteps": [step]}))
             else:
                 print("{}")
             return 0
