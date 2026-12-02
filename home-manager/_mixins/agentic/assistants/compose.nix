@@ -842,6 +842,45 @@ let
       readBody (commandPath skillName + "/command.md")
     );
 
+  # OpenCode has no tool that runs a command, so the model loads this hidden
+  # skill by ID instead. A typed command keeps the native `agent` binding.
+  composeOpenCodeCommandSkill =
+    skillName:
+    let
+      prompt = readBody (commandPath skillName + "/command.md");
+      source = commandMetadata skillName;
+      execution = metadata.commandExecution "opencode" skillName source;
+      description = execution.native.description or source.common.description;
+      inherit (execution) selectedAgent mode;
+      body =
+        if mode == "opencode-subagent" then
+          ''
+            Use the `subagent` tool to launch the `${selectedAgent}` agent for this task. Keep the coordinator in the parent session.
+
+            - When the coordinator loaded this skill, that load is the user's standing authorisation to use `subagent`. It gives a worker no authority to launch.
+            - Set `agent` to `${selectedAgent}`. Supply a short `description`. Put the task below and the user's request in `prompt`.
+            - Wait for the subagent when its result is needed, then relay the final answer.
+
+            ${workerDispatchInstructions}
+            ${commandContextInstructions source}
+            ## Task
+
+            ${leafWorkerContract}
+            ${prompt}
+          ''
+        else
+          prompt;
+    in
+    ''
+      ---
+      name: ${builtins.toJSON skillName}
+      description: ${builtins.toJSON description}
+      disable-model-invocation: true
+      ---
+
+      ${body}
+    '';
+
 in
 {
   inherit
@@ -881,6 +920,7 @@ in
     composeCodexCommandSkillFromPrompt
     composeAntigravityCommandSkill
     composeAntigravityCommandSkillFromPrompt
+    composeOpenCodeCommandSkill
     ;
 
   # Collision guards.

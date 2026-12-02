@@ -223,8 +223,20 @@ let
   # OpenCode has no output-style mechanism, so the house style is appended to
   # the global context instead. The composed instructions already end with a
   # newline, so a single extra newline leaves one blank line between them.
+  # OpenCode has no tool that runs a command, so each command also deploys as a
+  # hidden skill that the model loads by ID.
+  opencodeCommandInstructions = ''
+    ## Commands on request
+
+    When the user asks you to run a command, load it with the `skill` tool and follow it as if the user typed `/<name>`. The skill ID is the command name, which uses hyphens: "make commit" is `make-commit`. Use the rest of the request as `$ARGUMENTS`.
+  '';
   opencodeInstructions =
-    compose.composeInstructions "opencode" + "\n" + compose.houseStyleBody + "\n";
+    compose.composeInstructions "opencode"
+    + "\n"
+    + opencodeCommandInstructions
+    + "\n"
+    + compose.houseStyleBody
+    + "\n";
 
   # ============ PI AGENT ============
 
@@ -249,6 +261,12 @@ let
     name = ".pi/agent/prompts/${cmdName}.md";
     value.text = compose.composeCommand "pi" cmdName;
   }) (lib.filterAttrs (_: entry: !entry.secret) compose.commandRegistry);
+  # Pi has no tool that runs a prompt template, so name the files.
+  piCommandInstructions = ''
+    ## Commands on request
+
+    When the user asks you to run a command, read `${config.home.homeDirectory}/.pi/agent/prompts/<name>.md` and follow its body as the coordinator, as if the user typed `/<name>`. Command names use hyphens: "make commit" is `make-commit`. Use the rest of the request as `$ARGUMENTS`. When no file matches, list that directory and use the nearest name, or ask.
+  '';
   piCommandSources = compose.commandSources;
   piCommandCollisionCheck = compose.assertNoCommandCollisions {
     context = "Pi prompts (~/.pi/agent/prompts/)";
@@ -263,7 +281,8 @@ let
       # Pi has no output-style mechanism, so the house style is appended to
       # the global instructions. `globalInstructions` is trimmed, so two
       # newlines leave one blank line between them.
-      ".pi/agent/AGENTS.md".text = globalInstructions + "\n\n" + compose.houseStyleBody + "\n";
+      ".pi/agent/AGENTS.md".text =
+        globalInstructions + "\n\n" + piCommandInstructions + "\n" + compose.houseStyleBody + "\n";
     }
     // piAgentFiles
     // piSkillFiles
@@ -667,15 +686,15 @@ let
 
   # Moltis agent presets are markdown files under ~/.moltis/agents/ with YAML
   # frontmatter. AgentFrontmatter in Moltis (crates/config/src/agent_defs.rs)
-  # has no `description` field; `theme` carries free-text identity text, so the
-  # common description deploys there. The body becomes the preset's
+  # has no `description` field. `theme` stays unset, because Moltis renders it
+  # as "Your style is {theme}." and a description reads badly there. The body
+  # becomes the preset's
   # `system_prompt_suffix`. Deployment stays file by file because Moltis
   # writes runtime agent workspaces into ~/.moltis/agents/.
   moltisAgentPrompt =
     name:
     let
       agentPath = ./agents + "/${name}";
-      core = (compose.readHeader agentPath).common.description or "";
       body = lib.concatStringsSep "\n\n" [
         (compose.readBody (agentPath + "/prompt.md"))
         compose.leafWorkerContract
@@ -693,7 +712,7 @@ let
         compose.houseStyleBody
       ];
     in
-    "---\nname: ${name}\ntheme: ${core}\ndeny_tools: ${lib.concatStringsSep ", " moltisToolsContext.nativeMcpManagementTools}\n---\n\n${body}\n";
+    "---\nname: ${name}\ndeny_tools: ${lib.concatStringsSep ", " moltisToolsContext.nativeMcpManagementTools}\n---\n\n${body}\n";
 
   moltisAgentFiles = lib.mapAttrs' (name: _: {
     name = "${config.home.homeDirectory}/.moltis/agents/${name}.md";
@@ -731,12 +750,13 @@ let
       ) (skill.extras or { })
     );
 
-  # Moltis has no slash-command surface, so selected commands deploy as
-  # skills, mirroring Moltis' own importer (import-core
-  # create_skill_from_command). An entry qualifies only when its command.toml
-  # proves `caller-context = true` (the body runs in the caller's context, so
-  # no dispatch wrapper is needed) and its body assumes no native platform
-  # tooling (no Task tool, spawn_agent, gh, Slack, or Herdr references).
+  # Moltis has built-in slash commands only, and no user-defined command
+  # surface, so selected commands deploy as skills, mirroring Moltis' own
+  # importer (import-core create_skill_from_command). An entry qualifies only
+  # when its command.toml proves `caller-context = true` (the body runs in the
+  # caller's context, so no dispatch wrapper is needed), its body assumes no
+  # tooling that Moltis lacks, and every command or skill that its body names
+  # also exists on Moltis.
   # Body inspection proved these nine: each is a conversational or context
   # command that only references projected skills. Secret commands
   # (draft-self-review, gather-review-data, review-open-source-attestation)
@@ -989,6 +1009,35 @@ let
   };
 
   publicCommandRegistry = lib.filterAttrs (_: entry: !entry.secret) compose.commandRegistry;
+
+  # OpenCode command-derived skills share ~/.config/opencode/skills/ with the
+  # reusable, secret, and Chainguard skills, so guard that namespace as Codex does.
+  opencodeCommandSkillSources =
+    lib.mapAttrsToList (name: _: {
+      inherit name;
+      source = "skill: ${name}";
+    }) opencodeSkills
+    ++ map (entry: {
+      inherit (entry) name;
+      source = "skill: ${entry.name}";
+    }) secretSkillList
+    ++ [
+      {
+        name = "self-review";
+        source = "chainguard-skill: self-review";
+      }
+    ]
+    ++ compose.commandSources;
+  opencodeCommandSkillCollisionCheck = compose.assertNoCommandCollisions {
+    context = "OpenCode skills (~/.config/opencode/skills/)";
+    sources = opencodeCommandSkillSources;
+  };
+  mkOpencodeCommandSkillFiles = builtins.seq opencodeCommandSkillCollisionCheck (
+    lib.mapAttrs' (cmdName: _: {
+      name = "${config.xdg.configHome}/opencode/skills/${cmdName}/SKILL.md";
+      value.text = compose.composeOpenCodeCommandSkill cmdName;
+    }) publicCommandRegistry
+  );
   codexSkills = builtins.seq codexCommandCollisionCheck (
     skillContents
     // lib.mapAttrs (cmdName: entry: mkCodexSkillText cmdName entry.path) publicCommandRegistry
@@ -1327,7 +1376,7 @@ in
           // mkClaudeSkillFiles
         ))
         # OpenCode skill files
-        (lib.mkIf config.programs.opencode.enable mkOpencodeSkillFiles)
+        (lib.mkIf config.programs.opencode.enable (mkOpencodeSkillFiles // mkOpencodeCommandSkillFiles))
         # Moltis agent presets
         (lib.mkIf moltisEnabled moltisAgentFiles)
       ];
