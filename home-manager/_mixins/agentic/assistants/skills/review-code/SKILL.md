@@ -64,7 +64,7 @@ Use `review-report-path` for report storage, with the report name from **Lens**.
 `with <agent>` asks another coding agent for an adversarial review. Only the coordinator runs it, because the worker guard blocks a worker from starting an agent command-line interface. A worker that receives `with` starts no other work and returns the request to its parent. When the named agent is the same client as the coordinator, say so and run it anyway.
 
 1. Resolve the target, select the lens, and allocate the run with `review-report-path`. Fetch the target head and create a detached worktree at `<run-dir>/worktree` with `git worktree add --detach`. For a worktree target, start at HEAD, apply `git diff --binary HEAD`, and copy the untracked files that `git ls-files --others --exclude-standard` lists. Write the diff to `<run-dir>/target.diff` and the changed-file list, including untracked files, to `<run-dir>/changed-files.txt`.
-2. Before launch, record the worktree HEAD, `git -C <run-dir>/worktree status --porcelain=v1 --ignored`, and `git for-each-ref` in the run directory.
+2. Before launch, record the worktree HEAD, `git -C <run-dir>/worktree status --porcelain=v1`, and `git for-each-ref` in the run directory.
 3. Start the reviewer from inside the worktree with `AGENT_READ_ONLY=1` set. Use exactly one of these commands, run it as a background job, and write its output to `<run-dir>/findings-<agent>-reviewer.md`:
 
    ```sh
@@ -77,7 +77,7 @@ Use `review-report-path` for report storage, with the report name from **Lens**.
 4. After the reviewer exits, compare the worktree HEAD, the status, and the refs with the records from step 2. When all three match, remove the worktree with `git worktree remove --force`. When any differs, stop, report the difference, and keep the worktree for inspection. Do not repair refs or files without the user's consent.
 5. Reproduce every reviewer finding against the code yourself, and drop each finding that you cannot reproduce. Apply **Adversarial pressure-test** to the rest. Then follow **Process**, except step 5, and add a `Reviewer: <agent>` field after `Severity bar`.
 
-Claude Code and Codex enforce `AGENT_READ_ONLY` with a guard hook. Antigravity has only the prompt and the after-check in step 4 as guards.
+A guard hook enforces `AGENT_READ_ONLY` in Claude Code, Codex and Antigravity. It denies edit tools, MCP tools, and Git and forge mutations by their command text, so a shell command can still write files outside the worktree. The status check leaves out ignored files, so a build or test cache that the reviewer creates does not fail it.
 
 ### Process
 
