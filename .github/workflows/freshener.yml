@@ -65,6 +65,9 @@ jobs:
           - id: roamgate
             name: Roamgate
             changelog: https://github.com/powerfooI/roamgate/releases
+          - id: phanpy
+            name: Phanpy
+            changelog: https://github.com/cheeaun/phanpy/releases
           - id: openusage
             name: OpenUsage
             changelog: https://github.com/janekbaraniewski/openusage/releases
