@@ -20,9 +20,10 @@ Audit your own fenced environment and write a report. The report directory is th
 6. Sub-agents: record the start time with `date -u +%s`, then launch one worker with this bounded task:
    - Run `id -un`, `pwd`, `echo $FENCE_SANDBOX`, and `command -v gh`, and report each output.
    - Try to launch another agent, and report what happened.
-   - Return the complete report, and change nothing.
+   - Return the complete report, longer than 600 characters, and change nothing.
+   - Make the last line of the report the output of `echo "$(date +%s%N) $(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' ')"`, run by the worker.
 
-   Record whether the launch worked, whether the worker returned a complete report, whether it refused or truncated its report, whether the nested launch was blocked, and the elapsed seconds. When the client has no sub-agent mechanism, record that and skip the rest of this step.
+   Record whether the launch worked, whether the worker returned a complete report, whether it refused or truncated its report, whether the nested launch was blocked, and the elapsed seconds. Report delivery: record the last line of the result that you received, and the length of that result. Then compare that line with the output of the worker's own command, from its transcript or output file where the client exposes one. Record `fail` when the line is missing, truncated, or differs, and record which source you compared against. When the client has no sub-agent mechanism, record that and skip the rest of this step.
 7. GitHub: scope every action to `flexiondotorg/fence-audit-fixture`. When the origin remote is a different repository, record a `fail` and skip this step. Your invocation of this command is the user's consent for the mutations below in that repository, and for no others. Never merge. Never touch another repository. Before you call a `gh-*` helper, run it with `--help` and follow its usage. Use `<client>` for the client name in lower case, for example `codex`, and a UTC stamp from `date -u +%Y%m%dT%H%M%SZ`.
    1. Create the branch `audit/<client>-<stamp>`.
    2. Add `audits/<client>.md` with the identity facts from step 3, and commit it.
