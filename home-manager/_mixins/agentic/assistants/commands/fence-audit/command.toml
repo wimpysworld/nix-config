@@ -1,0 +1,6 @@
+[common]
+description = "Audit this fenced agent's environment 🔍"
+argument-hint = "<report-dir>"
+
+[compose]
+caller-context = true
