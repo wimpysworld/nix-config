@@ -231,6 +231,16 @@ let
     [
       "deny"
       false
+      (worker (bash ''bash -c "echo 'quoted; value'; claude -p hi"''))
+    ]
+    [
+      "deny"
+      false
+      (worker (bash ''eval "echo 'a; b'; claude -p hi"''))
+    ]
+    [
+      "deny"
+      false
       (worker (bash "cd x && agy -p hi"))
     ]
     [

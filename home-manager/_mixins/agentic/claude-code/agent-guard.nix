@@ -15,7 +15,8 @@
 let
   # A command word: at the start, after a shell separator or a backtick,
   # after `$(` or a backtick inside double quotes, after the opening quote of
-  # `sh -c`, `bash -c` or `eval`, anywhere after a shell that reads a heredoc,
+  # `sh -c`, `bash -c` or `eval` or after a separator in that text outside
+  # nested quotes, anywhere after a shell that reads a heredoc,
   # or after a `VAR=value` prefix or a wrapper command and its options. The
   # scan from the start steps over quoted strings and the body of a heredoc
   # with a quoted delimiter, so a separator or an agent name inside them,
@@ -29,7 +30,7 @@ let
   separator = ''(?:[;&|(\n`]|\$\()'';
   heredocRunner = ''[^\n]*(?:[ \t;&|(`]|\$\()(?:${agentNames}|${shells})(?:$|[\s;&|)"'`])'';
   token = ''(?:[^'"\\<]|\\[\s\S]|'[^']*(?:'|$)|"(?:[^"\\]|\\[\s\S])*(?:"|$)|<(?!<)|<<<|<<-?\s*['"](\w+)['"](?!${heredocRunner})[^\n]*(?:\n[\s\S]*?(?:\n\s*\1(?=\n|$)|$)|$)|<<(?!-?\s*['"]\w+['"](?!${heredocRunner})))'';
-  commandStart = ''^${token}*?(?:^|${separator}|"(?:[^"\\]|\\[\s\S])*?(?:`|\$\()|(?:^|\s)(?:${shells})\s+(?:-\S+\s+)*["'](?:[^"']*?${separator})?|(?:^|\s)(?:${shells})\s[^\n]*<<[\s\S]*?${separator})\s*((\w+=\S*|command(\s+-p)?|(env|timeout|nohup|exec|xargs|sudo|doas|time|nice|ionice|stdbuf)(\s+(-\S*|[0-9]\S*|\w+=\S*))*)\s+)*'';
+  commandStart = ''^${token}*?(?:^|${separator}|"(?:[^"\\]|\\[\s\S])*?(?:`|\$\()|(?:^|\s)(?:${shells})\s+(?:-\S+\s+)*(?:"(?:(?:[^"\\']|\\[\s\S]|'[^'"]*')*?${separator})?|'(?:(?:[^'"]|"[^"']*")*?${separator})?)|(?:^|\s)(?:${shells})\s[^\n]*<<[\s\S]*?${separator})\s*((\w+=\S*|command(\s+-p)?|(env|timeout|nohup|exec|xargs|sudo|doas|time|nice|ionice|stdbuf)(\s+(-\S*|[0-9]\S*|\w+=\S*))*)\s+)*'';
   commandEnd = ''($|[\s;&|)"'`])'';
   agentCli = "${commandStart}(${agentNames})${commandEnd}";
   gitMutation = ''git(\s+(-[Cc]\s+\S+|-\S+))*\s+((push|commit|merge|rebase|reset|revert|tag|checkout|switch|restore|stash|cherry-pick|am|apply|clean|remote|config)${commandEnd}|branch\s+([^;&|)\n]*\s)?(-d|-D|--delete)${commandEnd})'';
