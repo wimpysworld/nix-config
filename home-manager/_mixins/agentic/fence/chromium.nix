@@ -90,7 +90,7 @@ in
     fence_args+=(--expose-host-path-rw "$fence_chromium_runtime_dir")
     fence_env+=(
       "FENCE_CHROMIUM_RUNTIME_DIR=$fence_chromium_runtime_dir"
-      "NOUGHTY_AGENT_ISOLATION=Fenced"
+      "AGENT_ISOLATION=Fenced"
       "NYALA_BROWSER=${chromiumWrapper}/bin/chromium"
       "CHROME_PATH=${chromiumWrapper}/bin/chromium"
       "NYALA_DEBUG_CHROMIUM_NO_SANDBOX=''${NYALA_DEBUG_CHROMIUM_NO_SANDBOX:-0}"

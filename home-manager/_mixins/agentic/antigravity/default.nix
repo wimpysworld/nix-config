@@ -141,7 +141,7 @@ let
         agy_resume=(-c)
         # fence-audit passes this local prefix through Fence. Consume it before
         # agy sees the arguments, so it only suppresses the automatic resume.
-        if [[ "''${1:-}" == --noughty-fresh ]]; then
+        if [[ "''${1:-}" == --fresh-session ]]; then
           agy_resume=()
           shift
         fi
@@ -169,7 +169,7 @@ let
         done
 
         agy_permission_args=()
-        if [[ "''${FENCE_SANDBOX:-}" == "1" && "''${NOUGHTY_AGY_BYPASS:-}" == "1" && "$non_session" == "0" && "$has_skip_permissions" == "0" ]]; then
+        if [[ "''${FENCE_SANDBOX:-}" == "1" && "''${AGENT_AGY_BYPASS:-}" == "1" && "$non_session" == "0" && "$has_skip_permissions" == "0" ]]; then
           agy_permission_args=(--dangerously-skip-permissions)
         fi
 
@@ -222,9 +222,9 @@ let
     ++ fenceLogging.runtimeInputs;
     text = ''
       ${lib.optionalString reaMcpEnabled ''
-        agy_rea_mcp="''${NOUGHTY_AGY_REA_MCP:-0}"
+        agy_rea_mcp="''${AGENT_AGY_REA_MCP:-0}"
       ''}
-      unset NOUGHTY_AGY_REA_MCP
+      unset AGENT_AGY_REA_MCP
 
       if [[ "''${FENCE_SANDBOX:-0}" == 1 ]]; then
         ${lib.optionalString reaMcpEnabled ''
@@ -234,8 +234,8 @@ let
           fi
         ''}
         export HERDR_AGENT=agy
-        export NOUGHTY_AGY_BYPASS=1
-        export NOUGHTY_AGENT_ISOLATION=Fenced
+        export AGENT_AGY_BYPASS=1
+        export AGENT_ISOLATION=Fenced
         exec ${lib.getExe cfg.package} "$@"
       fi
 
@@ -311,13 +311,13 @@ let
       # first user argument and resumes the most recent session by default.
       ${fenceMemoryCap.setupShell}
       cd -- "$fence_empty_cwd"
-      "''${fence_launch[@]}" "''${fence_mount[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "NOUGHTY_AGY_BYPASS=1" "NOUGHTY_AGENT_ISOLATION=Fenced" ${lib.getExe cfg.package} "$@"
+      "''${fence_launch[@]}" "''${fence_mount[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "AGENT_AGY_BYPASS=1" "AGENT_ISOLATION=Fenced" ${lib.getExe cfg.package} "$@"
     '';
   };
   agyFencedReaPackage = pkgs.writeShellApplication {
     name = "agy-fenced-rea";
     text = ''
-      export NOUGHTY_AGY_REA_MCP=1
+      export AGENT_AGY_REA_MCP=1
       exec ${lib.getExe agyFencedPackage} "$@"
     '';
   };

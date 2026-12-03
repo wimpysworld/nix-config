@@ -186,9 +186,9 @@ let
       ${opencodeApiKeyShell}
       export HERDR_AGENT=opencode
       ${lib.optionalString reaMcpEnabled ''
-        opencode_rea_mcp="''${NOUGHTY_OPENCODE_REA_MCP:-0}"
+        opencode_rea_mcp="''${AGENT_OPENCODE_REA_MCP:-0}"
       ''}
-      unset NOUGHTY_OPENCODE_REA_MCP
+      unset AGENT_OPENCODE_REA_MCP
       if [[ "''${FENCE_SANDBOX:-0}" == 1 ]]; then
         ${lib.optionalString reaMcpEnabled ''
           if [[ "$opencode_rea_mcp" == 1 ]]; then
@@ -218,7 +218,7 @@ let
   opencodeFencedReaPackage = pkgs.writeShellApplication {
     name = "opencode-fenced-rea";
     text = ''
-      export NOUGHTY_OPENCODE_REA_MCP=1
+      export AGENT_OPENCODE_REA_MCP=1
       exec ${lib.getExe opencodeFencedPackage} "$@"
     '';
   };

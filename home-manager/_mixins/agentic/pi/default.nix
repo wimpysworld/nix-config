@@ -270,23 +270,23 @@ let
         export OPENCODE_API_KEY
       fi
 
-      if [ "''${NOUGHTY_AGENT_LAUNCH_COMMAND:-pi}" = "pi-fenced" ]; then
-        export NOUGHTY_AGENT_ISOLATION="Fenced"
+      if [ "''${AGENT_LAUNCH_COMMAND:-pi}" = "pi-fenced" ]; then
+        export AGENT_ISOLATION="Fenced"
       else
-        export NOUGHTY_AGENT_ISOLATION="Unfenced"
+        export AGENT_ISOLATION="Unfenced"
       fi
 
       # Resume the most recent session by default. Skipped for management
       # subcommands (install, update, ...), headless `-p` and `--mode` runs
       # (pi-acp starts `pi --mode rpc`), and when the caller already selects
       # a session, so those paths are untouched.
-      pi_mcp_config="''${NOUGHTY_PI_MCP_CONFIG:-}"
-      unset NOUGHTY_PI_MCP_CONFIG
+      pi_mcp_config="''${AGENT_PI_MCP_CONFIG:-}"
+      unset AGENT_PI_MCP_CONFIG
       pi_mcp_args=()
       pi_resume=(--continue)
       # fence-audit passes this local prefix through Fence. Consume it before
       # Pi sees the arguments, so it only suppresses the automatic resume.
-      if [ "''${1:-}" = "--noughty-fresh" ]; then
+      if [ "''${1:-}" = "--fresh-session" ]; then
         pi_resume=()
         shift
       fi
@@ -335,13 +335,13 @@ let
     ++ fenceLogging.runtimeInputs;
     text = ''
       ${lib.optionalString reaMcpEnabled ''
-        pi_rea_mcp="''${NOUGHTY_PI_REA_MCP:-0}"
+        pi_rea_mcp="''${AGENT_PI_REA_MCP:-0}"
       ''}
-      unset NOUGHTY_PI_REA_MCP
+      unset AGENT_PI_REA_MCP
 
       if [[ "''${FENCE_SANDBOX:-0}" == 1 ]]; then
         export HERDR_AGENT=pi
-        export NOUGHTY_AGENT_LAUNCH_COMMAND="pi-fenced"
+        export AGENT_LAUNCH_COMMAND="pi-fenced"
         ${lib.optionalString reaMcpEnabled ''
           if [[ "$pi_rea_mcp" == 1 ]]; then
             tmp_pi_mcp="$(mktemp "''${TMPDIR:-/tmp}/pi-mcp-config.XXXXXX.json")"
@@ -366,7 +366,7 @@ let
             fi
 
             pi_status=0
-            NOUGHTY_PI_MCP_CONFIG="$tmp_pi_mcp" ${lib.getExe' piWrapperPackage "pi"} "$@" || pi_status=$?
+            AGENT_PI_MCP_CONFIG="$tmp_pi_mcp" ${lib.getExe' piWrapperPackage "pi"} "$@" || pi_status=$?
             exit "$pi_status"
           fi
         ''}
@@ -406,7 +406,7 @@ let
               > "$tmp_pi_mcp"
           fi
           fence_args+=(--expose-host-path "$tmp_pi_mcp")
-          fence_env+=("NOUGHTY_PI_MCP_CONFIG=$tmp_pi_mcp")
+          fence_env+=("AGENT_PI_MCP_CONFIG=$tmp_pi_mcp")
           add_fence_exit_cleanup_hook cleanup_pi_mcp_config
         fi
       ''}
@@ -427,7 +427,7 @@ let
       # PID namespace, which herdr does not read.
       export HERDR_AGENT=pi
 
-      export NOUGHTY_AGENT_LAUNCH_COMMAND="pi-fenced"
+      export AGENT_LAUNCH_COMMAND="pi-fenced"
       ${fenceMemoryCap.setupShell}
       cd -- "$fence_empty_cwd"
       "''${fence_launch[@]}" "''${fence_mount[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" ${lib.getExe' piWrapperPackage "pi"} "$@"
@@ -436,7 +436,7 @@ let
   piFencedReaPackage = pkgs.writeShellApplication {
     name = "pi-fenced-rea";
     text = ''
-      export NOUGHTY_PI_REA_MCP=1
+      export AGENT_PI_REA_MCP=1
       exec ${lib.getExe piFencedPackage} "$@"
     '';
   };
@@ -608,7 +608,7 @@ let
   };
 
   # pi-footer owns the full footer layout while quota-status publishes compact
-  # provider quota text through `ctx.ui.setStatus("noughty-quota:usage", ...)`.
+  # provider quota text through `ctx.ui.setStatus("agent-quota:usage", ...)`.
   # Prefix separators live in widget icons so optional thinking/quota fields
   # disappear without leaving stray separators.
   piFooterConfig = {
@@ -625,7 +625,7 @@ let
       colorLevel = "ansi256";
     };
     # pi-footer drops the extension status row entirely when every published
-    # key is hidden. The noughty keys are duplicates of dedicated widgets, and
+    # key is hidden. The agent keys are duplicates of dedicated widgets, and
     # the MCP and pi-lens statuses are static noise. The pi-subagents keys stay
     # visible on purpose: they publish only during a subagent run, so transient
     # progress still surfaces without a permanent row.
@@ -633,17 +633,17 @@ let
       hiddenKeys = [
         "mcp"
         "mcp-auth"
-        "noughty-quota:usage"
-        "noughty-isolation:status"
-        "noughty-service-tier:status"
+        "agent-quota:usage"
+        "agent-isolation:status"
+        "agent-service-tier:status"
         "pi-lens-lsp"
       ];
       knownKeys = [
         "mcp"
         "mcp-auth"
-        "noughty-quota:usage"
-        "noughty-isolation:status"
-        "noughty-service-tier:status"
+        "agent-quota:usage"
+        "agent-isolation:status"
+        "agent-service-tier:status"
         "pi-lens-lsp"
       ];
     };
@@ -672,7 +672,7 @@ let
           (piFooterWidget "service-tier" "external-status" {
             icon = " · ";
             fg = piFooterColors.serviceTier;
-            externalStatusKey = "noughty-service-tier:status";
+            externalStatusKey = "agent-service-tier:status";
             hideWhenEmpty = true;
             trimValue = 0;
             preserveTrimStyles = true;
@@ -697,7 +697,7 @@ let
           (piFooterWidget "quota" "external-status" {
             icon = " · ";
             fg = piFooterColors.quota;
-            externalStatusKey = "noughty-quota:usage";
+            externalStatusKey = "agent-quota:usage";
             hideWhenEmpty = true;
             trimValue = 0;
             preserveTrimStyles = true;
@@ -733,7 +733,7 @@ let
           (piFooterWidget "isolation" "external-status" {
             icon = " · ";
             fg = piFooterColors.isolation;
-            externalStatusKey = "noughty-isolation:status";
+            externalStatusKey = "agent-isolation:status";
             hideWhenEmpty = true;
             trimValue = 0;
             preserveTrimStyles = true;
@@ -750,10 +750,10 @@ let
       env: Record<string, string | undefined>;
     };
 
-    const STATUS_KEY = "noughty-isolation:status";
+    const STATUS_KEY = "agent-isolation:status";
 
     function isolationStatus(): string {
-      return process.env.NOUGHTY_AGENT_ISOLATION === "Fenced" ? "Fenced" : "Unfenced";
+      return process.env.AGENT_ISOLATION === "Fenced" ? "Fenced" : "Unfenced";
     }
 
     export default function registerIsolationStatus(pi: ExtensionAPI): void {

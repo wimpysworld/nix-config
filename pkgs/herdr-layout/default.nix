@@ -18,7 +18,7 @@ let
     if work then
       {
         Claude = "claude-fenced";
-        Codex = "codex-fenced --noughty-fresh";
+        Codex = "codex-fenced --fresh-session";
         Git = "lg";
         Code = "fresh .";
         Shell = "clear";

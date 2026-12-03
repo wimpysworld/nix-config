@@ -468,7 +468,7 @@ let
   # `$CLAUDE_CONFIG_DIR/projects/<encoded-cwd>` (default `$HOME/.claude`), where
   # the cwd is encoded by replacing each non-alphanumeric character with a
   # hyphen. Plain `claude` never writes Claude Code's project trust state; when
-  # `NOUGHTY_CLAUDE_BYPASS=1` is set (`claude-fenced`), the helper exports
+  # `AGENT_CLAUDE_BYPASS=1` is set (`claude-fenced`), the helper exports
   # `CLAUDE_CODE_SANDBOXED=1` and records project trust in `~/.claude.json` for
   # the canonical working directory, worktree root, and main repository root.
   # The array sits before the user's own arguments, so a passed
@@ -531,7 +531,7 @@ let
       fi
     }
 
-    if [ "''${NOUGHTY_CLAUDE_BYPASS:-0}" = "1" ]; then
+    if [ "''${AGENT_CLAUDE_BYPASS:-0}" = "1" ]; then
       export CLAUDE_CODE_SANDBOXED=1
       seed_claude_project_trust
     fi
@@ -567,7 +567,7 @@ let
     # fence-audit passes this local prefix through Fence. Consume it before
     # Claude Code sees the arguments, so it only suppresses the automatic resume.
     claude_resume=1
-    if [[ "''${1:-}" == --noughty-fresh ]]; then
+    if [[ "''${1:-}" == --fresh-session ]]; then
       claude_resume=0
       shift
     fi
@@ -637,7 +637,7 @@ let
         ${claudeLaunchDefaults}
 
         claude_permission_args=()
-        if [[ "''${FENCE_SANDBOX:-0}" == 1 && "''${NOUGHTY_CLAUDE_BYPASS:-0}" == 1 ]]; then
+        if [[ "''${FENCE_SANDBOX:-0}" == 1 && "''${AGENT_CLAUDE_BYPASS:-0}" == 1 ]]; then
           claude_permission_args=(--dangerously-skip-permissions)
         fi
 
@@ -670,9 +670,9 @@ let
     ++ fenceChromium.runtimeInputs
     ++ fenceLogging.runtimeInputs;
     text = ''
-      export NOUGHTY_CLAUDE_BYPASS=1
-      claude_rea_mcp="''${NOUGHTY_CLAUDE_REA_MCP:-0}"
-      unset NOUGHTY_CLAUDE_REA_MCP
+      export AGENT_CLAUDE_BYPASS=1
+      claude_rea_mcp="''${AGENT_CLAUDE_REA_MCP:-0}"
+      unset AGENT_CLAUDE_REA_MCP
 
       mcp_configs=(
         ${lib.escapeShellArg sharedMcpConfigPath}
@@ -690,7 +690,7 @@ let
 
       if [[ "''${FENCE_SANDBOX:-0}" == 1 ]]; then
         export HERDR_AGENT=claude
-        export NOUGHTY_AGENT_ISOLATION=Fenced
+        export AGENT_ISOLATION=Fenced
 
         width="$(tput cols 2>/dev/null || true)"
         case "$width" in
@@ -801,16 +801,16 @@ let
       case "$width" in
         "" | *[!0-9]*)
           if [[ -n "$tmp_mcp_config" ]]; then
-            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CLAUDE_CODE_SANDBOXED=1" "NOUGHTY_CLAUDE_BYPASS=1" "NOUGHTY_AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" "--mcp-config=$tmp_mcp_config" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
+            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" "--mcp-config=$tmp_mcp_config" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
           else
-            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CLAUDE_CODE_SANDBOXED=1" "NOUGHTY_CLAUDE_BYPASS=1" "NOUGHTY_AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
+            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
           fi
           ;;
         *)
           if [[ -n "$tmp_mcp_config" ]]; then
-            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CCSTATUSLINE_WIDTH=$width" "CLAUDE_CODE_SANDBOXED=1" "NOUGHTY_CLAUDE_BYPASS=1" "NOUGHTY_AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" "--mcp-config=$tmp_mcp_config" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
+            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CCSTATUSLINE_WIDTH=$width" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" "--mcp-config=$tmp_mcp_config" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
           else
-            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CCSTATUSLINE_WIDTH=$width" "CLAUDE_CODE_SANDBOXED=1" "NOUGHTY_CLAUDE_BYPASS=1" "NOUGHTY_AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
+            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CCSTATUSLINE_WIDTH=$width" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
           fi
           ;;
       esac
@@ -819,7 +819,7 @@ let
   claudeFencedReaPackage = pkgs.writeShellApplication {
     name = "claude-fenced-rea";
     text = ''
-      export NOUGHTY_CLAUDE_REA_MCP=1
+      export AGENT_CLAUDE_REA_MCP=1
       exec ${lib.getExe claudeFencedPackage} "$@"
     '';
   };
@@ -1155,7 +1155,7 @@ in
               id = "13";
               type = "custom-command";
               color = ccColor "mauve";
-              commandPath = "${lib.getExe pkgs.bash} -c 'printf \"%s\\n\" \"\${NOUGHTY_AGENT_ISOLATION:-Unfenced}\"'";
+              commandPath = "${lib.getExe pkgs.bash} -c 'printf \"%s\\n\" \"\${AGENT_ISOLATION:-Unfenced}\"'";
               timeout = 1000;
             }
           ]

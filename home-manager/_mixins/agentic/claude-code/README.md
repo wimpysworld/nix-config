@@ -47,7 +47,7 @@ This module provides `claude-fenced`, which runs Claude Code through Fence with
 `--dangerously-skip-permissions`. Fence is the managed filesystem, network, and
 command policy provider for that entry point.
 
-When `NOUGHTY_CLAUDE_BYPASS=1` is set (`claude-fenced`), the launch wrapper
+When `AGENT_CLAUDE_BYPASS=1` is set (`claude-fenced`), the launch wrapper
 exports `CLAUDE_CODE_SANDBOXED=1` and records project trust in `~/.claude.json`
 (or `$CLAUDE_CONFIG_DIR/.claude.json` when `CLAUDE_CONFIG_DIR` is set) for the
 canonical working directory (`pwd -P`), the current Git worktree root

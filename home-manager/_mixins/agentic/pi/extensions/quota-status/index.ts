@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-const STATUS_KEY = "noughty-quota:usage";
+const STATUS_KEY = "agent-quota:usage";
 
 interface RateWindow {
 	label?: unknown;

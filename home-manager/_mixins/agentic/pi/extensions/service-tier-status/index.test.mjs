@@ -56,7 +56,7 @@ function harness(selected = model("openai")) {
 		emit,
 		notifications,
 		command: (args) => commands.get("fast").handler(args, ctx),
-		status: () => statuses.get("noughty-service-tier:status"),
+		status: () => statuses.get("agent-service-tier:status"),
 		request: (payload = {}) =>
 			emit("before_provider_request", { payload }) ?? payload,
 	};

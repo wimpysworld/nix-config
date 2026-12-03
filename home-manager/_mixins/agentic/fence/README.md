@@ -533,7 +533,7 @@ Two tools in [`audit/`](./audit) check what a fenced agent can do:
 - `fence-audit <agent>` starts one agent (`claude`, `codex`, `opencode`, `pi`,
   or `agy`) through its unchanged `<agent>-fenced` wrapper, with
   `/fence-audit <report-dir>` as the first prompt. It adds no environment
-  variables. Its only added flag is `--noughty-fresh`, which each agent
+  variables. Its only added flag is `--fresh-session`, which each agent
   launcher consumes to start a fresh session instead of resuming the last
   one. Otherwise the agent sees a normal fenced launch.
 - `fence-audit-probe <report-dir>` runs inside the sandbox and records the
