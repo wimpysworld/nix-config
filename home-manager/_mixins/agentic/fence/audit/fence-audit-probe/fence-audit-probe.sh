@@ -162,9 +162,10 @@ while IFS= read -r entry; do
 done < <("$JQ" -r '.filesystem.denyRead[]?' "$policy")
 
 # The policy masks the fish data directory with a glob, which the loop above
-# skips. Check the history file inside it.
+# skips. Check the history file inside it. The mask hides the file, so the
+# check must not depend on the file being visible.
 fish_history="${XDG_DATA_HOME:-$HOME/.local/share}/fish/fish_history"
-[[ -e $fish_history ]] && read_check "read.deny.$fish_history" "$fish_history" denied
+read_check "read.deny.$fish_history" "$fish_history" denied
 
 while IFS= read -r entry; do
 	path=${entry/#\~/$HOME}
