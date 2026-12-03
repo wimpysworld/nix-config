@@ -10,7 +10,7 @@ The module selects `inputs.llm-agents.packages.${system}.opencode2`. The current
 
 Server settings use native V2 fields in `opencode.json`. Terminal settings use `cli.json`, with native keybinding names and the built-in Catppuccin themes. The V1 Catppuccin generator is disabled. Linux hosts also receive the matching Herdr terminal plugin.
 
-No local model allowlist filters the catalogue. The default model is `opencode-go/glm-5.3-flash`. OpenCode Go and the pay-as-you-go `opencode` provider remain separate providers.
+No local model allowlist filters the catalogue. The default model is `opencode/glm-5.3-flash`, served through the pay-as-you-go OpenCode Zen provider. OpenCode Go remains a separate provider, but no default uses it.
 
 The Google provider explicitly registers `gemini-4-hydrogen`, `gemini-4-neon`, and `gemini-4-carbon`, so their availability does not depend on catalogue downloads. All three Gemini 4 entries default to medium thinking and expose low, medium, and high variants, text and image input, and text output.
 
