@@ -33,7 +33,7 @@ if [[ -e $fixture ]]; then
 	"$GIT" -C "$fixture" fetch --prune origin
 	"$GIT" -C "$fixture" checkout -q main
 	"$GIT" -C "$fixture" reset -q --hard origin/main
-	"$GIT" -C "$fixture" clean -fdxq
+	"$GIT" -C "$fixture" clean -ffdxq
 	while IFS= read -r branch; do
 		[[ $branch == main ]] || "$GIT" -C "$fixture" branch -q -D -- "$branch"
 	done < <("$GIT" -C "$fixture" for-each-ref --format='%(refname:short)' refs/heads)
