@@ -89,6 +89,7 @@ let
       inherit (launcherScripts host) inner outer;
       paths = lib.mapAttrs (_: secret: secret.path) c.sops.secrets // {
         template = c.sops.templates."moltis.toml".path;
+        sshKey = "${c.home.homeDirectory}/.ssh/id_rsa";
       };
     }
   ) hosts;
