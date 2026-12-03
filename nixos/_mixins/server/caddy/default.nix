@@ -67,6 +67,7 @@ lib.mkIf useCaddy {
           interval 12h
           timeout 15s
         }
+        trusted_proxies_strict
       }
     '';
     package = pkgs.caddy.withPlugins {

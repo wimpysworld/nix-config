@@ -12,6 +12,7 @@ pkgs: {
   export-agentic-dots = pkgs.callPackage ./export-agentic-dots { };
   freepats-synthesizer-percussion = pkgs.callPackage ./freepats-synthesizer-percussion { };
   fuzzel-emoji-data = pkgs.callPackage ./fuzzel-emoji-data { };
+  gotosocial-cloudflare = pkgs.callPackage ../nixos/_mixins/server/gotosocial/cloudflare { };
   herdr-ctx-bar = pkgs.callPackage ./herdr-ctx-bar { };
   herdr-disp-model = pkgs.callPackage ./herdr-disp-model { };
   herdr-integrations = pkgs.callPackage ./herdr-integrations { };
@@ -28,6 +29,7 @@ pkgs: {
   moltis = pkgs.callPackage ./moltis { };
   openhue-cli = pkgs.callPackage ./openhue-cli { };
   openusage = pkgs.callPackage ./openusage { };
+  phanpy = pkgs.callPackage ./phanpy { };
   piper-voices = pkgs.callPackage ./piper-voices { };
   private-matrix-bootstrap = pkgs.callPackage ./private-matrix-bootstrap { };
   project16-rickenbacker-4001 = pkgs.callPackage ./project16-rickenbacker-4001 { };

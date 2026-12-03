@@ -31,6 +31,10 @@ lib.mkMerge [
       overrideStrategy = "asDropin";
       serviceConfig.EnvironmentFile = config.sops.secrets.gotosocial-env.path;
     };
+    systemd.services.gotosocial = {
+      environment.GTS_WAZERO_COMPILATION_CACHE = "/var/cache/gotosocial";
+      serviceConfig.CacheDirectory = "gotosocial";
+    };
     sops = {
       secrets = {
         gotosocial-env = {
@@ -51,6 +55,8 @@ lib.mkMerge [
             reverse_proxy ${config.services.gotosocial.settings.bind-address}:${toString config.services.gotosocial.settings.port} {
               # Flush immediately, to prevent buffered response to the client
               flush_interval -1
+              # Cloudflare appends the visitor IP, and GoToSocial trusts only loopback.
+              header_up X-Forwarded-For {client_ip}
             }
             # https://docs.gotosocial.org/en/latest/advanced/healthchecks/
             handle /livez {
@@ -59,6 +65,18 @@ lib.mkMerge [
             handle /readyz {
               respond 403
             }
+          '';
+          logFormat = lib.mkDefault ''
+            output file /var/log/caddy/gotosocial.log
+          '';
+        };
+        # Serve the Phanpy web client
+        virtualHosts."app.${config.services.gotosocial.settings.host}" = {
+          extraConfig = ''
+            encode zstd gzip
+            header X-Robots-Tag "noindex, nofollow"
+            root * ${pkgs.phanpy}
+            file_server
           '';
           logFormat = lib.mkDefault ''
             output file /var/log/caddy/gotosocial.log
@@ -95,19 +113,19 @@ lib.mkMerge [
           media-emoji-local-max-size = "200KiB";
           media-emoji-remote-max-size = "200KiB";
           host = "wimpysworld.social";
-          instance-expose-public-timeline = true;
+          instance-expose-public-timeline = false;
           instance-inject-mastodon-version = true;
           instance-languages = [ "en" ];
           landing-page-user = "martin";
           letsencrypt-enabled = false;
           media-description-max-chars = 1500;
           media-ffmpeg-pool-size = 1;
-          media-remote-cache-duration = "30 days";
+          media-remote-cache-duration = "14 days";
           port = 8282;
           statuses-max-chars = 1000;
           statuses-media-max-files = 5;
           statuses-poll-max-options = 5;
-          statuses-cleanup-remote-older-than = "1 year";
+          statuses-cleanup-remote-older-than = "4 months";
           storage-backend = "s3";
           storage-s3-bucket = "wimpysworld-gotosocial";
           storage-s3-bucket-lookup = "path";

@@ -970,3 +970,13 @@ deploy-ip-worker dry_run="false":
         args+=(--dry-run)
     fi
     wrangler "${args[@]}"
+
+# Diff and apply the wimpysworld.social Cloudflare rules after confirmation
+gotosocial-cloudflare:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+        CLOUDFLARE_API_TOKEN=$(< "${XDG_CONFIG_HOME:-$HOME/.config}/sops-nix/secrets/CLOUDFLARE_API_TOKEN")
+        export CLOUDFLARE_API_TOKEN
+    fi
+    nix run "path:$PWD#gotosocial-cloudflare" -- nixos/_mixins/server/gotosocial/cloudflare
