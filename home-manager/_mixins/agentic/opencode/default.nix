@@ -49,6 +49,18 @@ let
       [ "@routerModule@" "@routerMap@" "@routerVariants@" ]
       [ "${./provider-router/index.mjs}" "${providerRouterMap}" "${providerRouterVariantMap}" ]
       (builtins.readFile ./plugins/provider-router.ts);
+  agentGuardPlugin =
+    builtins.replaceStrings
+      [ "@agentCli@" ]
+      [
+        (builtins.toJSON (
+          import ../claude-code/agent-guard.nix {
+            inherit lib pkgs;
+            agentCliPattern = true;
+          }
+        ))
+      ]
+      (builtins.readFile ./plugins/agent-guard.ts);
   geminiKeyPath = config.sops.secrets.GEMINI_API_KEY.path;
   opencodeApiKeyShell = ''
     if [ -r "${geminiKeyPath}" ]; then
@@ -240,6 +252,11 @@ in
         name = "opencode-provider-router";
         destination = "/index.ts";
         text = providerRouterPlugin;
+      };
+      "opencode/plugins/agent-guard".source = pkgs.writeTextFile {
+        name = "opencode-agent-guard";
+        destination = "/index.ts";
+        text = agentGuardPlugin;
       };
       "opencode/cli.json".text = builtins.toJSON cliSettings;
     })

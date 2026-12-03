@@ -66,6 +66,10 @@ Final-message checks run after display. A detected violation stays pending in th
 
 Remove the Agent Tripwire configuration through a reviewed rebuild for operator recovery. Prompts do not provide a Tripwire bypass.
 
+## Worker guard
+
+`plugins/agent-guard/index.ts` applies the worker rule of the shared agent guard. In a session with a `parentID`, which only a `subagent` call creates, its `execute.before` hook rejects a shell command that starts `claude`, `codex`, `opencode`, `pi`, or `agy`, and rejects `automation_create`. The command pattern comes from `claude-code/agent-guard.nix`. Root sessions are unaffected. The native `subagent` tool already refuses in a worker at the default `experimental.subagent_depth` of 1. `checks.<system>.agent-guard` covers the plugin.
+
 ## Provider routing
 
 `plugins/provider-router/index.ts` loads the route maps from shared agent headers. Routes remain separate from native agent model pins. Commands and skills cannot declare provider routes.

@@ -4,11 +4,13 @@
 # `AGENT_READ_ONLY=1`, every session also loses file edits and repository or
 # forge mutations, and MCP tools, which a reviewer does not need. Antigravity
 # has no `agent_id` and takes only the read-only rule, in its own decision
-# format.
+# format. `agentCliPattern = true` returns only the agent CLI regex, which the
+# OpenCode plugin and the Pi extension embed for their own worker rule.
 {
   lib,
   pkgs,
   antigravity ? false,
+  agentCliPattern ? false,
 }:
 let
   # A command word: at the start, after a shell separator or a backtick,
@@ -54,4 +56,7 @@ let
         else deny("Workers cannot start agents. Return a request to your coordinator with the scope and evidence for the extra work.") end
       '';
 in
-"${lib.getExe pkgs.jq} -c --arg cli ${lib.escapeShellArg agentCli} --arg mut ${lib.escapeShellArg mutation} --arg reason ${lib.escapeShellArg readOnlyReason} ${lib.escapeShellArg filter}"
+if agentCliPattern then
+  agentCli
+else
+  "${lib.getExe pkgs.jq} -c --arg cli ${lib.escapeShellArg agentCli} --arg mut ${lib.escapeShellArg mutation} --arg reason ${lib.escapeShellArg readOnlyReason} ${lib.escapeShellArg filter}"
