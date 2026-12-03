@@ -7,32 +7,36 @@
 }:
 let
   inherit (config.noughty) host;
-  # sopsFile requires an absolute path - use path type to resolve correctly
   gnupgSopsFile = ../../../../secrets/gnupg.yaml;
 in
 lib.mkIf (noughtyLib.isUser [ "martin" ]) {
   home = {
-    # Import GPG private keys from sops after public keys are in place.
+    # Import GPG private keys after public keys are in place. Each key is
+    # decrypted from gnupg.yaml straight into gpg, so it never lands in the
+    # sops-nix secrets directory, which fenced agents can read.
     # Ordered after linkGeneration because Home Manager's importGpgKeys
     # (which handles publicKeys when mutableKeys = true) runs after linkGeneration.
-    # See GnuPG.md Section 8 for the full technical rationale.
+    # See README.md "Activation Ordering" for the full technical rationale.
     activation.importGpgPrivateKeys = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
       GPG="${pkgs.gnupg}/bin/gpg"
+      export SOPS_AGE_KEY_FILE=${lib.escapeShellArg config.sops.age.keyFile}
 
-      # Each entry pairs a key fingerprint with its secret file. A key that
+      # Each entry pairs a key fingerprint with its gnupg.yaml key. A key that
       # already has secret material in the keyring is skipped, because a
       # repeat import makes gpg log "IMPORT_KEY failed: File exists".
       for ENTRY in \
-        "5E7585ADFF106BFFBBA319DC654B877A0864983E:${config.sops.secrets.gpg_private_0864983E.path}" \
-        "79F9461BF24B27F50DEB8A507454357CFFEE1E5C:${config.sops.secrets.gpg_private_FFEE1E5C.path}" \
-        "8F04688C17006782143279DA61DF940515E06DA3:${config.sops.secrets.gpg_private_15E06DA3.path}"; do
+        "5E7585ADFF106BFFBBA319DC654B877A0864983E:gpg_private_0864983E" \
+        "79F9461BF24B27F50DEB8A507454357CFFEE1E5C:gpg_private_FFEE1E5C" \
+        "8F04688C17006782143279DA61DF940515E06DA3:gpg_private_15E06DA3"; do
         FPR="''${ENTRY%%:*}"
-        PRIVATE="''${ENTRY#*:}"
-        if [ -f "$PRIVATE" ] && ! $GPG --batch --list-secret-keys "$FPR" >/dev/null 2>&1; then
-          $GPG --batch --yes --pinentry-mode loopback \
-            --allow-secret-key-import --import "$PRIVATE" 2>/dev/null || true
+        KEY="''${ENTRY#*:}"
+        if ! $GPG --batch --list-secret-keys "$FPR" >/dev/null 2>&1; then
+          ${lib.getExe pkgs.sops} -d --extract "[\"$KEY\"]" ${gnupgSopsFile} 2>/dev/null \
+            | $GPG --batch --yes --pinentry-mode loopback \
+              --allow-secret-key-import --import 2>/dev/null || true
         fi
       done
+      unset SOPS_AGE_KEY_FILE
     '';
   };
   programs = {
@@ -62,12 +66,5 @@ lib.mkIf (noughtyLib.isUser [ "martin" ]) {
         disable-ccid = true;
       };
     };
-  };
-  # GPG private keys from sops-encrypted gnupg.yaml.
-  # Public keys and trust are managed declaratively via programs.gpg.publicKeys above.
-  sops.secrets = {
-    gpg_private_0864983E.sopsFile = gnupgSopsFile;
-    gpg_private_FFEE1E5C.sopsFile = gnupgSopsFile;
-    gpg_private_15E06DA3.sopsFile = gnupgSopsFile;
   };
 }

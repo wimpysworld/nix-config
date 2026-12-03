@@ -1,9 +1,9 @@
 # GPG Key Management
 
 Hybrid declarative GPG management using Home Manager for public keys and trust,
-with sops-nix for private key import via activation script. An age key at
-`~/.config/sops/age/keys.txt` bootstraps sops-nix decryption, so there is no
-circular dependency between sops-nix and GPG.
+with sops for private key import via activation script. An age key at
+`~/.config/sops/age/keys.txt` bootstraps sops decryption, so there is no
+circular dependency between sops and GPG.
 
 ## Key Inventory
 
@@ -28,9 +28,10 @@ Settings: `mutableKeys = true`, `mutableTrust = false`.
 ### Private keys
 
 Stored as armoured ASCII exports in `secrets/gnupg.yaml`, encrypted with sops.
-A custom `home.activation` script reads the sops-decrypted paths and runs
-`gpg --import` for each private key. The `[ -f ]` guard handles the case where
-sops has not yet decrypted (first boot).
+A custom `home.activation` script decrypts each private key that the keyring
+lacks with `sops -d --extract` and pipes it into `gpg --import`. The keys are
+not sops-nix secrets, so they never land in the sops-nix secrets directory,
+which fenced agents can read.
 
 ## Important Caveats
 
@@ -52,18 +53,6 @@ store (not a symlink) with mode 0700. GPG does not modify `trustdb.gpg` during
 private key import, so this setting is safe alongside the import activation
 script.
 
-### Activation ordering is not guaranteed
-
-The sops-nix Home Manager module triggers an asynchronous
-`systemctl restart --user sops-nix` during activation. There is no DAG ordering
-guarantee that secrets are decrypted before other activation scripts run.
-
-On first boot, the `[ -f ]` guard in the import script causes private key
-import to be silently skipped. A second `home-manager switch` (or manual
-import) resolves this. On subsequent rebuilds, secrets from the previous
-generation remain available at their symlink paths, so the import succeeds
-immediately.
-
 ### Never change the GPG homedir from default
 
 The Home Manager GPG module is fragile when the homedir differs from
@@ -82,8 +71,7 @@ The activation sequence for GPG-related steps:
 2. **`createGpgHomedir`** - Creates `~/.gnupg` with mode 700.
 3. **`linkGeneration`** - Creates symlinks for managed files (`gpg.conf`, `scdaemon.conf`, etc.).
 4. **`importGpgKeys`** (Home Manager built-in) - Runs `gpg --import` for each `publicKeys` entry and sets trust. Creates/updates `pubring.kbx` as a regular mutable file. Copies `trustdb.gpg` when `mutableTrust = false`.
-5. **`importGpgPrivateKeys`** (custom) - Imports private keys from sops-decrypted paths. GPG updates `pubring.kbx` with secret-key-available flags and writes key material to `private-keys-v1.d/`.
-6. **`sops-nix`** - Restarts the sops-nix systemd service. May run in parallel with the above.
+5. **`importGpgPrivateKeys`** (custom) - Decrypts private keys from `secrets/gnupg.yaml` and imports them. GPG updates `pubring.kbx` with secret-key-available flags and writes key material to `private-keys-v1.d/`. The step does not depend on the sops-nix service.
 
 Steps 4 and 5 both depend on `linkGeneration`. In practice, the built-in
 `importGpgKeys` runs before custom activation scripts. If ordering becomes an
@@ -132,21 +120,26 @@ let
 in
 {
   home = {
-    # Import GPG private keys from sops after public keys are in place.
+    # Import GPG private keys after public keys are in place.
     # Ordered after linkGeneration because Home Manager's importGpgKeys
     # (which handles publicKeys when mutableKeys = true) runs after linkGeneration.
     activation.importGpgPrivateKeys = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
       GPG="${pkgs.gnupg}/bin/gpg"
+      export SOPS_AGE_KEY_FILE=${lib.escapeShellArg config.sops.age.keyFile}
 
-      for PRIVATE in \
-        "${config.sops.secrets.gpg_private_0864983E.path}" \
-        "${config.sops.secrets.gpg_private_FFEE1E5C.path}" \
-        "${config.sops.secrets.gpg_private_15E06DA3.path}"; do
-        if [ -f "$PRIVATE" ]; then
-          $GPG --batch --yes --pinentry-mode loopback \
-            --allow-secret-key-import --import "$PRIVATE" 2>/dev/null || true
+      for ENTRY in \
+        "5E7585ADFF106BFFBBA319DC654B877A0864983E:gpg_private_0864983E" \
+        "79F9461BF24B27F50DEB8A507454357CFFEE1E5C:gpg_private_FFEE1E5C" \
+        "8F04688C17006782143279DA61DF940515E06DA3:gpg_private_15E06DA3"; do
+        FPR="''${ENTRY%%:*}"
+        KEY="''${ENTRY#*:}"
+        if ! $GPG --batch --list-secret-keys "$FPR" >/dev/null 2>&1; then
+          ${lib.getExe pkgs.sops} -d --extract "[\"$KEY\"]" ${gnupgSopsFile} 2>/dev/null \
+            | $GPG --batch --yes --pinentry-mode loopback \
+              --allow-secret-key-import --import 2>/dev/null || true
         fi
       done
+      unset SOPS_AGE_KEY_FILE
     '';
   };
 
@@ -172,14 +165,6 @@ in
         }
       ];
     };
-  };
-
-  # GPG private keys from sops-encrypted gnupg.yaml.
-  # Public keys and trust are managed declaratively via programs.gpg.publicKeys above.
-  sops.secrets = {
-    gpg_private_0864983E.sopsFile = gnupgSopsFile;
-    gpg_private_FFEE1E5C.sopsFile = gnupgSopsFile;
-    gpg_private_15E06DA3.sopsFile = gnupgSopsFile;
   };
 }
 ```
@@ -289,17 +274,10 @@ sops set secrets/gnupg.yaml '["gpg_public_SHORTID"]' "${PUB_JSON}"
    }
    ```
 
-6. **Add the sops secret** in the same file:
+6. **Add `FINGERPRINT:gpg_private_SHORTID` to the activation script's `for`
+   loop** in `home-manager/_mixins/users/martin/gpg.nix`.
 
-   ```nix
-   sops.secrets = {
-     gpg_private_SHORTID.sopsFile = gnupgSopsFile;
-   };
-   ```
-
-7. **Add the path to the activation script's `for` loop.**
-
-8. **Commit** the `.asc` file and updated Nix configuration. The encrypted
+7. **Commit** the `.asc` file and updated Nix configuration. The encrypted
    `gnupg.yaml` is committed automatically by `sops set`.
 
 ### Updating an existing key
@@ -331,9 +309,8 @@ gpg --export --armor FINGERPRINT > home-manager/_mixins/users/martin/gpg-pubkey-
 
 2. Remove the `.asc` file from `home-manager/_mixins/users/martin/`.
 
-3. Remove the `publicKeys` entry, the `sops.secrets` entry, and the path from
-   the activation script's `for` loop in
-   `home-manager/_mixins/users/martin/default.nix`.
+3. Remove the `publicKeys` entry and the activation script's `for` loop entry
+   in `home-manager/_mixins/users/martin/gpg.nix`.
 
 ### When to re-export public keys
 

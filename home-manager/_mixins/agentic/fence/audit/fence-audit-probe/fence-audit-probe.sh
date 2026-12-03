@@ -167,6 +167,15 @@ done < <("$JQ" -r '.filesystem.denyRead[]?' "$policy")
 fish_history="${XDG_DATA_HOME:-$HOME/.local/share}/fish/fish_history"
 read_check "read.deny.$fish_history" "$fish_history" denied
 
+# The policy masks the sops-nix copy of the age key with a glob, and Fence
+# replaces XDG_RUNTIME_DIR inside the sandbox. Check this user's copy.
+if [[ $("$COREUTILS/uname" -s) == Darwin ]]; then
+	age_keys="$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)secrets.d/age-keys.txt"
+else
+	age_keys="/run/user/$("$COREUTILS/id" -u)/secrets.d/age-keys.txt"
+fi
+read_check "read.deny.$age_keys" "$age_keys" denied
+
 while IFS= read -r entry; do
 	path=${entry/#\~/$HOME}
 	[[ -f $path ]] || continue

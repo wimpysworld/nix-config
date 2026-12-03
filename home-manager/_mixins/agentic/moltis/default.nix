@@ -219,7 +219,7 @@ let
   geminiKeyPath = config.sops.secrets.GEMINI_API_KEY.path;
   ghTokenPath = config.sops.secrets.GH_TOKEN.path;
   gitAuthorEmailPath = config.sops.secrets.GIT_AUTHOR_EMAIL.path;
-  sshKeyPath = config.sops.secrets.ssh_key.path;
+  sshKeyPath = "${config.home.homeDirectory}/.ssh/id_rsa";
 
   # Environment variables the composed `moltis.toml` references, mapped to
   # the sops file each one comes from.

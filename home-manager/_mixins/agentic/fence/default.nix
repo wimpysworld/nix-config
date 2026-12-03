@@ -242,9 +242,7 @@ let
         "${homeDirectory}/.ssh/id_rsa.pub"
         "${homeDirectory}/.ssh/id_ed25519_martin"
         "${homeDirectory}/.ssh/id_ed25519_martin.pub"
-        "${config.xdg.configHome}/sops-nix/secrets/ssh_key"
         "${config.xdg.configHome}/sops-nix/secrets/ssh_pub"
-        "${config.xdg.configHome}/sops-nix/secrets/ssh_key_martin"
         "${config.xdg.configHome}/sops-nix/secrets/ssh_pub_martin"
 
         # Keep every other SSH child and subtree unreadable.
@@ -268,9 +266,19 @@ let
         "~/.cargo/credentials"
         "~/.cargo/credentials.toml"
 
-        # SOPS: user age key, host age key, and runtime decrypted secrets.
+        # SOPS: user age key and host age key.
         "${config.xdg.configHome}/sops/**"
         "/var/lib/private/sops/**"
+        # sops-nix copies the user age key into its secrets mount point, which
+        # is outside the generation directories and is rewritten in place, so
+        # a file mask holds across activations. The uid and the macOS temporary
+        # directory are unknown at evaluation, so Fence expands a glob.
+        (
+          if host.is.darwin then
+            "/var/folders/*/*/T/secrets.d/age-keys.txt"
+          else
+            "/run/user/*/secrets.d/age-keys.txt"
+        )
 
         # Herdr runs plugin programs from ~/.config/herdr/plugins outside the
         # sandbox, and the directory also holds plugin secrets, session state,
