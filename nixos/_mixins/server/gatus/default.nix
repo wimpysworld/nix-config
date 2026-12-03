@@ -48,6 +48,9 @@ let
   isWatchdog = noughtyLib.hostHasTag "gatus-watchdog";
   tunnelTokenSecret =
     if isPrimary then "CLOUDFLARE_TUNNEL_TOKEN_GATUS" else "CLOUDFLARE_TUNNEL_TOKEN_WATCHDOG";
+  # The primary token lives with the other tunnel tokens. The watchdog
+  # token lives with the Gatus secrets.
+  tunnelTokenSopsFile = if isPrimary then cloudflareSopsFile else ../../../../secrets/gatus.yaml;
   watchdogEndpoints = [
     {
       name = "Gatus";
@@ -255,7 +258,7 @@ lib.mkIf (isPrimary || isWatchdog) {
         mode = "0400";
         owner = "root";
         path = "/run/secrets/${tunnelTokenSecret}";
-        sopsFile = cloudflareSopsFile;
+        sopsFile = tunnelTokenSopsFile;
       };
       gatus-env = {
         group = "root";
