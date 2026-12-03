@@ -221,6 +221,20 @@ are protected via on-disk file permissions. The user-facing sops-nix render
 directory at `~/.config/sops-nix` is intentionally read-allowed so API keys are
 exposed inside the sandbox.
 
+Home Manager sops-nix also copies the user age key to `age-keys.txt` in its
+secrets mount point (`/run/user/$UID/secrets.d` on Linux, and
+`$(getconf DARWIN_USER_TEMP_DIR)secrets.d` on macOS). A glob in `denyRead`
+masks it. The mask holds across activations because sops-nix rewrites that
+file in place.
+
+Every sops-nix run writes each secret into a new generation directory and
+repoints the symlinks, so a Linux mask on a secret's path stops covering it
+after the next activation. For this reason the SSH and GPG private keys are not
+sops-nix secrets. Activation decrypts the SSH private keys into regular files
+in `~/.ssh` and rewrites them in place, so the `~/.ssh` masks hold. Activation
+pipes the GPG private keys from `secrets/gnupg.yaml` into `gpg --import`, so
+they exist only in `~/.gnupg`.
+
 On hosts with the `roamgate` tag, Fence denies reads and writes of the Roamgate
 directory at `~/.config/roamgate` and its legacy directory at
 `~/.config/herdr-gui`. They hold the password env file, the session secret,

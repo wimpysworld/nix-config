@@ -34,6 +34,17 @@ let
   allEd25519SkSecrets = lib.foldl lib.recursiveUpdate { } (
     map (baseName: mkSshKeySecrets "id_ed25519_sk" baseName) ed25519SkKeyIdentifiers
   );
+  # Private keys that activation writes to ~/.ssh as regular files, by sops
+  # key. They are not sops-nix secrets: a sops-nix secret is a symlink into a
+  # generation directory that each sops-nix run replaces, and Fence masks a
+  # symlink at its target, so the mask in a running sandbox stops covering the
+  # key. A regular file that is rewritten in place keeps its inode, so the
+  # Fence mask on its ~/.ssh name holds across activations.
+  sshPrivateKeys = {
+    ssh_key = "id_rsa";
+    ssh_key_martin = "id_ed25519_martin";
+    ssh_semaphore_key = "id_rsa_semaphore";
+  };
 in
 lib.mkIf (noughtyLib.isUser [ "martin" ]) {
   home = {
@@ -54,6 +65,35 @@ lib.mkIf (noughtyLib.isUser [ "martin" ]) {
           rm -f -- "$stale_key"
         fi
       done
+    '';
+    # The decrypted key stays in a shell variable and pipes, so it is never in
+    # argv, a temporary file, or a log. The file is truncated and rewritten,
+    # never replaced by rename, and only when its content differs. A symlink
+    # left by an earlier sops-nix secret is removed first.
+    activation.installSshPrivateKeys = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      export SOPS_AGE_KEY_FILE=${lib.escapeShellArg config.sops.age.keyFile}
+      for entry in ${
+        lib.escapeShellArgs (lib.mapAttrsToList (key: file: "${key}:${file}") sshPrivateKeys)
+      }; do
+        key="''${entry%%:*}"
+        target="$HOME/.ssh/''${entry#*:}"
+        # The trailing x keeps the final newline, which $() would strip.
+        if ! value="$(${lib.getExe pkgs.sops} -d --extract "[\"$key\"]" ${keysSopsFile} 2>/dev/null && echo x)"; then
+          warnEcho "installSshPrivateKeys: cannot decrypt $key, so $target is unchanged"
+          continue
+        fi
+        value="''${value%x}"
+        if [[ -L $target ]]; then
+          run rm -f -- "$target"
+        fi
+        if ! printf '%s' "$value" | ${pkgs.diffutils}/bin/cmp -s - "$target"; then
+          if [[ ! -v DRY_RUN ]]; then
+            (umask 077 && printf '%s' "$value" >"$target")
+          fi
+        fi
+        run chmod 600 "$target"
+      done
+      unset SOPS_AGE_KEY_FILE entry key target value
     '';
   };
 
@@ -84,14 +124,6 @@ lib.mkIf (noughtyLib.isUser [ "martin" ]) {
         else
           "${config.home.homeDirectory}/.ssh/config";
     };
-    ssh_key = {
-      sopsFile = keysSopsFile;
-      path = "${config.home.homeDirectory}/.ssh/id_rsa";
-    };
-    ssh_key_martin = {
-      sopsFile = keysSopsFile;
-      path = "${config.home.homeDirectory}/.ssh/id_ed25519_martin";
-    };
     ssh_pub = {
       sopsFile = keysSopsFile;
       path = "${config.home.homeDirectory}/.ssh/id_rsa.pub";
@@ -100,10 +132,6 @@ lib.mkIf (noughtyLib.isUser [ "martin" ]) {
       sopsFile = keysSopsFile;
       path = "${config.home.homeDirectory}/.ssh/id_ed25519_martin.pub";
       mode = "0644";
-    };
-    ssh_semaphore_key = {
-      sopsFile = keysSopsFile;
-      path = "${config.home.homeDirectory}/.ssh/id_rsa_semaphore";
     };
     ssh_semaphore_pub = {
       sopsFile = keysSopsFile;
