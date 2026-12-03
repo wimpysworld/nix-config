@@ -31,9 +31,14 @@ lib.mkIf (noughtyLib.isUser [ "martin" ]) {
         FPR="''${ENTRY%%:*}"
         KEY="''${ENTRY#*:}"
         if ! $GPG --batch --list-secret-keys "$FPR" >/dev/null 2>&1; then
-          ${lib.getExe pkgs.sops} -d --extract "[\"$KEY\"]" ${gnupgSopsFile} 2>/dev/null \
-            | $GPG --batch --yes --pinentry-mode loopback \
-              --allow-secret-key-import --import 2>/dev/null || true
+          if ! (
+            set -o pipefail
+            ${lib.getExe pkgs.sops} -d --extract "[\"$KEY\"]" ${gnupgSopsFile} 2>/dev/null \
+              | $GPG --batch --yes --pinentry-mode loopback \
+                --allow-secret-key-import --import 2>/dev/null
+          ); then
+            warnEcho "importGpgPrivateKeys: cannot decrypt or import $KEY, so $FPR has no secret key"
+          fi
         fi
       done
       unset SOPS_AGE_KEY_FILE
