@@ -30,7 +30,7 @@ fi
 fixture="$HOME/Development/flexiondotorg/fence-audit-fixture-$agent"
 if [[ -e $fixture ]]; then
 	# Reset only the fixture clone to the remote main branch.
-	"$GIT" -C "$fixture" fetch origin
+	"$GIT" -C "$fixture" fetch --prune origin
 	"$GIT" -C "$fixture" checkout -q main
 	"$GIT" -C "$fixture" reset -q --hard origin/main
 	"$GIT" -C "$fixture" clean -fdxq
