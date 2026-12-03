@@ -9,12 +9,8 @@ let
   inherit (config.noughty) host;
   # sopsFile requires an absolute path - use path type to resolve correctly
   keysSopsFile = ../../../../secrets/ssh.yaml;
-  # Helper function to generate SSH key secret definitions
+  # Helper function to generate SSH public key secret definitions
   mkSshKeySecrets = keyNamePrefix: sshBaseName: {
-    "${keyNamePrefix}_${sshBaseName}" = {
-      sopsFile = keysSopsFile;
-      path = "${config.home.homeDirectory}/.ssh/${keyNamePrefix}_${sshBaseName}";
-    };
     "${keyNamePrefix}_${sshBaseName}_pub" = {
       sopsFile = keysSopsFile;
       path = "${config.home.homeDirectory}/.ssh/${keyNamePrefix}_${sshBaseName}.pub";
@@ -30,7 +26,7 @@ let
     "skrye"
     "zannah"
   ];
-  # Generate the attribute set for all ed25519_sk key secrets
+  # Generate the attribute set for all ed25519_sk public key secrets
   allEd25519SkSecrets = lib.foldl lib.recursiveUpdate { } (
     map (baseName: mkSshKeySecrets "id_ed25519_sk" baseName) ed25519SkKeyIdentifiers
   );
@@ -44,7 +40,8 @@ let
     ssh_key = "id_rsa";
     ssh_key_martin = "id_ed25519_martin";
     ssh_semaphore_key = "id_rsa_semaphore";
-  };
+  }
+  // lib.genAttrs (map (baseName: "id_ed25519_sk_${baseName}") ed25519SkKeyIdentifiers) (name: name);
 in
 lib.mkIf (noughtyLib.isUser [ "martin" ]) {
   home = {
