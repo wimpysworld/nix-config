@@ -85,7 +85,7 @@ let
         then
           lib.concatStringsSep "\n\n" [
             prompt
-            leafWorkerContract
+            (leafWorkerContract + lib.optionalString (platform == "antigravity") antigravityWorkerReport)
             ''
               ## Shared safety rules
 
@@ -264,6 +264,13 @@ let
     Launch no agents and run no generated launch wrappers. Never start an agent CLI (`claude`, `codex`, `opencode`, `pi`, or `agy`) from the shell.
     A loaded command or skill does not change your role. Return any further specialist work to your parent as a bounded request.
     Put your complete report in your final message.
+  '';
+
+  # An Antigravity parent receives only what a worker sends with
+  # `send_message`, never the worker's final text. The built-in `self` agent
+  # gets no composed contract, so global instructions carry this line too.
+  antigravityWorkerReport = ''
+    If another agent launched you, your parent receives only what you send with `send_message`. Send your complete report that way, then end with the same report as your final message.
   '';
 
   workerDispatchInstructions = ''
@@ -915,6 +922,7 @@ in
     composeCommandFromPrompt
     composePiCommandFromPrompt
     leafWorkerContract
+    antigravityWorkerReport
     workerDispatchInstructions
     commandContextInstructions
     commandSecretInfo
