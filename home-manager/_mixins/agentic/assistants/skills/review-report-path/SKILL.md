@@ -78,7 +78,7 @@ if [ -d "$target_dir" ]; then
     for report_path in "$run_dir"/*; do
       [ -f "$report_path" ] || continue
       case "${report_path##*/}" in
-        *-findings*.md) continue ;;
+        findings-*.md|*-findings*.md) continue ;;
       esac
       printf '%s\n' "$report_path"
     done
