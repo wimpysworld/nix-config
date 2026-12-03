@@ -564,13 +564,21 @@ let
       printf '%s\n' "$session_id"
     }
 
+    # fence-audit passes this local prefix through Fence. Consume it before
+    # Claude Code sees the arguments, so it only suppresses the automatic resume.
+    claude_resume=1
+    if [[ "''${1:-}" == --noughty-fresh ]]; then
+      claude_resume=0
+      shift
+    fi
+
     claude_defaults=(--model claude-opus-5-5 --effort high)
     case "''${1:-}" in
       -h | --help | -v | --version | -p | --print | agents | auth | auto-mode | config | doctor | install | mcp | migrate-installer | plugin | plugins | project | setup-token | ultrareview | update | upgrade)
         claude_defaults=()
         ;;
       *)
-        resume_session=1
+        resume_session="$claude_resume"
         print_mode=0
         for arg in "$@"; do
           case "$arg" in

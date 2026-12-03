@@ -1,10 +1,16 @@
 export OPENCODE_DISABLE_MODELS_FETCH=1
+opencode_resume=1
+# fence-audit passes this local prefix through Fence. Consume it before
+# OpenCode sees the arguments, so it only suppresses the automatic resume.
+if [[ "${1:-}" == --noughty-fresh ]]; then
+  opencode_resume=0
+  shift
+fi
 opencode_args=("$@")
 opencode_command=""
 opencode_leaf=""
 opencode_insert=0
 opencode_directory="$PWD"
-opencode_resume=1
 opencode_remote=0
 opencode_standalone=0
 opencode_help=0

@@ -139,6 +139,12 @@ let
         non_session=0
         has_skip_permissions=0
         agy_resume=(-c)
+        # fence-audit passes this local prefix through Fence. Consume it before
+        # agy sees the arguments, so it only suppresses the automatic resume.
+        if [[ "''${1:-}" == --noughty-fresh ]]; then
+          agy_resume=()
+          shift
+        fi
 
         case "''${1:-}" in
           acp | agent | agents | changelog | help | install | mcp | mic-serve | models | plugin | plugins | remote-control | update | -h | --help | -v | --version)

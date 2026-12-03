@@ -272,6 +272,12 @@ let
       unset NOUGHTY_PI_MCP_CONFIG
       pi_mcp_args=()
       pi_resume=(--continue)
+      # fence-audit passes this local prefix through Fence. Consume it before
+      # Pi sees the arguments, so it only suppresses the automatic resume.
+      if [ "''${1:-}" = "--noughty-fresh" ]; then
+        pi_resume=()
+        shift
+      fi
       case "''${1:-}" in
         install | remove | uninstall | update | list | config | -h | --help | -v | --version)
           pi_resume=()
