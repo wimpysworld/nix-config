@@ -23,7 +23,7 @@ declare const process: {
 
 const CURSOR_MARKER = "\u001b_pi:c\u0007";
 const INVERSE_CODE = "\u001b[7m";
-const PATCHED_FLAG = Symbol.for("noughty.hardware-cursor.patched");
+const PATCHED_FLAG = Symbol.for("agent.hardware-cursor.patched");
 
 function hardwareCursorEnabled(): boolean {
 	const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");

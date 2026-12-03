@@ -62,7 +62,7 @@ class ServiceTierTests(unittest.TestCase):
                 "PATH": os.defpath,
                 "HOME": str(self.home),
                 "CODEX_HOME": str(self.home / "unused"),
-                "NOUGHTY_CODEX_BYPASS": "1" if bypass else "0",
+                "AGENT_CODEX_BYPASS": "1" if bypass else "0",
             },
             cwd=self.home,
             capture_output=True,
@@ -92,7 +92,7 @@ class ServiceTierTests(unittest.TestCase):
             [""],
             ["a prompt with spaces"],
             ["--model", "example", ""],
-            ["--", "--noughty-fresh"],
+            ["--", "--fresh-session"],
             ["resume", "session-id", "a prompt"],
             ["resume", "--last"],
             ["fork", "session-id"],
@@ -117,7 +117,7 @@ class ServiceTierTests(unittest.TestCase):
                         + args
                     )
                     self.assertEqual(
-                        self.launch(["--noughty-fresh", *args], bypass=bypass), expected
+                        self.launch(["--fresh-session", *args], bypass=bypass), expected
                     )
 
     def test_fenced_entry_forwards_fresh_mode_through_both_paths(self):
@@ -152,7 +152,7 @@ class ServiceTierTests(unittest.TestCase):
             f"fence_empty_cwd={shlex.quote(str(empty_cwd))}\n"
             "fence_direnv=(env)\n"
             "fence() {\n"
-            "  [[ ${NOUGHTY_CODEX_BYPASS:-0} == 0 && $HERDR_AGENT == codex ]]\n"
+            "  [[ ${AGENT_CODEX_BYPASS:-0} == 0 && $HERDR_AGENT == codex ]]\n"
             f"  [[ $PWD == {shlex.quote(str(empty_cwd))} ]]\n"
             "  [[ $1 == --fixture && $2 == -- ]]\n"
             "  printf 'fence\\n' >&2\n"
@@ -168,7 +168,7 @@ class ServiceTierTests(unittest.TestCase):
             ):
                 with self.subTest(sandbox=sandbox, args=args):
                     result = subprocess.run(
-                        ["bash", str(fixture), "--noughty-fresh", *args],
+                        ["bash", str(fixture), "--fresh-session", *args],
                         env={"PATH": os.defpath, "FENCE_SANDBOX": sandbox},
                         cwd=self.home,
                         capture_output=True,
@@ -189,11 +189,11 @@ class ServiceTierTests(unittest.TestCase):
                     )
 
     def test_fresh_mode_does_not_affect_the_next_launch(self):
-        self.launch(["--noughty-fresh"])
+        self.launch(["--fresh-session"])
         self.assertEqual(self.launch([]), DEFAULT_ARGS + ["resume", "--last"])
 
     def test_fresh_prefix_is_not_consumed_from_prompt_arguments(self):
-        for args in (["--", "--noughty-fresh"], ["", "--noughty-fresh"]):
+        for args in (["--", "--fresh-session"], ["", "--fresh-session"]):
             with self.subTest(args=args):
                 self.assertEqual(
                     self.launch(args), DEFAULT_ARGS + ["resume", "--last"] + args

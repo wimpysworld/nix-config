@@ -33,9 +33,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Fence exports FENCE_SANDBOX=1 and the repository wrappers export
-# NOUGHTY_AGENT_ISOLATION=Fenced. Inside the sandbox /tmp is a private tmpfs
+# AGENT_ISOLATION=Fenced. Inside the sandbox /tmp is a private tmpfs
 # and the host processes are invisible, so neither check below would be honest.
-if [[ "${FENCE_SANDBOX:-0}" == 1 || "${NOUGHTY_AGENT_ISOLATION:-}" == Fenced ]]; then
+if [[ "${FENCE_SANDBOX:-0}" == 1 || "${AGENT_ISOLATION:-}" == Fenced ]]; then
 	echo "ERROR: agent-purge cannot run inside the Fence sandbox." >&2
 	echo "The sandbox hides the host /tmp and the host processes. Run it from a host shell." >&2
 	exit 1

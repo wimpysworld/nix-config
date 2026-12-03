@@ -489,7 +489,7 @@ if [[ -n "$used_percentage" ]]; then
   segments+=("$(paint "$color_context" "$used_label")")
 fi
 
-isolation_label="${NOUGHTY_AGENT_ISOLATION:-Unfenced}"
+isolation_label="${AGENT_ISOLATION:-Unfenced}"
 segments+=("$(paint "$color_isolation" "$isolation_label")")
 
 separator="$(paint "$color_separator" " · ")"

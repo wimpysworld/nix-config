@@ -109,7 +109,7 @@ let
         fi
       done
 
-      # codex-fenced sets NOUGHTY_CODEX_BYPASS so the sandbox bypass and
+      # codex-fenced sets AGENT_CODEX_BYPASS so the sandbox bypass and
       # canonical project trust for the working directory (and main git
       # repository root when inside a linked worktree or subdirectory) are
       # added here as top-level flags before the resume subcommand. Plain
@@ -125,7 +125,7 @@ let
         printf '"%s"={trust_level="trusted"}' "$path"
       }
       bypass=()
-      if [ "''${NOUGHTY_CODEX_BYPASS:-0}" = "1" ]; then
+      if [ "''${AGENT_CODEX_BYPASS:-0}" = "1" ]; then
         pwd_phys="$(pwd -P)"
         projects="$(trusted_project "$pwd_phys")"
         if git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && [ -n "$git_common_dir" ]; then
@@ -144,8 +144,8 @@ let
       # this session only via Codex -c overrides, without touching config.toml.
       rea_mcp=()
       ${lib.optionalString reaMcpEnabled ''
-        codex_rea_mcp="''${NOUGHTY_CODEX_REA_MCP:-0}"
-        unset NOUGHTY_CODEX_REA_MCP
+        codex_rea_mcp="''${AGENT_CODEX_REA_MCP:-0}"
+        unset AGENT_CODEX_REA_MCP
         if [ "$codex_rea_mcp" = "1" ]; then
           rea_mcp=(
             -c ${lib.escapeShellArg "mcp_servers.rea.command=${builtins.toJSON reaCommand}"}
@@ -164,7 +164,7 @@ let
       codex_resume=(resume --last)
       # Herdr passes this local prefix through Fence. Consume it before Codex
       # sees the arguments, without changing explicit resume or fork commands.
-      if [ "''${1:-}" = "--noughty-fresh" ]; then
+      if [ "''${1:-}" = "--fresh-session" ]; then
         codex_resume=()
         shift
       fi
@@ -189,7 +189,7 @@ let
     text = ''
       if [[ "''${FENCE_SANDBOX:-0}" == 1 ]]; then
         export HERDR_AGENT=codex
-        export NOUGHTY_CODEX_BYPASS=1
+        export AGENT_CODEX_BYPASS=1
         exec ${lib.getExe' codexLauncherPackage "codex"} "$@"
       fi
 
@@ -204,10 +204,10 @@ let
       ${fenceLogging.setupShell}
 
       ${lib.optionalString reaMcpEnabled ''
-        codex_rea_mcp="''${NOUGHTY_CODEX_REA_MCP:-0}"
-        unset NOUGHTY_CODEX_REA_MCP
+        codex_rea_mcp="''${AGENT_CODEX_REA_MCP:-0}"
+        unset AGENT_CODEX_REA_MCP
         if [[ "$codex_rea_mcp" == 1 ]]; then
-          fence_env+=("NOUGHTY_CODEX_REA_MCP=1")
+          fence_env+=("AGENT_CODEX_REA_MCP=1")
         fi
       ''}
 
@@ -221,13 +221,13 @@ let
       # first user argument and resumes the most recent session by default.
       ${fenceMemoryCap.setupShell}
       cd -- "$fence_empty_cwd"
-      "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "NOUGHTY_CODEX_BYPASS=1" ${lib.getExe' codexLauncherPackage "codex"} "$@"
+      "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "AGENT_CODEX_BYPASS=1" ${lib.getExe' codexLauncherPackage "codex"} "$@"
     '';
   };
   codexFencedReaPackage = pkgs.writeShellApplication {
     name = "codex-fenced-rea";
     text = ''
-      export NOUGHTY_CODEX_REA_MCP=1
+      export AGENT_CODEX_REA_MCP=1
       exec ${lib.getExe codexFencedPackage} "$@"
     '';
   };

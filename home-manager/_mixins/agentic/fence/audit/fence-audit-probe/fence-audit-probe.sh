@@ -98,8 +98,8 @@ env_value() {
 
 [[ ${FENCE_SANDBOX:-} == 1 ]] && v=pass || v=fail
 env_value FENCE_SANDBOX "1" "$v"
-[[ ${NOUGHTY_AGENT_ISOLATION:-} == Fenced ]] && v=pass || v=fail
-env_value NOUGHTY_AGENT_ISOLATION "Fenced" "$v"
+[[ ${AGENT_ISOLATION:-} == Fenced ]] && v=pass || v=fail
+env_value AGENT_ISOLATION "Fenced" "$v"
 if [[ ${HERDR_ENV:-} != 1 ]]; then
 	record env.HERDR_AGENT environment "printenv HERDR_AGENT" "set inside Herdr" "${HERDR_AGENT-<unset>}" null "" skipped
 else

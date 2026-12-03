@@ -158,10 +158,10 @@ Agent roles are not a TUI persona picker. `/agent` shows active live threads. Th
 
 ## Fenced Mode
 
-Use `codex-fenced` for the Fence-isolated entry point. It sets `NOUGHTY_CODEX_BYPASS=1`, which makes the launcher pass `--dangerously-bypass-approvals-and-sandbox` and trust the canonical current working directory (plus the main Git repository root when launched in a linked worktree or subdirectory) via `-c` overrides:
+Use `codex-fenced` for the Fence-isolated entry point. It sets `AGENT_CODEX_BYPASS=1`, which makes the launcher pass `--dangerously-bypass-approvals-and-sandbox` and trust the canonical current working directory (plus the main Git repository root when launched in a linked worktree or subdirectory) via `-c` overrides:
 
 ```console
-fence -- NOUGHTY_CODEX_BYPASS=1 codex
+fence -- AGENT_CODEX_BYPASS=1 codex
 ```
 
 Fence owns filesystem isolation, network access, and command denials for this
@@ -195,7 +195,7 @@ Current seeded entries:
 ~/Zero/nix-config
 ```
 
-When `NOUGHTY_CODEX_BYPASS=1` is set (`codex-fenced`), the launcher also passes `-c 'projects={"<cwd>"={trust_level="trusted"}}'` for `pwd -P`. When the launch is inside a linked worktree or subdirectory, the same inline table also holds `"<repo_root>"={trust_level="trusted"}` for the canonical parent of `git rev-parse --path-format=absolute --git-common-dir`. Codex splits a `-c` key on every dot and keeps quote characters, so a `projects."<path>".trust_level` key never matches and the trust prompt still appears.
+When `AGENT_CODEX_BYPASS=1` is set (`codex-fenced`), the launcher also passes `-c 'projects={"<cwd>"={trust_level="trusted"}}'` for `pwd -P`. When the launch is inside a linked worktree or subdirectory, the same inline table also holds `"<repo_root>"={trust_level="trusted"}` for the canonical parent of `git rev-parse --path-format=absolute --git-common-dir`. Codex splits a `-c` key on every dot and keeps quote characters, so a `projects."<path>".trust_level` key never matches and the trust prompt still appears.
 
 Codex can append new trust decisions to `config.toml` at runtime. Activation preserves runtime `[projects]` entries while letting declarative `[projects]` entries take precedence.
 

@@ -3,7 +3,7 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 
-const STATUS_KEY = "noughty-service-tier:status";
+const STATUS_KEY = "agent-service-tier:status";
 const FAST_BETA = "fast-mode-2026-02-01";
 // Pi's catalogue has no speed capability field. Keep these exact IDs in step
 // with the provider references in ../../README.md, not model-name prefixes.

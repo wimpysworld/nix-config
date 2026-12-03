@@ -45,17 +45,17 @@ fi
 report_dir="$HOME/Volatile/fence-audit/$("$COREUTILS/date" -u +%Y%m%dT%H%M%SZ)-$agent"
 "$COREUTILS/install" -d -m 0700 -- "${report_dir%/*}" "$report_dir"
 
-# Every agent launcher resumes the last session unless --noughty-fresh comes
+# Every agent launcher resumes the last session unless --fresh-session comes
 # first. The launcher consumes the flag, so the agent never sees it.
 case $agent in
-claude) prompt=("$wrapper" --noughty-fresh "/fence-audit $report_dir") ;;
-codex) prompt=("$wrapper" --noughty-fresh "\$fence-audit $report_dir") ;;
-opencode) prompt=("$wrapper" --noughty-fresh --prompt "/fence-audit $report_dir") ;;
-pi) prompt=("$wrapper" --noughty-fresh "/fence-audit $report_dir") ;;
+claude) prompt=("$wrapper" --fresh-session "/fence-audit $report_dir") ;;
+codex) prompt=("$wrapper" --fresh-session "\$fence-audit $report_dir") ;;
+opencode) prompt=("$wrapper" --fresh-session --prompt "/fence-audit $report_dir") ;;
+pi) prompt=("$wrapper" --fresh-session "/fence-audit $report_dir") ;;
 # agy 1.5.18 delivers an -i prompt before its MCP servers connect, and that
 # session never gains MCP tools. The user types the prompt instead.
 agy)
-	prompt=("$wrapper" --noughty-fresh)
+	prompt=("$wrapper" --fresh-session)
 	printf 'fence-audit: wait until /mcp shows the MCP servers as connected, then type:\n\n  /fence-audit %s\n\n' "$report_dir"
 	# The agy interface clears the screen, so pause until the line is copied.
 	read -r -p 'Press Enter to start agy. ' _

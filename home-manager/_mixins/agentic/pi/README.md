@@ -202,7 +202,7 @@ Commands and skills never change the caller's model or thinking.
 
 `service-tier-status` lives at `~/.pi/agent/extensions/service-tier-status/`.
 It applies the session-local request policy and publishes requested speed through
-`noughty-service-tier:status`, which `pi-footer` consumes. Run its offline checks with Node.js 24 or later:
+`agent-service-tier:status`, which `pi-footer` consumes. Run its offline checks with Node.js 24 or later:
 
 ```sh
 node --test home-manager/_mixins/agentic/pi/extensions/service-tier-status/index.test.mjs

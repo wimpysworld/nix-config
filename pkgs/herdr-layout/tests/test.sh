@@ -35,7 +35,7 @@ if [[ $variant == work ]]; then
 	initial_label=Claude
 	initial_command=claude-fenced
 	pane_ids[Codex]=$codex_pane_id
-	pane_commands[Codex]='codex-fenced --noughty-fresh'
+	pane_commands[Codex]='codex-fenced --fresh-session'
 	extra_pane_labels=(Codex Git Code Shell)
 else
 	initial_label=OpenCode
@@ -197,7 +197,7 @@ run_review_case() {
 	run_layout >"$TMPDIR/review-$name.out"
 	{
 		printf 'tab\trename\ttab-claude\tCodex\n'
-		printf 'pane\trun\tpane-claude\tcodex-fenced --noughty-fresh\n'
+		printf 'pane\trun\tpane-claude\tcodex-fenced --fresh-session\n'
 	} >"$expected_file"
 	cmp "$expected_file" "$log_file"
 }
