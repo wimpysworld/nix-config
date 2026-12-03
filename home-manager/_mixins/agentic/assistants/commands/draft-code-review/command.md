@@ -41,9 +41,9 @@ NEVER execute while drafting:
    - For an exact report path, derive `<project>` from the current repository:
      1. Resolve the report root and the file's parent directory with POSIX `cd -P` and `pwd -P`. Do not use `realpath` or `readlink -f`
      2. Accept only a regular, non-symbolic-link file under `<physical-report-root>/<project>/<target>/run-*/`. Require `<target>` and `run-*` to be single directory components
-     3. Reject paths outside that tree, missing files, and names that match `findings-*.md`
+     3. Reject paths outside that tree, missing files, and names that match `findings-*.md` or `*-findings*.md`
      4. Use the accepted file only
-   - For a `run-*` ID, find that exact run directory under the current project's report tree. Stop and list the matches if the ID is not unique. In the unique run, exclude `findings-*.md` and use the sole final report. If several final reports remain, list their names and ask which one to use
+   - For a `run-*` ID, find that exact run directory under the current project's report tree. Stop and list the matches if the ID is not unique. In the unique run, exclude `findings-*.md` and `*-findings*.md` and use the sole final report. If several final reports remain, list their names and ask which one to use
    - For a target or blank input, use `review-report-path` to find and select a final report without a supplied report name. If none exists, say that a review must run first for this target
 5. Never delete or overwrite a run directory or report
 6. Read the report and decide the verdict from its findings, not from a wish to be agreeable
