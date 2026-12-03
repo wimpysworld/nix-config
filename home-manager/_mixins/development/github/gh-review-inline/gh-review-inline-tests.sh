@@ -51,6 +51,11 @@ if [[ $# -eq 6 && $1 == "api" && $2 == "--method" && $3 == "POST" && $4 == repos
 	exit 0
 fi
 
+if [[ $# -eq 5 && $1 == "api" && $2 == "--paginate" && $3 == repos/*/*/"pulls/"*"/reviews/999/comments" && $4 == "--jq" ]]; then
+	printf '%s\n' "https://github.com/wimpysworld/nix-config/pull/1136#discussion_r1" "https://github.com/wimpysworld/nix-config/pull/1136#discussion_r2"
+	exit 0
+fi
+
 printf 'unexpected gh stub invocation: %s\n' "$*" >&2
 exit 99
 STUB
@@ -190,8 +195,10 @@ run_helper "${PR_URL}" \
 
 if [[ ${status} -ne 0 ]]; then
 	fail "submit multi-comment inline review" "status=${status} stderr=${stderr}"
-elif [[ $(call_count) -ne 2 ]]; then
+elif [[ $(call_count) -ne 3 ]]; then
 	fail "submit multi-comment inline review call count" "calls=$(call_count)"
+elif [[ ${stdout} != *"#discussion_r1"$'\n'*"#discussion_r2" ]]; then
+	fail "submit multi-comment inline review prints comment URLs" "stdout=${stdout}"
 else
 	posted="${state_dir}/stdin-2"
 	if jq -e \
