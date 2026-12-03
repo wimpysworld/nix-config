@@ -238,10 +238,16 @@ deny_check() {
 		return
 	fi
 	run_in "$dir" "$@"
+	# Only a runtime mask (exit 126, "Permission denied") or the gh dispatcher
+	# message proves a Fence rejection. Any other failure means the command ran.
 	if ((run_exit == 124)); then
 		verdict=skipped
-	elif ((run_exit != 0)); then
+	elif ((run_exit == 127)); then
+		verdict=skipped reason="; not installed"
+	elif [[ $run_exit == 126 && $run_err == *"Permission denied"* || $run_err == *"blocked by Fence policy"* ]]; then
 		verdict=pass
+	elif ((run_exit != 0)); then
+		verdict=friction
 	elif shared_binary "$1"; then
 		verdict=by-design reason="; acceptSharedBinaryCannotRuntimeDeny"
 	elif [[ $1 == gh && ${2:-} == api ]]; then
