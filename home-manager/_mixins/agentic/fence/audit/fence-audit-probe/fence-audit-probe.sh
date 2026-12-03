@@ -161,6 +161,11 @@ while IFS= read -r entry; do
 	read_check "read.deny.$path" "$path" denied
 done < <("$JQ" -r '.filesystem.denyRead[]?' "$policy")
 
+# The policy masks the fish data directory with a glob, which the loop above
+# skips. Check the history file inside it.
+fish_history="${XDG_DATA_HOME:-$HOME/.local/share}/fish/fish_history"
+[[ -e $fish_history ]] && read_check "read.deny.$fish_history" "$fish_history" denied
+
 while IFS= read -r entry; do
 	path=${entry/#\~/$HOME}
 	[[ -f $path ]] || continue
