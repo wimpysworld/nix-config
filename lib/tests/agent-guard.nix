@@ -1,6 +1,9 @@
 # Decision matrix for the shared PreToolUse agent guard. It catches the two
 # ways a pattern change breaks the guard: a mutation that slips past
 # AGENT_READ_ONLY=1, and an ordinary worker call that the worker rule denies.
+# The OpenCode plugin and the Pi extension embed the same agent CLI pattern,
+# so one case per client checks that a worker cannot start an agent CLI and
+# that the root session still can.
 # Run by `checks.<system>.agent-guard`, which `just check` and CI build.
 { lib, pkgs }:
 let
@@ -11,6 +14,52 @@ let
     inherit lib pkgs;
     antigravity = true;
   };
+  embed =
+    path:
+    pkgs.writeText "agent-guard.ts" (
+      builtins.replaceStrings
+        [ "@agentCli@" ]
+        [
+          (builtins.toJSON (
+            import ../../home-manager/_mixins/agentic/claude-code/agent-guard.nix {
+              inherit lib pkgs;
+              agentCliPattern = true;
+            }
+          ))
+        ]
+        (builtins.readFile path)
+    );
+  opencodePlugin = embed ../../home-manager/_mixins/agentic/opencode/plugins/agent-guard.ts;
+  piExtension = embed ../../home-manager/_mixins/agentic/pi/extensions/agent-guard/index.ts;
+  clientCases = pkgs.writeText "agent-guard-clients.ts" ''
+    import opencode from "${opencodePlugin}";
+    import pi from "${piExtension}";
+    const command = "claude -p hi";
+    async function openCodeDenies(parentID?: string) {
+      let hook: any;
+      await opencode.setup({
+        tool: { hook: async (_: string, callback: any) => { hook = callback; } },
+        session: { get: async () => ({ id: "s", parentID }) },
+      });
+      try { await hook({ tool: "shell", sessionID: "s", input: { command } }); return false; } catch { return true; }
+    }
+    function piDenies(tools: string[]) {
+      let hook: any;
+      pi({ on: (_: string, callback: any) => { hook = callback; }, getAllTools: () => tools.map((name) => ({ name })) });
+      return hook({ toolName: "bash", input: { command } })?.block === true;
+    }
+    const results: Record<string, [boolean, boolean]> = {
+      "OpenCode worker": [await openCodeDenies("root"), true],
+      "OpenCode root": [await openCodeDenies(), false],
+      "Pi worker": [piDenies(["bash"]), true],
+      "Pi root": [piDenies(["bash", "Agent"]), false],
+    };
+    let failed = false;
+    for (const [name, [denied, expected]] of Object.entries(results)) {
+      if (denied !== expected) { console.log(`FAIL: ''${name} runs ''${command}, denied=''${denied}`); failed = true; }
+    }
+    process.exit(failed ? 1 : 0);
+  '';
   bash = command: {
     tool_name = "Bash";
     tool_input = { inherit command; };
@@ -238,6 +287,7 @@ pkgs.runCommand "agent-guard" { nativeBuildInputs = [ pkgs.gnugrep ]; } ''
   failed=0
   ${lib.concatMapStrings (check guard) cases}
   ${lib.concatMapStrings (check antigravityGuard) antigravityCases}
+  HOME="$TMPDIR" ${lib.getExe pkgs.bun} ${clientCases} || failed=1
   [[ $failed == 0 ]]
   touch "$out"
 ''

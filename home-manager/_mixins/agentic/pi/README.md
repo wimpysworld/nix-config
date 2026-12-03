@@ -134,7 +134,7 @@ The other packages use Pi's npm integration. `typescript` supplies the compiler 
 
 `rpiv-ask-user-question` from `juicesharp/rpiv-mono` gives the model a structured questionnaire with typed options.
 
-[`pi-tasks`](https://github.com/tintinweb/pi-tasks) adds Claude Code-style task tracking: `TaskCreate`, `TaskList`, `TaskGet`, `TaskUpdate`, `TaskOutput`, `TaskStop`, and `TaskExecute` tools, a persistent widget above the editor, reminder injection, dependency tracking, and file-backed shared task lists. `TaskExecute` can run tasks with an `agentType` as subagents through the pinned `pi-subagents` package. The `/tasks` command configures widget display, saved as project overrides in `.pi/tasks-config.json`, which stays user-owned.
+[`pi-tasks`](https://github.com/tintinweb/pi-tasks) adds Claude Code-style task tracking: `TaskCreate`, `TaskList`, `TaskGet`, `TaskUpdate`, `TaskOutput`, `TaskStop`, and `TaskExecute` tools, a persistent widget above the editor, reminder injection, dependency tracking, and file-backed shared task lists. `TaskExecute` can run tasks with an `agentType` as subagents through the pinned `pi-subagents` package. The local `agent-guard` extension blocks `TaskCreate` and `TaskExecute` in workers. The `/tasks` command configures widget display, saved as project overrides in `.pi/tasks-config.json`, which stays user-owned.
 
 `@juicesharp/rpiv-args` and `@juicesharp/rpiv-i18n` are not installed. Pi natively substitutes `$1`/`$@`/`$ARGUMENTS` inside prompt templates and appends trailing arguments as a follow-up `User:` message after skill bodies. `rpiv-args` extended placeholder substitution into skill bodies as well, which silently rewrites incidental `$1` and `$NNNN` matches inside reference content (for example SQL placeholder syntax and currency strings in the security skills); the Pi-native split is preferred.
 
@@ -179,6 +179,14 @@ The footer shows `Fast on` for a requested priority tier or Fast mode, and `Fast
 ## Local extensions
 
 Home Manager deploys local Pi extensions under `~/.pi/agent/extensions/`.
+
+`agent-guard` lives at `~/.pi/agent/extensions/agent-guard/`. It applies the
+worker rule of the shared agent guard. A worker is a session without the
+`Agent` tool, because `pi-subagents` registers `Agent` only in the root session.
+In a worker, its `tool_call` hook blocks `TaskCreate`, `TaskExecute`, and a
+`bash` command that starts `claude`, `codex`, `opencode`, `pi`, or `agy`. The
+command pattern comes from `claude-code/agent-guard.nix`, and
+`checks.<system>.agent-guard` covers the extension.
 
 `provider-router` lives at `~/.pi/agent/extensions/provider-router/`. It routes
 new named children from Pi `Agent` and `SubagentWorkflow` calls through agent
