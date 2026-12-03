@@ -42,8 +42,207 @@ let
   cloudflareSopsFile = ../../../../secrets + "/cloudflare.yaml";
   hasCloudflareSopsFile = builtins.pathExists cloudflareSopsFile;
   gatusPort = 8741;
+  # The primary instance monitors everything. The watchdog instance only
+  # checks that the primary instance is up.
+  isPrimary = noughtyLib.hostHasTag "gatus";
+  isWatchdog = noughtyLib.hostHasTag "gatus-watchdog";
+  tunnelTokenSecret =
+    if isPrimary then "CLOUDFLARE_TUNNEL_TOKEN_GATUS" else "CLOUDFLARE_TUNNEL_TOKEN_WATCHDOG";
+  watchdogEndpoints = [
+    {
+      name = "Gatus";
+      group = "Monitoring & Infrastructure";
+      url = "https://gatus.wimpys.world";
+      interval = "1m";
+      conditions = [
+        "[STATUS] == 200"
+        "[CERTIFICATE_EXPIRATION] > 48h"
+      ];
+    }
+  ];
+  # Check only public URLs and tailnet reachability. The primary instance
+  # does not check the internal services on revan.
+  primaryEndpoints = [
+    {
+      name = "Fibre Router";
+      group = "Monitoring & Infrastructure";
+      url = "icmp://$GATUS_HOME_FIBRE_ROUTER";
+      interval = "1m";
+      ui.hide-hostname = true;
+      conditions = [
+        "[RESPONSE_TIME] < 300"
+      ];
+    }
+    {
+      name = "Gatus";
+      group = "Monitoring & Infrastructure";
+      url = "https://gatus.wimpys.world";
+      interval = "1m";
+      conditions = [
+        "[STATUS] == 200"
+        "[CERTIFICATE_EXPIRATION] > 48h"
+      ];
+    }
+    {
+      name = "The Cauldron (Matrix)";
+      group = "Social & Websites";
+      url = "https://matrix.wimpys.world/_matrix/client/versions";
+      interval = "1m";
+      conditions = [
+        "[STATUS] == 200"
+        "[CERTIFICATE_EXPIRATION] > 48h"
+      ];
+    }
+    {
+      name = "GoToSocial";
+      group = "Social & Websites";
+      url = "https://wimpysworld.social/api/v1/instance";
+      interval = "1m";
+      conditions = [
+        "[STATUS] == 200"
+        "[CERTIFICATE_EXPIRATION] > 48h"
+      ];
+    }
+    {
+      name = "Owncast Live";
+      group = "Social & Websites";
+      url = "https://wimpysworld.live/api/status";
+      interval = "1m";
+      conditions = [
+        "[STATUS] == 200"
+        "[CERTIFICATE_EXPIRATION] > 48h"
+      ];
+    }
+    {
+      name = "Wimpy's World";
+      group = "Social & Websites";
+      url = "https://wimpys.world";
+      interval = "1m";
+      conditions = [
+        "[STATUS] == 200"
+        "[BODY] == pat(*Martin Wimpress</h1>*)"
+        "[CERTIFICATE_EXPIRATION] > 48h"
+      ];
+    }
+    {
+      name = "Linux Matters";
+      group = "Social & Websites";
+      url = "https://linuxmatters.sh";
+      interval = "1m";
+      conditions = [
+        "[STATUS] == 200"
+        "[BODY] == pat(*New episode every fortnight*)"
+        "[CERTIFICATE_EXPIRATION] > 48h"
+      ];
+    }
+    {
+      name = "LibreChat";
+      group = "AI Infra";
+      url = "https://ai.wimpys.world";
+      interval = "1m";
+      conditions = [
+        "[STATUS] == 200"
+        "[BODY] == pat(*<title>LibreChat</title>*)"
+        "[CERTIFICATE_EXPIRATION] > 48h"
+      ];
+    }
+    # Tinyauth answers 401 before Caddy proxies to Roamgate, so these
+    # checks cover the tunnel, Caddy, and Tinyauth, not Roamgate itself.
+    {
+      name = "Herdr (skrye)";
+      group = "AI Infra";
+      url = "https://herdr-skrye.wimpys.world";
+      interval = "1m";
+      conditions = [
+        "[STATUS] == 401"
+        "[CERTIFICATE_EXPIRATION] > 48h"
+      ];
+    }
+    {
+      name = "Herdr (zannah)";
+      group = "AI Infra";
+      url = "https://herdr-zannah.wimpys.world";
+      interval = "1m";
+      conditions = [
+        "[STATUS] == 401"
+        "[CERTIFICATE_EXPIRATION] > 48h"
+      ];
+    }
+    (tailnetPing "cognus")
+    (tailnetPing "malak")
+    (tailnetPing "revan")
+    (tailnetPing "skrye")
+    (tailnetPing "traya")
+    (tailnetPing "zannah")
+    {
+      name = "wimpys.world";
+      group = "Domain & Certificate Checks";
+      url = "https://wimpys.world";
+      interval = "3h";
+      conditions = [
+        "[CERTIFICATE_EXPIRATION] > 48h"
+        "[DOMAIN_EXPIRATION] > 168h"
+      ];
+    }
+    {
+      name = "wimpysworld.com";
+      group = "Domain & Certificate Checks";
+      url = "https://wimpysworld.com";
+      interval = "3h";
+      conditions = [
+        "[CERTIFICATE_EXPIRATION] > 48h"
+        "[DOMAIN_EXPIRATION] > 168h"
+      ];
+    }
+    {
+      name = "wimpysworld.link";
+      group = "Domain & Certificate Checks";
+      url = "https://wimpysworld.link";
+      interval = "3h";
+      conditions = [
+        "[CERTIFICATE_EXPIRATION] > 48h"
+        "[DOMAIN_EXPIRATION] > 168h"
+      ];
+    }
+    {
+      name = "wimpysworld.social";
+      group = "Domain & Certificate Checks";
+      url = "https://wimpysworld.social/api/v1/instance";
+      interval = "3h";
+      conditions = [
+        "[CERTIFICATE_EXPIRATION] > 48h"
+        "[DOMAIN_EXPIRATION] > 168h"
+      ];
+    }
+    {
+      name = "wimpysworld.live";
+      group = "Domain & Certificate Checks";
+      url = "https://wimpysworld.live/api/status";
+      interval = "3h";
+      conditions = [
+        "[CERTIFICATE_EXPIRATION] > 48h"
+        "[DOMAIN_EXPIRATION] > 168h"
+      ];
+    }
+    {
+      name = "linuxmatters.sh";
+      group = "Domain & Certificate Checks";
+      url = "https://linuxmatters.sh";
+      interval = "3h";
+      conditions = [
+        "[CERTIFICATE_EXPIRATION] > 48h"
+        "[DOMAIN_EXPIRATION] > 168h"
+      ];
+    }
+  ];
 in
-lib.mkIf (noughtyLib.hostHasTag "gatus") {
+lib.mkIf (isPrimary || isWatchdog) {
+  assertions = [
+    {
+      assertion = !(isPrimary && isWatchdog);
+      message = "${host.name} has both the gatus and gatus-watchdog tags. Use one of them.";
+    }
+  ];
   environment = {
     shellAliases = {
       gatus-log = "journalctl _SYSTEMD_UNIT=gatus.service";
@@ -51,11 +250,11 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
   };
   sops = {
     secrets = {
-      CLOUDFLARE_TUNNEL_TOKEN_GATUS = lib.mkIf hasCloudflareSopsFile {
+      ${tunnelTokenSecret} = lib.mkIf hasCloudflareSopsFile {
         group = "root";
         mode = "0400";
         owner = "root";
-        path = "/run/secrets/CLOUDFLARE_TUNNEL_TOKEN_GATUS";
+        path = "/run/secrets/${tunnelTokenSecret}";
         sopsFile = cloudflareSopsFile;
       };
       gatus-env = {
@@ -84,8 +283,8 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
           path = "/var/lib/gatus/gatus.db";
         };
         ui = {
-          title = "Wimpy's World Status";
-          header = "Wimpy's World Status";
+          title = if isPrimary then "Wimpy's World Status" else "Wimpy's World Watchdog";
+          header = if isPrimary then "Wimpy's World Status" else "Wimpy's World Watchdog";
           description = "Powered by Gatus";
           link = "https://wimpys.world/";
           logo = "https://wimpys.world/favicon.png";
@@ -106,181 +305,7 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
             send-on-resolved = true;
           };
         };
-        # Check only public URLs and tailnet reachability. Gatus does not
-        # check the internal services on revan.
-        endpoints = map withTelegramAlert [
-          {
-            name = "Fibre Router";
-            group = "Monitoring & Infrastructure";
-            url = "icmp://$GATUS_HOME_FIBRE_ROUTER";
-            interval = "1m";
-            ui.hide-hostname = true;
-            conditions = [
-              "[RESPONSE_TIME] < 300"
-            ];
-          }
-          {
-            name = "Gatus";
-            group = "Monitoring & Infrastructure";
-            url = "https://gatus.wimpys.world";
-            interval = "1m";
-            conditions = [
-              "[STATUS] == 200"
-              "[CERTIFICATE_EXPIRATION] > 48h"
-            ];
-          }
-          {
-            name = "The Cauldron (Matrix)";
-            group = "Social & Websites";
-            url = "https://matrix.wimpys.world/_matrix/client/versions";
-            interval = "1m";
-            conditions = [
-              "[STATUS] == 200"
-              "[CERTIFICATE_EXPIRATION] > 48h"
-            ];
-          }
-          {
-            name = "GoToSocial";
-            group = "Social & Websites";
-            url = "https://wimpysworld.social/api/v1/instance";
-            interval = "1m";
-            conditions = [
-              "[STATUS] == 200"
-              "[CERTIFICATE_EXPIRATION] > 48h"
-            ];
-          }
-          {
-            name = "Owncast Live";
-            group = "Social & Websites";
-            url = "https://wimpysworld.live/api/status";
-            interval = "1m";
-            conditions = [
-              "[STATUS] == 200"
-              "[CERTIFICATE_EXPIRATION] > 48h"
-            ];
-          }
-          {
-            name = "Wimpy's World";
-            group = "Social & Websites";
-            url = "https://wimpys.world";
-            interval = "1m";
-            conditions = [
-              "[STATUS] == 200"
-              "[BODY] == pat(*Martin Wimpress</h1>*)"
-              "[CERTIFICATE_EXPIRATION] > 48h"
-            ];
-          }
-          {
-            name = "Linux Matters";
-            group = "Social & Websites";
-            url = "https://linuxmatters.sh";
-            interval = "1m";
-            conditions = [
-              "[STATUS] == 200"
-              "[BODY] == pat(*New episode every fortnight*)"
-              "[CERTIFICATE_EXPIRATION] > 48h"
-            ];
-          }
-          {
-            name = "LibreChat";
-            group = "AI Infra";
-            url = "https://ai.wimpys.world";
-            interval = "1m";
-            conditions = [
-              "[STATUS] == 200"
-              "[BODY] == pat(*<title>LibreChat</title>*)"
-              "[CERTIFICATE_EXPIRATION] > 48h"
-            ];
-          }
-          # Tinyauth answers 401 before Caddy proxies to Roamgate, so these
-          # checks cover the tunnel, Caddy, and Tinyauth, not Roamgate itself.
-          {
-            name = "Herdr (skrye)";
-            group = "AI Infra";
-            url = "https://herdr-skrye.wimpys.world";
-            interval = "1m";
-            conditions = [
-              "[STATUS] == 401"
-              "[CERTIFICATE_EXPIRATION] > 48h"
-            ];
-          }
-          {
-            name = "Herdr (zannah)";
-            group = "AI Infra";
-            url = "https://herdr-zannah.wimpys.world";
-            interval = "1m";
-            conditions = [
-              "[STATUS] == 401"
-              "[CERTIFICATE_EXPIRATION] > 48h"
-            ];
-          }
-          (tailnetPing "cognus")
-          (tailnetPing "malak")
-          (tailnetPing "revan")
-          (tailnetPing "skrye")
-          (tailnetPing "traya")
-          (tailnetPing "zannah")
-          {
-            name = "wimpys.world";
-            group = "Domain & Certificate Checks";
-            url = "https://wimpys.world";
-            interval = "3h";
-            conditions = [
-              "[CERTIFICATE_EXPIRATION] > 48h"
-              "[DOMAIN_EXPIRATION] > 168h"
-            ];
-          }
-          {
-            name = "wimpysworld.com";
-            group = "Domain & Certificate Checks";
-            url = "https://wimpysworld.com";
-            interval = "3h";
-            conditions = [
-              "[CERTIFICATE_EXPIRATION] > 48h"
-              "[DOMAIN_EXPIRATION] > 168h"
-            ];
-          }
-          {
-            name = "wimpysworld.link";
-            group = "Domain & Certificate Checks";
-            url = "https://wimpysworld.link";
-            interval = "3h";
-            conditions = [
-              "[CERTIFICATE_EXPIRATION] > 48h"
-              "[DOMAIN_EXPIRATION] > 168h"
-            ];
-          }
-          {
-            name = "wimpysworld.social";
-            group = "Domain & Certificate Checks";
-            url = "https://wimpysworld.social/api/v1/instance";
-            interval = "3h";
-            conditions = [
-              "[CERTIFICATE_EXPIRATION] > 48h"
-              "[DOMAIN_EXPIRATION] > 168h"
-            ];
-          }
-          {
-            name = "wimpysworld.live";
-            group = "Domain & Certificate Checks";
-            url = "https://wimpysworld.live/api/status";
-            interval = "3h";
-            conditions = [
-              "[CERTIFICATE_EXPIRATION] > 48h"
-              "[DOMAIN_EXPIRATION] > 168h"
-            ];
-          }
-          {
-            name = "linuxmatters.sh";
-            group = "Domain & Certificate Checks";
-            url = "https://linuxmatters.sh";
-            interval = "3h";
-            conditions = [
-              "[CERTIFICATE_EXPIRATION] > 48h"
-              "[DOMAIN_EXPIRATION] > 168h"
-            ];
-          }
-        ];
+        endpoints = map withTelegramAlert (if isPrimary then primaryEndpoints else watchdogEndpoints);
       };
     };
   };
@@ -298,7 +323,7 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
         "--no-autoupdate"
         "run"
         "--token-file"
-        config.sops.secrets.CLOUDFLARE_TUNNEL_TOKEN_GATUS.path
+        config.sops.secrets.${tunnelTokenSecret}.path
       ];
       Restart = lib.mkDefault "always";
       RestartSec = lib.mkDefault 5;
@@ -323,6 +348,6 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
   };
 
   # Remotely-managed tunnels store published application routing in
-  # Cloudflare. Configure gatus.wimpys.world -> http://127.0.0.1:8741 in
-  # the Cloudflare dashboard or API for this tunnel.
+  # Cloudflare. The gatus tunnel routes gatus.wimpys.world, and the watchdog
+  # tunnel routes watchdog.wimpys.world, both to http://localhost:8741.
 }
