@@ -519,7 +519,9 @@ Two tools in [`audit/`](./audit) check what a fenced agent can do:
 - `fence-audit <agent>` starts one agent (`claude`, `codex`, `opencode`, `pi`,
   or `agy`) through its unchanged `<agent>-fenced` wrapper, with
   `/fence-audit <report-dir>` as the first prompt. It adds no environment
-  variables or flags, so the agent sees a normal fenced launch.
+  variables. Its only added flag is `--noughty-fresh`, which each agent
+  launcher consumes to start a fresh session instead of resuming the last
+  one. Otherwise the agent sees a normal fenced launch.
 - `fence-audit-probe <report-dir>` runs inside the sandbox and records the
   environment, tools, filesystem reads and writes, command policy, network,
   and Git. It reads its expectations from `~/.config/fence/fence.jsonc`.
@@ -529,6 +531,12 @@ when `FENCE_SANDBOX=1`, because a wrapper started inside Fence reuses the
 current sandbox. The launcher resets its own fixture clone at
 `~/Development/flexiondotorg/fence-audit-fixture-<agent>` to `origin/main`
 before each launch.
+
+For `agy`, `fence-audit` gives no first prompt and prints the command to
+type instead. agy 1.5.18 delivers a prompt given with `-i` about 100 ms after
+start, before its MCP servers connect, so that session never gains MCP tools.
+Wait until `/mcp` shows the servers as connected, then type the printed
+`/fence-audit <report-dir>` command.
 
 The report directory is `~/Volatile/fence-audit/<UTC stamp>-<agent>/`, mode
 `0700`:

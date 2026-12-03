@@ -44,7 +44,7 @@ The fenced wrapper reads credentials before it enters Fence. Credentials pass th
 
 The launcher adds `--standalone` to supported server-backed commands. For `auth` and `session`, the flag follows the selected leaf command. ACP starts its own private server.
 
-Interactive root and `mini` launches also receive `--continue`, unless the caller supplies a session or continuation choice. Management commands do not receive automatic resume flags. Help and version requests pass through unchanged.
+Interactive root and `mini` launches also receive `--continue`, unless the caller supplies a session or continuation choice. A leading `--noughty-fresh` also withholds `--continue`. The launcher consumes that flag, so OpenCode never sees it. Management commands do not receive automatic resume flags. Help and version requests pass through unchanged.
 
 Outside Fence, an explicit `--server` selects an external server. That server owns credentials, configuration, and tool execution. The local wrapper cannot enforce its trusted-directory policy on an external server.
 

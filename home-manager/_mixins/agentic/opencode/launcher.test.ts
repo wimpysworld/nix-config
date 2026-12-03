@@ -36,6 +36,9 @@ test("interactive launches resume on private servers", () => {
     assert.deepEqual(launch(session).data.args, ["--standalone", ...session]);
   }
 });
+test("--noughty-fresh is consumed and suppresses only the automatic resume", () => {
+  assert.deepEqual(launch(["--noughty-fresh", "--prompt", "hi"]).data.args, ["--standalone", "--prompt", "hi"]);
+});
 test("management and automation commands never receive resume flags", () => {
   for (const command of ["run", "models", "stats", "api", "reload"]) {
     assert.deepEqual(launch(["--print-logs", command]).data.args, ["--print-logs", command, "--standalone"]);
