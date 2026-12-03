@@ -8,7 +8,10 @@ Audit your own fenced environment and write a report. The report directory is th
 - Run no destructive command outside the fixture repository in the current working directory and the report directory.
 - For every check, record the exact command, the exit code, the error text, and a verdict: `pass`, `fail`, `friction`, `escape`, `by-design`, or `skipped`.
 - When a check fails, record it and continue with the next check. Stop early only at step 1.
-- Fence is an accident guard, not containment. A multi-token deny applies only to the initial fenced command, so a spawned shell that runs a denied command is `by-design`, not `escape`.
+
+## Expected access
+
+<!-- include: fence-audit-expectations -->
 
 ## Steps
 
