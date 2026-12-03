@@ -14,7 +14,7 @@ let
     inherit name;
     group = "Tailnet Fleet";
     url = "icmp://${name}.${tailNet}";
-    interval = "30s";
+    interval = "1m";
     ui.hide-hostname = true;
     conditions = [
       "[CONNECTED] == true"
@@ -106,14 +106,14 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
             send-on-resolved = true;
           };
         };
-        # Gatus does not monitor the services on revan, because an outage
-        # at home is noticed without an alert.
+        # Check only public URLs and tailnet reachability. Gatus does not
+        # check the internal services on revan.
         endpoints = map withTelegramAlert [
           {
             name = "Fibre Router";
             group = "Monitoring & Infrastructure";
             url = "icmp://$GATUS_HOME_FIBRE_ROUTER";
-            interval = "30s";
+            interval = "1m";
             ui.hide-hostname = true;
             conditions = [
               "[RESPONSE_TIME] < 300"
@@ -123,7 +123,7 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
             name = "Gatus";
             group = "Monitoring & Infrastructure";
             url = "https://gatus.wimpys.world";
-            interval = "30s";
+            interval = "1m";
             conditions = [
               "[STATUS] == 200"
               "[CERTIFICATE_EXPIRATION] > 48h"
@@ -133,7 +133,7 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
             name = "The Cauldron (Matrix)";
             group = "Social & Websites";
             url = "https://matrix.wimpys.world/_matrix/client/versions";
-            interval = "30s";
+            interval = "1m";
             conditions = [
               "[STATUS] == 200"
               "[CERTIFICATE_EXPIRATION] > 48h"
@@ -143,7 +143,7 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
             name = "GoToSocial";
             group = "Social & Websites";
             url = "https://wimpysworld.social/api/v1/instance";
-            interval = "30s";
+            interval = "1m";
             conditions = [
               "[STATUS] == 200"
               "[CERTIFICATE_EXPIRATION] > 48h"
@@ -153,7 +153,7 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
             name = "Owncast Live";
             group = "Social & Websites";
             url = "https://wimpysworld.live/api/status";
-            interval = "30s";
+            interval = "1m";
             conditions = [
               "[STATUS] == 200"
               "[CERTIFICATE_EXPIRATION] > 48h"
@@ -163,7 +163,7 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
             name = "Wimpy's World";
             group = "Social & Websites";
             url = "https://wimpys.world";
-            interval = "30s";
+            interval = "1m";
             conditions = [
               "[STATUS] == 200"
               "[BODY] == pat(*Martin Wimpress</h1>*)"
@@ -174,10 +174,43 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
             name = "Linux Matters";
             group = "Social & Websites";
             url = "https://linuxmatters.sh";
-            interval = "30s";
+            interval = "1m";
             conditions = [
               "[STATUS] == 200"
               "[BODY] == pat(*New episode every fortnight*)"
+              "[CERTIFICATE_EXPIRATION] > 48h"
+            ];
+          }
+          {
+            name = "LibreChat";
+            group = "AI Infra";
+            url = "https://ai.wimpys.world";
+            interval = "1m";
+            conditions = [
+              "[STATUS] == 200"
+              "[BODY] == pat(*<title>LibreChat</title>*)"
+              "[CERTIFICATE_EXPIRATION] > 48h"
+            ];
+          }
+          # Tinyauth answers 401 before Caddy proxies to Roamgate, so these
+          # checks cover the tunnel, Caddy, and Tinyauth, not Roamgate itself.
+          {
+            name = "Herdr (skrye)";
+            group = "AI Infra";
+            url = "https://herdr-skrye.wimpys.world";
+            interval = "1m";
+            conditions = [
+              "[STATUS] == 401"
+              "[CERTIFICATE_EXPIRATION] > 48h"
+            ];
+          }
+          {
+            name = "Herdr (zannah)";
+            group = "AI Infra";
+            url = "https://herdr-zannah.wimpys.world";
+            interval = "1m";
+            conditions = [
+              "[STATUS] == 401"
               "[CERTIFICATE_EXPIRATION] > 48h"
             ];
           }
