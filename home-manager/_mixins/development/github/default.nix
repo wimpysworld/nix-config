@@ -13,37 +13,52 @@ let
     else
       null;
   sessionTarget = if compositor == null then "graphical-session.target" else compositor.sessionTarget;
+  # Every private gh backend runs the real gh through this script, which hides
+  # the coding agent from gh inside Fence; see `gh-backend.sh`. The helpers
+  # link `bin/.gh-wrapped` from their `gh` argument, so this package provides
+  # that name.
+  gh-backend = pkgs.writeShellApplication {
+    name = "gh-backend";
+    text = ''
+      readonly GH_BACKEND_GH=${lib.escapeShellArg "${pkgs.gh}/bin/.gh-wrapped"}
+    ''
+    + builtins.readFile ./gh-backend.sh;
+  };
+  ghBackendPackage = pkgs.runCommand "gh-backend-wrapped" { } ''
+    mkdir -p "$out/bin"
+    ln -s ${lib.getExe gh-backend} "$out/bin/.gh-wrapped"
+  '';
   gh-dispatch-gh = pkgs.runCommand "gh-dispatch-gh" { } ''
     mkdir -p "$out/bin"
-    ln -s ${pkgs.gh}/bin/.gh-wrapped "$out/bin/gh-dispatch-gh"
+    ln -s ${ghBackendPackage}/bin/.gh-wrapped "$out/bin/gh-dispatch-gh"
   '';
   gh-api-safe-gh = pkgs.runCommand "gh-api-safe-gh" { } ''
     mkdir -p "$out/bin"
-    ln -s ${pkgs.gh}/bin/.gh-wrapped "$out/bin/gh-api-safe-gh"
+    ln -s ${ghBackendPackage}/bin/.gh-wrapped "$out/bin/gh-api-safe-gh"
   '';
   gh-review-reply-gh = pkgs.runCommand "gh-review-reply-gh" { } ''
     mkdir -p "$out/bin"
-    ln -s ${pkgs.gh}/bin/.gh-wrapped "$out/bin/gh-review-reply-gh"
+    ln -s ${ghBackendPackage}/bin/.gh-wrapped "$out/bin/gh-review-reply-gh"
   '';
   gh-review-resolve-gh = pkgs.runCommand "gh-review-resolve-gh" { } ''
     mkdir -p "$out/bin"
-    ln -s ${pkgs.gh}/bin/.gh-wrapped "$out/bin/gh-review-resolve-gh"
+    ln -s ${ghBackendPackage}/bin/.gh-wrapped "$out/bin/gh-review-resolve-gh"
   '';
   gh-review-unresolve-gh = pkgs.runCommand "gh-review-unresolve-gh" { } ''
     mkdir -p "$out/bin"
-    ln -s ${pkgs.gh}/bin/.gh-wrapped "$out/bin/gh-review-unresolve-gh"
+    ln -s ${ghBackendPackage}/bin/.gh-wrapped "$out/bin/gh-review-unresolve-gh"
   '';
   gh-review-withdraw-approval-gh = pkgs.runCommand "gh-review-withdraw-approval-gh" { } ''
     mkdir -p "$out/bin"
-    ln -s ${pkgs.gh}/bin/.gh-wrapped "$out/bin/gh-review-withdraw-approval-gh"
+    ln -s ${ghBackendPackage}/bin/.gh-wrapped "$out/bin/gh-review-withdraw-approval-gh"
   '';
-  gh-bot-merge = pkgs.callPackage ./gh-bot-merge { };
-  gh-code-scanning-dismiss = pkgs.callPackage ./gh-code-scanning-dismiss { };
-  gh-notification-dismiss = pkgs.callPackage ./gh-notification-dismiss { };
-  gh-security-release-tag = pkgs.callPackage ./gh-security-release-tag { };
-  gh-workflow-approve = pkgs.callPackage ./gh-workflow-approve { };
-  gh-release-notes-edit = pkgs.callPackage ./gh-release-notes-edit { };
-  gh-review-inline = pkgs.callPackage ./gh-review-inline { };
+  gh-bot-merge = pkgs.callPackage ./gh-bot-merge { gh = ghBackendPackage; };
+  gh-code-scanning-dismiss = pkgs.callPackage ./gh-code-scanning-dismiss { gh = ghBackendPackage; };
+  gh-notification-dismiss = pkgs.callPackage ./gh-notification-dismiss { gh = ghBackendPackage; };
+  gh-security-release-tag = pkgs.callPackage ./gh-security-release-tag { gh = ghBackendPackage; };
+  gh-workflow-approve = pkgs.callPackage ./gh-workflow-approve { gh = ghBackendPackage; };
+  gh-release-notes-edit = pkgs.callPackage ./gh-release-notes-edit { gh = ghBackendPackage; };
+  gh-review-inline = pkgs.callPackage ./gh-review-inline { gh = ghBackendPackage; };
   ghDashPackage = pkgs.symlinkJoin rec {
     pname = "gh-dash";
     version = pkgs.gh-dash.version;

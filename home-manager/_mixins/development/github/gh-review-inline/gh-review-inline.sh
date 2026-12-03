@@ -48,6 +48,11 @@ POLICY
     <spec> is <repo-path>:<line> or <repo-path>:<start-line>-<end-line> on the
     RIGHT side of the diff. Every --comment-file (and optional --body-file)
     must be an existing, readable, non-empty regular file.
+
+OUTPUT
+    On success, gh-review-inline prints the URL of each inline comment that it
+    created, one per line, for gh-review-reply and gh-review-resolve. If it
+    cannot read the URLs back, it prints the review JSON instead.
 EOF
 }
 
@@ -344,10 +349,26 @@ payload_json="$(jq -c -n \
 
 reviews_path="repos/${owner}/${repo}/pulls/${pr_number}/reviews"
 set +e
-"${GH_REVIEW_INLINE_GH_BIN}" api --method POST "${reviews_path}" --input - <<<"${payload_json}"
+review_json="$("${GH_REVIEW_INLINE_GH_BIN}" api --method POST "${reviews_path}" --input - <<<"${payload_json}")"
 post_status=$?
 set -e
 if [[ ${post_status} -ne 0 ]]; then
 	printf 'gh-review-inline: gh exited %s while posting inline review for pull request #%s at %s.\n' "${post_status}" "${pr_number}" "${reviews_path}" >&2
 	exit "${post_status}"
 fi
+
+# The review response carries no comment URLs, and gh-review-reply and
+# gh-review-resolve take one, so read them back. The review is already posted:
+# a failed read prints the review and exits 0, so that a caller does not post
+# it twice.
+review_id="$(jq -r '.id // empty' <<<"${review_json}" 2>/dev/null || true)"
+comment_urls=""
+if [[ ${review_id} =~ ^[1-9][0-9]*$ ]]; then
+	comment_urls="$("${GH_REVIEW_INLINE_GH_BIN}" api --paginate "${reviews_path}/${review_id}/comments" --jq '.[].html_url' </dev/null)" || comment_urls=""
+fi
+if [[ -z ${comment_urls} ]]; then
+	printf 'gh-review-inline: posted the review, but could not read its inline comment URLs.\n' >&2
+	printf '%s\n' "${review_json}"
+	exit 0
+fi
+printf '%s\n' "${comment_urls}"
