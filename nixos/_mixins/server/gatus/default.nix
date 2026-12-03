@@ -6,7 +6,27 @@
   ...
 }:
 let
+  inherit (config.noughty) host;
   inherit (config.noughty.network) tailNet;
+  # Alert on every endpoint. The certificate and domain checks run every
+  # 3h, so they alert on the first failure instead of after 9h.
+  withTelegramAlert =
+    endpoint:
+    endpoint
+    // {
+      alerts = [
+        (
+          {
+            type = "telegram";
+            description = "Reported by ${host.name}";
+          }
+          // lib.optionalAttrs (endpoint.interval == "3h") {
+            failure-threshold = 1;
+            success-threshold = 1;
+          }
+        )
+      ];
+    };
   cloudflareSopsFile = ../../../../secrets + "/cloudflare.yaml";
   hasCloudflareSopsFile = builtins.pathExists cloudflareSopsFile;
   gatusPort = 8741;
@@ -62,9 +82,21 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
           address = "127.0.0.1";
           port = gatusPort;
         };
+        # Send alerts to a direct chat with the Telegram bot. The token and
+        # chat ID come from the gatus-env secret.
+        alerting.telegram = {
+          token = "$GATUS_TELEGRAM_TOKEN";
+          id = "$GATUS_TELEGRAM_CHAT_ID";
+          default-alert = {
+            enabled = true;
+            failure-threshold = 3;
+            success-threshold = 2;
+            send-on-resolved = true;
+          };
+        };
         # Gatus does not monitor the services on revan, because an outage
         # at home is noticed without an alert.
-        endpoints = [
+        endpoints = map withTelegramAlert [
           {
             name = "Fibre Router";
             group = "Monitoring & Infrastructure";
