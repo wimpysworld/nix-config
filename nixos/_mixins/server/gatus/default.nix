@@ -8,6 +8,16 @@
 let
   inherit (config.noughty) host;
   inherit (config.noughty.network) tailNet;
+  tailnetPing = name: {
+    inherit name;
+    group = "Tailnet Fleet";
+    url = "icmp://${name}.${tailNet}";
+    interval = "30s";
+    ui.hide-hostname = true;
+    conditions = [
+      "[RESPONSE_TIME] < 300"
+    ];
+  };
   # Alert on every endpoint. The certificate and domain checks run every
   # 3h, so they alert on the first failure instead of after 9h.
   withTelegramAlert =
@@ -169,26 +179,12 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
               "[CERTIFICATE_EXPIRATION] > 48h"
             ];
           }
-          {
-            name = "malak";
-            group = "Tailnet Fleet";
-            url = "icmp://malak.${tailNet}";
-            interval = "30s";
-            ui.hide-hostname = true;
-            conditions = [
-              "[RESPONSE_TIME] < 300"
-            ];
-          }
-          {
-            name = "cognus";
-            group = "Tailnet Fleet";
-            url = "icmp://cognus.${tailNet}";
-            interval = "30s";
-            ui.hide-hostname = true;
-            conditions = [
-              "[RESPONSE_TIME] < 300"
-            ];
-          }
+          (tailnetPing "cognus")
+          (tailnetPing "malak")
+          (tailnetPing "revan")
+          (tailnetPing "skrye")
+          (tailnetPing "traya")
+          (tailnetPing "zannah")
           {
             name = "wimpys.world";
             group = "Domain & Certificate Checks";
