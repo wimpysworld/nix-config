@@ -8,6 +8,8 @@
 let
   inherit (config.noughty) host;
   inherit (config.noughty.network) tailNet;
+  # Fleet checks test reachability only. Ping time from the VPS varies with
+  # the tailnet path, so it is not a useful signal.
   tailnetPing = name: {
     inherit name;
     group = "Tailnet Fleet";
@@ -15,7 +17,7 @@ let
     interval = "30s";
     ui.hide-hostname = true;
     conditions = [
-      "[RESPONSE_TIME] < 300"
+      "[CONNECTED] == true"
     ];
   };
   # Alert on every endpoint. The certificate and domain checks run every
