@@ -62,7 +62,7 @@ The directory plugin `plugins/communication-rules/index.ts` uses V2 session hook
 
 The session hooks never reject, because a rejected V2 session hook fails the model request. A hook error is logged, and the hook injects the base rules reminder instead. A failed final-message check is logged and blocks no later turn.
 
-Final-message checks run after display. A detected violation adds a synthetic notice, without an automatic model turn. The checks skip steps that finish with `tool-calls`, `error`, or `unknown`, and steps with no text. A provider error then shows as an error, without a rules notice. These checks do not provide a pre-display hard block for final or subagent prose.
+Final-message checks run after display. A detected violation stays pending in the shared core, and the `context` hook delivers it on the next normal prompt, as in Claude Code, Codex, and Pi. The plugin posts no synthetic message after a final reply, because `session.step.ended` fires while the runner is still active, and the runner delivers a new inbox item as another model step. The checks skip steps that finish with `tool-calls`, `error`, or `unknown`, and steps with no text. A provider error then shows as an error, without a rules notice. These checks do not provide a pre-display hard block for final or subagent prose.
 
 Remove the Agent Tripwire configuration through a reviewed rebuild for operator recovery. Prompts do not provide a Tripwire bypass.
 

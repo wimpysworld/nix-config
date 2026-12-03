@@ -92,12 +92,11 @@ export async function loadOpenCode(fixture: ReturnType<typeof scannerFixture>) {
   const notices: any[] = [];
   let controller: ReadableStreamDefaultController;
   const stream = new ReadableStream({ start(value) { controller = value; } });
-  let noticeResolve: (() => void) | undefined;
   const context = {
     location: { directory: "/project" },
     session: {
       hook: async (name: string, callback: Function) => { hooks[name] = callback; },
-      synthetic: async (value: any) => { notices.push(value); noticeResolve?.(); },
+      synthetic: async (value: any) => { notices.push(value); },
       get: async ({ sessionID }: any) => ({ id: sessionID, location: { directory: "/project" } }),
       context: async () => [{
         id: "answer", type: "assistant",
@@ -121,7 +120,7 @@ export async function loadOpenCode(fixture: ReturnType<typeof scannerFixture>) {
   return {
     hooks, notices, context,
     final() {
-      const result = new Promise<void>((resolve) => { noticeResolve = resolve; });
+      const result = new Promise<void>((resolve) => setImmediate(resolve));
       controller.enqueue({
         type: "session.step.ended",
         data: { sessionID: "oc-session", assistantMessageID: "answer", finish: "stop" },

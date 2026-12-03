@@ -89,10 +89,12 @@ export default {
       const text = message.content.filter((part: any) => part.type === "text")
         .map((part: any) => part.text).join("\n");
       if (!text.trim()) return;
-      const decision = decide("message.final", {
+      // The core keeps final-reply advice pending for the next prompt's
+      // context hook. A synthetic message here lands in the inbox while the
+      // runner is still active, so it would start a correction-only step.
+      decide("message.final", {
         event: "message.final", surface: "final", sessionID: session.id, message: { role: "assistant", content: text },
       });
-      await notify(session.id, decision.notice);
     };
     const observe = async () => {
       for await (const event of ctx.event.subscribe({ signal: controller.signal })) {

@@ -37,8 +37,7 @@ test("OpenCode observes final text without rewriting it and consumes pending con
     const original = structuredClone(messages);
     await p.final();
     assert.deepEqual(await p.context.session.context(), original);
-    assert.equal(p.notices.length, 1);
-    assert.equal(p.notices[0].resume, false);
+    assert.equal(p.notices.length, 0);
     await p.hooks.prompt({ sessionID: "oc-session", messageID: "two" });
     const imported = [{ role: "tool", content: breach }];
     const event = { sessionID: "oc-session", system: [], messages: imported };

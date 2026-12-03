@@ -38,8 +38,6 @@ else:
   const notices: any[] = [];
   let streamController: ReadableStreamDefaultController;
   let streamClosed = false;
-  let notified: () => void = () => {};
-  const notice = new Promise<void>((resolve) => { notified = resolve; });
   const stream = new ReadableStream({
     start(controller) { streamController = controller; },
     cancel() { streamClosed = true; },
@@ -48,7 +46,7 @@ else:
     location: { directory: "/project" },
     session: {
       hook: async (name: string, callback: Function) => { hooks[name] = callback; },
-      synthetic: async (input: unknown) => { notices.push(input); notified(); },
+      synthetic: async (input: unknown) => { notices.push(input); },
       get: async ({ sessionID }: any) => ({ id: sessionID, location: { directory: "/project" } }),
       // V2 plugin client methods resolve to the bare value, not `{ data }`.
       context: async () => [{ id: "answer", type: "assistant", content: [{ type: "text", text: "Bad prose." }] }],
@@ -65,7 +63,7 @@ else:
     } },
   };
   const cleanup = await plugin.setup(ctx);
-  return { hooks, notices, notice, cleanup, setDecision, ctx,
+  return { hooks, notices, cleanup, setDecision, ctx,
     close: () => { streamClosed = true; streamController.close(); },
     fail: (error: unknown) => { streamClosed = true; streamController.error(error); },
     send: (event: unknown) => streamController.enqueue(event),
@@ -157,15 +155,14 @@ for (const failure of ["timeout", "output", "exit", "tool-list", "notice"]) {
     } finally { await f.cleanup(); }
   }));
 }
-test("completed V2 prose is observed after display and queues a correction notice", async () => {
+test("completed V2 prose is observed after display and its advice waits for the next context", async () => {
   const f = await fixture();
   f.setDecision({ decision: "advisory", notice: "Use plain words in the next reply." });
   f.send({ type: "session.step.ended", data: { sessionID: "session", assistantMessageID: "answer", finish: "stop" } });
-  await f.notice;
+  await settle();
   assert.equal(f.payload().message.content, "Bad prose.");
   assert.equal(f.payload().message.role, "assistant");
-  assert.equal(f.notices[0].text, "Use plain words in the next reply.");
-  assert.equal(f.notices[0].resume, false);
+  assert.equal(f.notices.length, 0);
   f.setDecision({ decision: "advisory", notice: "Use plain words in the next reply." });
   const context = { sessionID: "session", system: [] };
   await f.hooks.context(context);
@@ -183,9 +180,8 @@ test("error, unknown and empty steps reach neither the scanner nor a notice", as
     f.send({ type: "session.step.ended", data: { sessionID: "session", assistantMessageID, finish } });
   }
   f.send({ type: "session.step.ended", data: { sessionID: "session", assistantMessageID: "answer", finish: "stop" } });
-  await f.notice;
-  await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(f.notices.length, 1);
+  await settle();
+  assert.equal(f.notices.length, 0);
   assert.equal(f.payload().message.content, "Bad prose.");
   await f.cleanup();
 });
@@ -211,8 +207,8 @@ test("a failed observation on one turn leaves later turns working", () => quietl
     await f.hooks["execute.before"]({ tool: "write", input: {}, sessionID: "session" });
     f.setDecision({ decision: "advisory", notice: "Use plain words." });
     f.send({ type: "session.step.ended", data: { sessionID: "session", assistantMessageID: "second", finish: "stop" } });
-    await f.notice;
-    assert.equal(f.notices[0].text, "Use plain words.");
+    await settle();
+    assert.equal(f.payload().message.content, "Bad prose.");
     f.setDecision({ decision: "pass" });
     for (const hook of sessionHooks) await f.hooks[hook]({ sessionID: "session", system: [] });
   } finally {
@@ -225,8 +221,8 @@ test("the observer accepts the older { data } client results", async () => {
   f.ctx.session.context = async () => ({ data: [{ id: "answer", type: "assistant", content: [{ type: "text", text: "Bad prose." }] }] });
   f.setDecision({ decision: "advisory", notice: "Use plain words." });
   f.send({ type: "session.step.ended", data: { sessionID: "session", assistantMessageID: "answer", finish: "stop" } });
-  await f.notice;
-  assert.equal(f.notices[0].text, "Use plain words.");
+  await settle();
+  assert.equal(f.payload().message.content, "Bad prose.");
   await f.cleanup();
 });
 test("session hook errors preserve context and log one diagnostic", () => quietly(async (errors) => {
@@ -240,7 +236,7 @@ test("session hook errors preserve context and log one diagnostic", () => quietl
   assert.equal(errors.length, 1);
   await f.cleanup();
 }));
-for (const failure of ["closed", "rejected", "undefined", "scanner", "missing-message", "notice"]) {
+for (const failure of ["closed", "rejected", "undefined", "scanner", "missing-message"]) {
   test(`observer failure (${failure}) is logged and blocks no later hook`, () => quietly(async (errors) => {
     const f = await fixture();
     if (failure === "closed") f.close();
@@ -249,10 +245,6 @@ for (const failure of ["closed", "rejected", "undefined", "scanner", "missing-me
     else {
       if (failure === "scanner") f.corrupt();
       if (failure === "missing-message") f.ctx.session.context = async () => [];
-      if (failure === "notice") {
-        f.setDecision({ decision: "advisory", notice: "Use plain words." });
-        f.ctx.session.synthetic = async () => { throw new Error("Notice failed"); };
-      }
       f.send({ type: "session.step.ended", data: { sessionID: "session", assistantMessageID: "answer", finish: "stop" } });
     }
     await settle(); await settle();
