@@ -284,11 +284,17 @@ let
         # names that exist when the sandbox starts.
         "${herdrDir}/{h,he,her,herd,herdr,herdr.,herdr.s,herdr.so,herdr.soc,herdr.sock.,herdr.sock.a,herdr.sock.ag,herdr.sock.age,herdr.sock.agen,[^h]*,h[^e]*,he[^r]*,her[^d]*,herd[^r]*,herdr[^.]*,herdr.[^s]*,herdr.s[^o]*,herdr.so[^c]*,herdr.soc[^k]*,herdr.sock[^.]*,herdr.sock.[^a]*,herdr.sock.a[^g]*,herdr.sock.ag[^e]*,herdr.sock.age[^n]*,herdr.sock.agen[^t]*,herdr.sock.agent?*}"
 
-        # History
+        # History. Linux masks a file with a bind mount on its path. When the
+        # host replaces that file by rename, as fish does on every save, the
+        # kernel detaches the mount and the sandbox sees the new file. So mask
+        # the parent directory of any file that the host rewrites by rename,
+        # because a tmpfs on a directory survives renames inside it. The three
+        # home-level files cannot take a directory mask, so their masks hold
+        # only until the host first rewrites them by rename.
         "${homeDirectory}/.bash_history"
         "${homeDirectory}/.zsh_history"
         "${homeDirectory}/.fish_history"
-        "${config.xdg.dataHome}/fish/fish_history"
+        "${config.xdg.dataHome}/fish/**"
       ]
       ++ herdrCtxBarPaths
       ++ roamgatePaths;
@@ -788,6 +794,14 @@ let
         "gh workflow disable"
         "gh workflow enable"
         "gh workflow run"
+      ]
+      # Fence runtime-masks a single-token deny only at its first PATH match,
+      # which on NixOS is the setuid wrapper in /run/wrappers/bin. The
+      # unwrapped binaries in the system profile stay runnable, so deny them
+      # by absolute path. Fence resolves the symlink and masks the store file.
+      ++ lib.optionals host.is.nixos [
+        "/run/current-system/sw/bin/sudo"
+        "/run/current-system/sw/bin/pkexec"
       ];
     };
   };

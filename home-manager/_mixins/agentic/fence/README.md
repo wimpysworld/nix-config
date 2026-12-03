@@ -469,7 +469,10 @@ fence -m --fence-log-file "$XDG_STATE_HOME/fence/<agent>-<timestamp>-<pid>.log" 
 prefixes through `fencelog`, which the flag then redirects off the agent's
 stderr. Preflight `CommandBlockedError`/`SSHBlockedError` text is written
 through cobra and stays on stderr, so the agent still sees denials in the
-TUI. Per-launch filenames sidestep Fence's truncate-on-open behaviour for
+TUI. On Linux the log records no filesystem or command denials. The eBPF
+monitor needs `CAP_BPF` and `bpftrace`, which an unprivileged launch lacks.
+A denied read hits a mount mask, and a runtime-masked command fails with
+`EACCES` on `/dev/null`, so neither leaves a log line. Per-launch filenames sidestep Fence's truncate-on-open behaviour for
 `--fence-log-file`, so each session has its own audit trail. A
 `<agent>-current.log` symlink in the same directory always points at the
 latest file.
