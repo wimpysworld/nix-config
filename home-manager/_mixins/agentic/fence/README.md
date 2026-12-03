@@ -540,6 +540,11 @@ Two tools in [`audit/`](./audit) check what a fenced agent can do:
   environment, tools, filesystem reads and writes, command policy, network,
   and Git. It reads its expectations from `~/.config/fence/fence.jsonc`.
 
+The `/fence-audit` command includes
+[`fence-audit-expectations.md`](../assistants/fragments/fence-audit-expectations.md),
+the single list of access that the user expects a fenced agent to have or
+never to have, so every agent gives the same verdict for decided access.
+
 Run `fence-audit` from a host terminal or a Herdr pane. It refuses to run
 when `FENCE_SANDBOX=1`, because a wrapper started inside Fence reuses the
 current sandbox. The launcher resets its own fixture clone at
