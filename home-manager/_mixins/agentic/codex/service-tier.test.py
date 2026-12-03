@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -13,6 +14,8 @@ from pathlib import Path
 
 MODULE = Path(__file__).with_name("default.nix")
 DEFAULT_ARGS = ["-c", 'service_tier="default"']
+# The REA MCP block is optional Nix text. The fixtures model a host without REA.
+REA_BLOCK = re.compile(r"\$\{lib\.optionalString reaMcpEnabled ''\n.*?\n\s*''\}", re.S)
 
 
 def launcher_shell(home):
@@ -22,6 +25,7 @@ def launcher_shell(home):
         1
     ]
     shell = package.split("    text = ''\n", 1)[1].split("\n    '';", 1)[0]
+    shell = REA_BLOCK.sub("", shell)
     paths = {
         "lib.escapeShellArg codexDir": shlex.quote(str(home / ".codex")),
         "codexStableBin": str(home / ".local/share/codex/bin/codex"),
@@ -109,7 +113,7 @@ class ServiceTierTests(unittest.TestCase):
                             [
                                 "--dangerously-bypass-approvals-and-sandbox",
                                 "-c",
-                                f'projects."{self.home.resolve()}".trust_level="trusted"',
+                                f'projects={{"{self.home.resolve()}"={{trust_level="trusted"}}}}',
                             ]
                             if bypass
                             else []
@@ -125,6 +129,7 @@ class ServiceTierTests(unittest.TestCase):
             "  codexFencedPackage = pkgs.writeShellApplication {", 1
         )[1]
         shell = package.split("    text = ''\n", 1)[1].split("\n    '';", 1)[0]
+        shell = REA_BLOCK.sub("", shell)
         for helper in (
             "fenceAgentShare.captureShell",
             "fenceMemoryCap.captureShell",
@@ -183,7 +188,7 @@ class ServiceTierTests(unittest.TestCase):
                         + [
                             "--dangerously-bypass-approvals-and-sandbox",
                             "-c",
-                            f'projects."{self.home.resolve()}".trust_level="trusted"',
+                            f'projects={{"{self.home.resolve()}"={{trust_level="trusted"}}}}',
                         ]
                         + args,
                     )
@@ -228,7 +233,7 @@ class ServiceTierTests(unittest.TestCase):
             + [
                 "--dangerously-bypass-approvals-and-sandbox",
                 "-c",
-                f'projects."{self.home.resolve()}".trust_level="trusted"',
+                f'projects={{"{self.home.resolve()}"={{trust_level="trusted"}}}}',
                 "resume",
                 "--last",
                 "hello",
