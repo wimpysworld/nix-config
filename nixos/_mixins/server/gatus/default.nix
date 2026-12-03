@@ -6,9 +6,7 @@
   ...
 }:
 let
-  inherit (config.noughty) host;
   inherit (config.noughty.network) tailNet;
-  tailnetHost = "${host.name}.${tailNet}";
   cloudflareSopsFile = ../../../../secrets + "/cloudflare.yaml";
   hasCloudflareSopsFile = builtins.pathExists cloudflareSopsFile;
   gatusPort = 8741;
@@ -37,7 +35,6 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
       };
     };
   };
-  noughty.backups.sqlite.databases.gatus.path = "/var/lib/gatus/gatus.db";
   services = {
     gatus = {
       enable = true;
@@ -65,273 +62,162 @@ lib.mkIf (noughtyLib.hostHasTag "gatus") {
           address = "127.0.0.1";
           port = gatusPort;
         };
-        endpoints =
-          lib.optionals (noughtyLib.hostHasTag "silo") [
-            {
-              name = "Silo";
-              group = "Media & AI (Revan)";
-              url = "http://127.0.0.1:8090/api/v1/health";
-              interval = "30s";
-              ui.hide-hostname = true;
-              conditions = [
-                "[STATUS] == 200"
-                "[BODY].status == ok"
-              ];
-            }
-            {
-              name = "Silo (Jellyfin API)";
-              group = "Media & AI (Revan)";
-              url = "http://127.0.0.1:8096/System/Info/Public";
-              interval = "30s";
-              ui.hide-hostname = true;
-              conditions = [
-                "[STATUS] == 200"
-                "[BODY].ServerName == Silo"
-              ];
-            }
-            {
-              name = "Silo (Audiobookshelf API)";
-              group = "Media & AI (Revan)";
-              url = "http://127.0.0.1:13378/ping";
-              interval = "30s";
-              ui.hide-hostname = true;
-              conditions = [
-                "[STATUS] == 200"
-                "[BODY].success == true"
-              ];
-            }
-          ]
-          ++ lib.optional (noughtyLib.hostHasTag "librechat") {
-            name = "LibreChat";
-            group = "Media & AI (Revan)";
-            url = "https://ai.wimpys.world";
+        # Gatus does not monitor the services on revan, because an outage
+        # at home is noticed without an alert.
+        endpoints = [
+          {
+            name = "Fibre Router";
+            group = "Monitoring & Infrastructure";
+            url = "icmp://$GATUS_HOME_FIBRE_ROUTER";
+            interval = "30s";
+            ui.hide-hostname = true;
+            conditions = [
+              "[RESPONSE_TIME] < 300"
+            ];
+          }
+          {
+            name = "Gatus";
+            group = "Monitoring & Infrastructure";
+            url = "https://gatus.wimpys.world";
             interval = "30s";
             conditions = [
               "[STATUS] == 200"
-              "[BODY] == pat(*<title>LibreChat</title>*)"
               "[CERTIFICATE_EXPIRATION] > 48h"
             ];
           }
-          ++ lib.optional (noughtyLib.isHost [ "revan" ]) {
-            name = "Weave Notes";
-            group = "Media & AI (Revan)";
-            url = "https://notes.wimpys.world";
+          {
+            name = "The Cauldron (Matrix)";
+            group = "Social & Websites";
+            url = "https://matrix.wimpys.world/_matrix/client/versions";
             interval = "30s";
             conditions = [
               "[STATUS] == 200"
-              "[BODY] == pat(*<title>weave</title>*)"
               "[CERTIFICATE_EXPIRATION] > 48h"
             ];
           }
-          ++ lib.optional (noughtyLib.hostHasTag "inference") {
-            name = "llama-swap (${host.name})";
-            group = "Media & AI (Revan)";
-            url = "http://127.0.0.1:8080/health";
+          {
+            name = "GoToSocial";
+            group = "Social & Websites";
+            url = "https://wimpysworld.social/api/v1/instance";
             interval = "30s";
-            ui.hide-hostname = true;
             conditions = [
               "[STATUS] == 200"
-              "[BODY] == OK"
+              "[CERTIFICATE_EXPIRATION] > 48h"
             ];
           }
-          ++ [
-            {
-              name = "Fibre Router";
-              group = "Monitoring & Infrastructure";
-              url = "icmp://$GATUS_HOME_FIBRE_ROUTER";
-              interval = "30s";
-              ui.hide-hostname = true;
-              conditions = [
-                "[RESPONSE_TIME] < 300"
-              ];
-            }
-            {
-              name = "Gatus";
-              group = "Monitoring & Infrastructure";
-              url = "https://gatus.wimpys.world";
-              interval = "30s";
-              conditions = [
-                "[STATUS] == 200"
-                "[CERTIFICATE_EXPIRATION] > 48h"
-              ];
-            }
-          ]
-          ++ lib.optional (noughtyLib.hostHasTag "homepage") {
-            name = "Homepage";
-            group = "Monitoring & Infrastructure";
-            url = "http://127.0.0.1:8082";
+          {
+            name = "Owncast Live";
+            group = "Social & Websites";
+            url = "https://wimpysworld.live/api/status";
             interval = "30s";
-            ui.hide-hostname = true;
             conditions = [
               "[STATUS] == 200"
+              "[CERTIFICATE_EXPIRATION] > 48h"
             ];
           }
-          ++ lib.optional (noughtyLib.hostHasTag "irc-bouncer") {
-            name = "Soju IRC Bouncer";
-            group = "Monitoring & Infrastructure";
-            url = "tcp://127.0.0.1:7667";
+          {
+            name = "Wimpy's World";
+            group = "Social & Websites";
+            url = "https://wimpys.world";
+            interval = "30s";
+            conditions = [
+              "[STATUS] == 200"
+              "[BODY] == pat(*Martin Wimpress</h1>*)"
+              "[CERTIFICATE_EXPIRATION] > 48h"
+            ];
+          }
+          {
+            name = "Linux Matters";
+            group = "Social & Websites";
+            url = "https://linuxmatters.sh";
+            interval = "30s";
+            conditions = [
+              "[STATUS] == 200"
+              "[BODY] == pat(*New episode every fortnight*)"
+              "[CERTIFICATE_EXPIRATION] > 48h"
+            ];
+          }
+          {
+            name = "malak";
+            group = "Tailnet Fleet";
+            url = "icmp://malak.${tailNet}";
             interval = "30s";
             ui.hide-hostname = true;
             conditions = [
-              "[CONNECTED] == true"
+              "[RESPONSE_TIME] < 300"
             ];
           }
-          ++ [
-            {
-              name = "The Cauldron (Matrix)";
-              group = "Social & Websites";
-              url = "https://matrix.wimpys.world/_matrix/client/versions";
-              interval = "30s";
-              conditions = [
-                "[STATUS] == 200"
-                "[CERTIFICATE_EXPIRATION] > 48h"
-              ];
-            }
-            {
-              name = "GoToSocial";
-              group = "Social & Websites";
-              url = "https://wimpysworld.social/api/v1/instance";
-              interval = "30s";
-              conditions = [
-                "[STATUS] == 200"
-                "[CERTIFICATE_EXPIRATION] > 48h"
-              ];
-            }
-            {
-              name = "Owncast Live";
-              group = "Social & Websites";
-              url = "https://wimpysworld.live/api/status";
-              interval = "30s";
-              conditions = [
-                "[STATUS] == 200"
-                "[CERTIFICATE_EXPIRATION] > 48h"
-              ];
-            }
-            {
-              name = "Wimpy's World";
-              group = "Social & Websites";
-              url = "https://wimpys.world";
-              interval = "30s";
-              conditions = [
-                "[STATUS] == 200"
-                "[BODY] == pat(*Martin Wimpress</h1>*)"
-                "[CERTIFICATE_EXPIRATION] > 48h"
-              ];
-            }
-            {
-              name = "Linux Matters";
-              group = "Social & Websites";
-              url = "https://linuxmatters.sh";
-              interval = "30s";
-              conditions = [
-                "[STATUS] == 200"
-                "[BODY] == pat(*New episode every fortnight*)"
-                "[CERTIFICATE_EXPIRATION] > 48h"
-              ];
-            }
-            {
-              name = "revan";
-              group = "Tailnet Fleet";
-              url = "icmp://revan.${tailNet}";
-              interval = "30s";
-              ui.hide-hostname = true;
-              conditions = [
-                "[RESPONSE_TIME] < 300"
-              ];
-            }
-            {
-              name = "malak";
-              group = "Tailnet Fleet";
-              url = "icmp://malak.${tailNet}";
-              interval = "30s";
-              ui.hide-hostname = true;
-              conditions = [
-                "[RESPONSE_TIME] < 300"
-              ];
-            }
-            {
-              name = "cognus";
-              group = "Tailnet Fleet";
-              url = "icmp://cognus.${tailNet}";
-              interval = "30s";
-              ui.hide-hostname = true;
-              conditions = [
-                "[RESPONSE_TIME] < 300"
-              ];
-            }
-            {
-              name = "Syncthing (${host.name})";
-              group = "Tailnet Fleet";
-              url = "https://${tailnetHost}/syncthing/rest/noauth/health";
-              interval = "30s";
-              ui.hide-hostname = true;
-              conditions = [
-                "[STATUS] == 200"
-                "[BODY].status == OK"
-                "[CERTIFICATE_EXPIRATION] > 48h"
-              ];
-            }
-            {
-              name = "wimpys.world";
-              group = "Domain & Certificate Checks";
-              url = "https://wimpys.world";
-              interval = "3h";
-              conditions = [
-                "[CERTIFICATE_EXPIRATION] > 48h"
-                "[DOMAIN_EXPIRATION] > 168h"
-              ];
-            }
-            {
-              name = "wimpysworld.com";
-              group = "Domain & Certificate Checks";
-              url = "https://wimpysworld.com";
-              interval = "3h";
-              conditions = [
-                "[CERTIFICATE_EXPIRATION] > 48h"
-                "[DOMAIN_EXPIRATION] > 168h"
-              ];
-            }
-            {
-              name = "wimpysworld.link";
-              group = "Domain & Certificate Checks";
-              url = "https://wimpysworld.link";
-              interval = "3h";
-              conditions = [
-                "[CERTIFICATE_EXPIRATION] > 48h"
-                "[DOMAIN_EXPIRATION] > 168h"
-              ];
-            }
-            {
-              name = "wimpysworld.social";
-              group = "Domain & Certificate Checks";
-              url = "https://wimpysworld.social/api/v1/instance";
-              interval = "3h";
-              conditions = [
-                "[CERTIFICATE_EXPIRATION] > 48h"
-                "[DOMAIN_EXPIRATION] > 168h"
-              ];
-            }
-            {
-              name = "wimpysworld.live";
-              group = "Domain & Certificate Checks";
-              url = "https://wimpysworld.live/api/status";
-              interval = "3h";
-              conditions = [
-                "[CERTIFICATE_EXPIRATION] > 48h"
-                "[DOMAIN_EXPIRATION] > 168h"
-              ];
-            }
-            {
-              name = "linuxmatters.sh";
-              group = "Domain & Certificate Checks";
-              url = "https://linuxmatters.sh";
-              interval = "3h";
-              conditions = [
-                "[CERTIFICATE_EXPIRATION] > 48h"
-                "[DOMAIN_EXPIRATION] > 168h"
-              ];
-            }
-          ];
+          {
+            name = "cognus";
+            group = "Tailnet Fleet";
+            url = "icmp://cognus.${tailNet}";
+            interval = "30s";
+            ui.hide-hostname = true;
+            conditions = [
+              "[RESPONSE_TIME] < 300"
+            ];
+          }
+          {
+            name = "wimpys.world";
+            group = "Domain & Certificate Checks";
+            url = "https://wimpys.world";
+            interval = "3h";
+            conditions = [
+              "[CERTIFICATE_EXPIRATION] > 48h"
+              "[DOMAIN_EXPIRATION] > 168h"
+            ];
+          }
+          {
+            name = "wimpysworld.com";
+            group = "Domain & Certificate Checks";
+            url = "https://wimpysworld.com";
+            interval = "3h";
+            conditions = [
+              "[CERTIFICATE_EXPIRATION] > 48h"
+              "[DOMAIN_EXPIRATION] > 168h"
+            ];
+          }
+          {
+            name = "wimpysworld.link";
+            group = "Domain & Certificate Checks";
+            url = "https://wimpysworld.link";
+            interval = "3h";
+            conditions = [
+              "[CERTIFICATE_EXPIRATION] > 48h"
+              "[DOMAIN_EXPIRATION] > 168h"
+            ];
+          }
+          {
+            name = "wimpysworld.social";
+            group = "Domain & Certificate Checks";
+            url = "https://wimpysworld.social/api/v1/instance";
+            interval = "3h";
+            conditions = [
+              "[CERTIFICATE_EXPIRATION] > 48h"
+              "[DOMAIN_EXPIRATION] > 168h"
+            ];
+          }
+          {
+            name = "wimpysworld.live";
+            group = "Domain & Certificate Checks";
+            url = "https://wimpysworld.live/api/status";
+            interval = "3h";
+            conditions = [
+              "[CERTIFICATE_EXPIRATION] > 48h"
+              "[DOMAIN_EXPIRATION] > 168h"
+            ];
+          }
+          {
+            name = "linuxmatters.sh";
+            group = "Domain & Certificate Checks";
+            url = "https://linuxmatters.sh";
+            interval = "3h";
+            conditions = [
+              "[CERTIFICATE_EXPIRATION] > 48h"
+              "[DOMAIN_EXPIRATION] > 168h"
+            ];
+          }
+        ];
       };
     };
   };

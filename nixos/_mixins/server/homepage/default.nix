@@ -389,10 +389,10 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                 icon = "gatus.svg";
                 href = "https://gatus.wimpys.world";
                 description = "Wimpy's World uptime and certificate status";
-                siteMonitor = "http://127.0.0.1:8741";
+                siteMonitor = "https://gatus.wimpys.world";
                 widget = {
                   type = "gatus";
-                  url = "http://127.0.0.1:8741";
+                  url = "https://gatus.wimpys.world";
                 };
               };
             }
