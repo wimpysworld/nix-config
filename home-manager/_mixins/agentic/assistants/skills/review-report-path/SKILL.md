@@ -52,6 +52,8 @@ run_dir="$(mktemp -d "$report_root/run-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")"
 
 `mktemp -d` creates the run directory exclusively. Keep the generated directory name as `<run-id>`. Use the same `run_dir` for the final report and all fallback findings from that invocation.
 
+A worker file name must not start with report, summary, findings, or analysis, because Claude Code refuses those sub-agent writes.
+
 ## Find a Report
 
 Derive the target directory from durable state, then search every run:
@@ -76,7 +78,7 @@ if [ -d "$target_dir" ]; then
     for report_path in "$run_dir"/*; do
       [ -f "$report_path" ] || continue
       case "${report_path##*/}" in
-        findings-*.md) continue ;;
+        *-findings*.md) continue ;;
       esac
       printf '%s\n' "$report_path"
     done

@@ -6,7 +6,7 @@ Runs a full-project review. No arguments.
 
 ### Report Location
 
-Before any worker starts, load and follow the `review-report-path` skill. Create a new run for the checkout target. Write the report as `yagni-review.md` in the derived run directory. Each worker writes its fallback findings to `<run-dir>/findings-<area>-<worker-id>.md`, so no two files collide.
+Before any worker starts, load and follow the `review-report-path` skill. Create a new run for the checkout target. Write the report as `yagni-review.md` in the derived run directory. Each worker writes its fallback findings to `<run-dir>/<area>-findings-<worker-id>.md`, so no two files collide.
 
 ### Scope
 
