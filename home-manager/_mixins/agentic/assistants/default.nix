@@ -1046,7 +1046,11 @@ let
   # ============ ANTIGRAVITY ============
 
   # Antigravity enforces a 24 KB single-file rule cap on global instructions.
-  antigravityRawInstructions = globalInstructions + "\n\n" + compose.houseStyleBody + "\n";
+  antigravityRawInstructions = lib.concatStringsSep "\n\n" [
+    globalInstructions
+    "## Antigravity worker reports\n\n${lib.trim compose.antigravityWorkerReport}"
+    (compose.houseStyleBody + "\n")
+  ];
   antigravityInstructions =
     if builtins.stringLength antigravityRawInstructions <= 24000 then
       antigravityRawInstructions
