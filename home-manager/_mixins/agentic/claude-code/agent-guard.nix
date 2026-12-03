@@ -14,14 +14,24 @@
 }:
 let
   # A command word: at the start, after a shell separator or a backtick,
-  # after the opening quote of `sh -c`, `bash -c` or `eval`, or after a
-  # `VAR=value` prefix or a wrapper command and its options. Only the shell
-  # and eval forms make a quote a boundary, so a quoted search such as
-  # `rg "claude code"` stays a plain argument. `command` takes only `-p`, so
-  # the lookup `command -v claude` stays allowed.
-  commandStart = ''(^|[;&|(\n`]|\$\(|(^|\s)((ba|z|da|k)?sh|eval)\s+(-\S+\s+)*["'])\s*((\w+=\S*|command(\s+-p)?|(env|timeout|nohup|exec|xargs|sudo|doas|time|nice|ionice|stdbuf)(\s+(-\S*|[0-9]\S*|\w+=\S*))*)\s+)*'';
+  # after `$(` or a backtick inside double quotes, after the opening quote of
+  # `sh -c`, `bash -c` or `eval`, anywhere after a shell that reads a heredoc,
+  # or after a `VAR=value` prefix or a wrapper command and its options. The
+  # scan from the start steps over quoted strings and the body of a heredoc
+  # with a quoted delimiter, so a separator or an agent name inside them,
+  # such as `rg "claude|codex"`, stays text. A heredoc whose opening line
+  # pipes to a shell or an agent is scanned as commands. `command` takes only
+  # `-p`, so the lookup `command -v claude` stays allowed. The heredoc
+  # delimiter is the first capture group, so every group before it must not
+  # capture.
+  agentNames = "claude|codex|opencode|pi|agy";
+  shells = "(?:ba|z|da|k)?sh|eval";
+  separator = ''(?:[;&|(\n`]|\$\()'';
+  heredocRunner = ''[^\n]*(?:[ \t;&|(`]|\$\()(?:${agentNames}|${shells})(?:$|[\s;&|)"'`])'';
+  token = ''(?:[^'"\\<]|\\[\s\S]|'[^']*(?:'|$)|"(?:[^"\\]|\\[\s\S])*(?:"|$)|<(?!<)|<<<|<<-?\s*['"](\w+)['"](?!${heredocRunner})[^\n]*(?:\n[\s\S]*?(?:\n\s*\1(?=\n|$)|$)|$)|<<(?!-?\s*['"]\w+['"](?!${heredocRunner})))'';
+  commandStart = ''^${token}*?(?:^|${separator}|"(?:[^"\\]|\\[\s\S])*?(?:`|\$\()|(?:^|\s)(?:${shells})\s+(?:-\S+\s+)*["'](?:[^"']*?${separator})?|(?:^|\s)(?:${shells})\s[^\n]*<<[\s\S]*?${separator})\s*((\w+=\S*|command(\s+-p)?|(env|timeout|nohup|exec|xargs|sudo|doas|time|nice|ionice|stdbuf)(\s+(-\S*|[0-9]\S*|\w+=\S*))*)\s+)*'';
   commandEnd = ''($|[\s;&|)"'`])'';
-  agentCli = "${commandStart}(claude|codex|opencode|pi|agy)${commandEnd}";
+  agentCli = "${commandStart}(${agentNames})${commandEnd}";
   gitMutation = ''git(\s+(-[Cc]\s+\S+|-\S+))*\s+((push|commit|merge|rebase|reset|revert|tag|checkout|switch|restore|stash|cherry-pick|am|apply|clean|remote|config)${commandEnd}|branch\s+([^;&|)\n]*\s)?(-d|-D|--delete)${commandEnd})'';
   ghMutation = ''gh\s+(pr\s+(comment|review|merge|edit|close|create|ready|reopen|update-branch)|issue\s+(create|comment|edit|close|reopen|delete|develop|transfer|pin|unpin|lock|unlock)|project\s+(item-add|item-edit|item-delete|item-archive|create|edit|delete|close|copy|link|unlink|mark-template|field-create|field-delete)|label\s+(create|edit|delete|clone)|release|run\s+(rerun|cancel)|workflow|repo\s+(create|delete|edit))${commandEnd}|${ghApiWrite}'';
   # `gh api` writes with an explicit non-GET method, or with a field or an

@@ -181,6 +181,31 @@ let
     [
       "allow"
       false
+      (worker (bash "grep -E 'agy-fenced|agy ' f"))
+    ]
+    [
+      "allow"
+      false
+      (worker (bash "cat > f <<'EOF'\nclaude -p hi\nEOF"))
+    ]
+    [
+      "deny"
+      false
+      (worker (bash "bash <<'EOF'\nclaude -p hi\nEOF"))
+    ]
+    [
+      "deny"
+      false
+      (worker (bash "cat <<'EOF' | bash\nclaude -p hi\nEOF"))
+    ]
+    [
+      "deny"
+      false
+      (worker (bash "echo \"$(claude -p hi)\""))
+    ]
+    [
+      "allow"
+      false
       (worker (bash "git push origin main"))
     ]
     [
