@@ -800,6 +800,8 @@ in
           packages = [
             fencePackage
             pkgs.socat
+            (pkgs.callPackage ./audit/fence-audit { })
+            (pkgs.callPackage ./audit/fence-audit-probe { })
           ]
           ++ lib.optionals host.is.linux [
             pkgs.bubblewrap

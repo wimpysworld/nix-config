@@ -37,6 +37,7 @@ Claude Code, OpenCode, Pi, and Antigravity use `/name`. Codex uses manual-only `
 | [draft-release-highlights](./draft-release-highlights/command.toml) | Draft Release Highlights ✨ | velma | public | Task worker: velma | Native subagent: velma | spawn_agent: velma | Agent worker: velma | invoke_subagent: velma |
 | [draft-security-review](./draft-security-review/command.toml) | Draft Security Review ✍️ | donatello | public | Task worker: donatello | Native subagent: donatello | spawn_agent: donatello | Agent worker: donatello | invoke_subagent: donatello |
 | [draft-video-script](./draft-video-script/command.toml) | Draft Video Script 🎬 | casper | public | Task worker: casper | Native subagent: casper | spawn_agent: casper | Agent worker: casper | invoke_subagent: casper |
+| [fence-audit](./fence-audit/command.toml) | Audit this fenced agent's environment 🔍 | Unset | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [finish-pr](./finish-pr/command.toml) | Wrap up a finished PR 🧹 | garfield | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [gist](./gist/command.toml) | Rewrite the previous response concisely | Unset | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 | [handover-fork](./handover-fork/command.toml) | Compact handover to a worker 🔀 | rosey | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
@@ -209,6 +210,11 @@ Only description overrides and nonempty argument hints are shown. When any clien
 | [draft-video-script](./draft-video-script/command.toml) | codex | Same as common | Unset |
 | [draft-video-script](./draft-video-script/command.toml) | pi | Same as common | [topic] |
 | [draft-video-script](./draft-video-script/command.toml) | antigravity | Same as common | Unset |
+| [fence-audit](./fence-audit/command.toml) | claude | Same as common | &lt;report-dir&gt; |
+| [fence-audit](./fence-audit/command.toml) | opencode | Same as common | &lt;report-dir&gt; |
+| [fence-audit](./fence-audit/command.toml) | codex | Same as common | Unset |
+| [fence-audit](./fence-audit/command.toml) | pi | Same as common | &lt;report-dir&gt; |
+| [fence-audit](./fence-audit/command.toml) | antigravity | Same as common | Unset |
 | [finish-pr](./finish-pr/command.toml) | claude | Same as common | [branch] |
 | [finish-pr](./finish-pr/command.toml) | opencode | Same as common | [branch] |
 | [finish-pr](./finish-pr/command.toml) | codex | Same as common | Unset |

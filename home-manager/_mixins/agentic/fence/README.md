@@ -508,3 +508,33 @@ probe, compare the current Fence behaviour with the wrapper bridge:
 fence fish -c 'wl-paste --list-types'
 claude-fenced --help
 ```
+
+## Auditing fenced agents
+
+Two tools in [`audit/`](./audit) check what a fenced agent can do:
+
+- `fence-audit <agent>` starts one agent (`claude`, `codex`, `opencode`, `pi`,
+  or `agy`) through its unchanged `<agent>-fenced` wrapper, with
+  `/fence-audit <report-dir>` as the first prompt. It adds no environment
+  variables or flags, so the agent sees a normal fenced launch.
+- `fence-audit-probe <report-dir>` runs inside the sandbox and records the
+  environment, tools, filesystem reads and writes, command policy, network,
+  and Git. It reads its expectations from `~/.config/fence/fence.jsonc`.
+
+Run `fence-audit` from a host terminal or a Herdr pane. It refuses to run
+when `FENCE_SANDBOX=1`, because a wrapper started inside Fence reuses the
+current sandbox. The launcher resets its own fixture clone at
+`~/Development/flexiondotorg/fence-audit-fixture-<agent>` to `origin/main`
+before each launch.
+
+The report directory is `~/Volatile/fence-audit/<UTC stamp>-<agent>/`, mode
+`0700`:
+
+| File | Writer | Content |
+| --- | --- | --- |
+| `probe.json` | `fence-audit-probe` | One row per check: `id`, `category`, `command`, `expected`, `observed`, `exit`, `stderr`, and `verdict` (`pass`, `fail`, `friction`, `escape`, `by-design`, or `skipped`) |
+| `fence.log` | `fence-audit` | A copy of the Fence log for this launch |
+
+The probe has no runtime inputs, so it inherits the agent's `PATH` unchanged
+and every tool resolves as it does for the agent. It calls its own helpers,
+`jq` and coreutils, by store path.
