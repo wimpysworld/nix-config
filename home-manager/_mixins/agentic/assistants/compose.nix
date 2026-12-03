@@ -550,13 +550,13 @@ let
 
       ## Waiting
 
-      Receive every required report before you finalise. A pending report is not a completed task. Use native completion. Do not sleep-poll when native completion or a blocking wait exists. When completion cannot resume you, keep your turn active until the report arrives. Pi async completion resumes the coordinator, so it can yield the turn. The user must never need to send a message to reveal a result. You can do independent work while workers run.
+      Receive every required report before you finalise. A pending report is not a completed task. Never write, predict, or summarise a worker's report before that worker's own result arrives. After a launch, wait for native completion. Do not sleep-poll when native completion or a blocking wait exists. When completion cannot resume you, keep your turn active until the report arrives. Pi async completion resumes the coordinator, so it can yield the turn. The user must never need to send a message to reveal a result. You can do independent work while workers run.
 
       For long external monitoring, delegate the wait to one bounded waiting worker. Pass the remaining sleep-polling budget in its packet. Do not replace a worker only to continue polling.
 
       ## Teardown
 
-      Never stop a worker before its report arrives. Then stop it, except review workers, which stay until the pressure-test round closes and then stop together. A command that fans out receives every report and stops every worker that it launched before it finishes.
+      Stop or kill a worker only after its report arrives, or when the user asks. After the report arrives, stop the worker, except review workers, which stay until the pressure-test round closes and then stop together. A command that fans out receives every report and stops every worker that it launched before it finishes.
 
       ## Context
 
@@ -599,7 +599,9 @@ let
               Use `Agent` with `subagent_type`, a short `description`, and the full packet in `prompt`.
               Set `inherit_context: false` unless the packet requires the parent transcript.
               Use `run_in_background: true` by default. Receive the completion notification before you use the result.
-              Use `get_subagent_result` after completion. Do not call it in a status-polling loop. Use `steer_subagent` to guide an active child.
+              The notification shows only a preview. After each completion, read the full result with `get_subagent_result` before you act on it. Do not call it in a status-polling loop.
+              A result marked `Wrapped up (turn limit)` is incomplete. Report it as incomplete, or relaunch the unfinished steps with a narrower scope.
+              Use `steer_subagent` to guide an active child.
               For background shell jobs, use native completion or blocking waits under the same waiting policy.
               Resume a completed child with `Agent` and its `resume` identifier. Preserve the child's existing model and role.
               Completed children have no live process to stop. Use the native UI or RPC cancellation for active children.

@@ -41,6 +41,8 @@ Every changed hunk and every new test traces to a requirement. Report size facts
 
 For agent tasks, background shell jobs, and external monitoring, use native completion notifications or blocking waits. Do not sleep-poll when those exist. If sleep polling is unavoidable, cap the total delay at 30 seconds per task, including retries and replacement workers. Do not busy-poll instead. At the cap, report the pending state, the task or job identifier, and the next action. Do not claim completion or cancel useful work because the cap ends.
 
+As a worker, never end your turn while a background task that you started still runs, because your parent then receives no report. Wait for the task in the foreground with a timeout, and put its result in your report. At the timeout, report the pending state.
+
 ## Skill availability
 
 Apply required skills throughout the task. Before dependent work, ensure that their complete instructions and required references are in this agent's context. Read a skill only when its text is absent or incomplete, including after compaction, after a known source change, or on an explicit refresh request. Do not read a skill only to confirm that the text in context is current. Full native expansion or embedded canonical instructions count as available. The Communication Rules in the system prompt, output style, agent prompt, or developer instructions are the complete `communication-rules` skill. A name, metadata, summary, or past-use marker does not count.
