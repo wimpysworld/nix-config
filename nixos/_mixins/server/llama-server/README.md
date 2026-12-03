@@ -165,6 +165,6 @@ Active services in this repository consume `llama-swap` directly over localhost 
 | LibreChat | `revan` | `http://127.0.0.1:8080/v1`, `http://skrye.<tailnet>:8080/v1`, `http://zannah.<tailnet>:8080/v1` | `qwen3.5-9b` on `revan` (titles, activity labels, memory), `inkling-2-mini` on `skrye`, `qwen3.8-27b` on `zannah` |
 | Silo | `revan` | `http://127.0.0.1:8080/v1` | `qwen3-embedding-0.6b` (media recommendations) |
 | Moltis | `skrye`, `zannah`, `traya` | `http://127.0.0.1:8080/v1` | `qwen3-embedding-0.6b` (agent memory) |
-| Gatus and Homepage | `revan` | `http://127.0.0.1:8080/health`, `/running`, Tailscale `8080` links | Health and loaded-model monitoring across `revan`, `skrye`, and `zannah` |
+| Homepage | `revan` | `http://127.0.0.1:8080/health`, `/running`, Tailscale `8080` links | Health and loaded-model monitoring across `revan`, `skrye`, and `zannah` |
 
 For the GPU trade-off analysis on `revan` between its current 16 GB RTX 2000e Ada (`vram16`) and a 22 GB modded RTX 2080 Ti (`vram22`), see [RTX-2000e-Ada Generation-vs-2080Ti-22GB.md](RTX-2000e-Ada%20Generation-vs-2080Ti-22GB.md).
