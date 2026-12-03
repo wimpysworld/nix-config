@@ -7,8 +7,16 @@
 let
   inherit (config.noughty) host;
   isOpenStack = noughtyLib.hostHasTag "openstack";
+  # QEMU guests without GPU passthrough or Wi-Fi load no firmware, whether the
+  # registry lists them as a VM or as a server on a VPS.
   disableGuestFirmware =
-    isOpenStack || (host.is.vm && !host.is.iso && !host.gpu.hasAny && !host.network.wifi);
+    isOpenStack
+    || (
+      (host.is.vm || config.services.qemuGuest.enable)
+      && !host.is.iso
+      && !host.gpu.hasAny
+      && !host.network.wifi
+    );
   currentDir = ./.; # Represents the current directory
   isDirectoryAndNotTemplate = name: type: type == "directory" && name != "_template";
   directories = lib.filterAttrs isDirectoryAndNotTemplate (builtins.readDir currentDir);
