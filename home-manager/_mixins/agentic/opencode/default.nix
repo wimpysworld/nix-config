@@ -292,7 +292,7 @@ in
               effect = "deny";
             }
           ];
-          model = if workModelsOnly then "google/gemini-4-neon#medium" else "opencode-go/glm-5.3-flash";
+          model = if workModelsOnly then "google/gemini-4-neon#medium" else "opencode/glm-5.3-flash";
           # V2 has no small_model field. Its legacy migration moves small_model
           # to the built-in title agent, so set that agent's model directly.
           agents = lib.mkIf workModelsOnly {
