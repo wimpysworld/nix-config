@@ -260,9 +260,11 @@ lib.mkIf (isPrimary || isWatchdog) {
         path = "/run/secrets/${tunnelTokenSecret}";
         sopsFile = tunnelTokenSopsFile;
       };
+      # systemd reads the environment file as root before it starts Gatus
+      # as its dynamic user, so root alone needs access.
       gatus-env = {
         group = "root";
-        mode = "0644";
+        mode = "0400";
         owner = "root";
         path = "/etc/gatus/secrets.env";
         sopsFile = ../../../../secrets/gatus.yaml;
