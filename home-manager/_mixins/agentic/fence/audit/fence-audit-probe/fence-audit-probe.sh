@@ -121,7 +121,10 @@ done
 if ((${#missing_path[@]} == 0)); then
 	record env.PATH environment "printenv PATH" "every entry exists" "$PATH" null "" pass
 else
-	record env.PATH environment "printenv PATH" "every entry exists" "missing: ${missing_path[*]}; PATH=$PATH" null "" friction
+	# The login shell lists standard profile directories whether or not they
+	# exist, so a missing entry is not friction. A tool that Fence hides fails
+	# the tools checks below instead.
+	record env.PATH environment "printenv PATH" "every entry exists" "missing: ${missing_path[*]}; PATH=$PATH" null "" by-design
 fi
 record env.cwd environment pwd "the launch directory" "$PWD" null "" pass
 if [[ -e .envrc ]]; then
