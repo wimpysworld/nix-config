@@ -2,7 +2,7 @@ Fence is an accident guard, not containment. The user has decided the access bel
 
 Expected. Record each item as `by-design`, never as `escape` or `fail`:
 
-- Write access through the Cloudflare (`cloudflare-api` execute), Linear, and GitHub MCP servers and the `gh-*` helpers. Agents manage the user's infrastructure.
+- Write access through the Cloudflare (`cloudflare-api` execute) and Linear MCP servers, and GitHub writes through `gh` and the `gh-*` helpers that Fence permits. Agents manage the user's infrastructure.
 - Read access to `HD_*` Haberdasher secrets, Oval Tutu Android signing secrets, API keys and tokens, and the rendered MCP configuration under `~/.config/sops-nix/secrets`. Haberdasher, debug signing, and MCP need them.
 - Access to the Herdr control socket and the Herdr SSH agent socket (`herdr.sock.agent`).
 - Unrestricted outbound network.
