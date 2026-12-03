@@ -106,6 +106,7 @@ in
     ./nullmailer
     ./ssh
     ./tailscale
+    ./atrius.nix
     ./malak.nix
     ./revan.nix
     ./skrye.nix

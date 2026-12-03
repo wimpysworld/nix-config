@@ -625,7 +625,11 @@ push-home hostname target=("root@" + hostname):
     printf -v quoted_state_directory '%q' "${home_directory}/.local/state/nix/profiles"
     printf -v quoted_data_directory '%q' "${home_directory}/.local/share/home-manager"
     printf -v quoted_activation_path '%q' "${activation_path}"
-    activation_command=$(printf 'target_uid=$(id -u) && cd %s && env -u DBUS_SESSION_BUS_ADDRESS USER=%s LOGNAME=%s HOME=%s XDG_STATE_HOME=%s/.local/state XDG_RUNTIME_DIR="/run/user/${target_uid}" HOME_MANAGER_BACKUP_EXT=backup %s/activate --driver-version 1' \
+    # The user creates the home directories, so that every missing parent
+    # belongs to the user and not to root.
+    activation_command=$(printf 'mkdir -p %s %s && target_uid=$(id -u) && cd %s && env -u DBUS_SESSION_BUS_ADDRESS USER=%s LOGNAME=%s HOME=%s XDG_STATE_HOME=%s/.local/state XDG_RUNTIME_DIR="/run/user/${target_uid}" HOME_MANAGER_BACKUP_EXT=backup %s/activate --driver-version 1' \
+        "${quoted_state_directory}" \
+        "${quoted_data_directory}" \
         "${quoted_home_directory}" \
         "${quoted_username}" \
         "${quoted_username}" \
@@ -634,7 +638,7 @@ push-home hostname target=("root@" + hostname):
         "${quoted_activation_path}")
     printf -v quoted_activation_command '%q' "${activation_command}"
 
-    remote_command="install -d -o ${quoted_username} -g users ${quoted_profile_directory} ${quoted_state_directory} ${quoted_data_directory} && su -s /bin/sh ${quoted_username} -c ${quoted_activation_command}"
+    remote_command="install -d -o ${quoted_username} -g users ${quoted_profile_directory} && su -s /bin/sh ${quoted_username} -c ${quoted_activation_command}"
     printf '%s\n' "${remote_command}" | ssh -- "${target}" bash
 
 # Switch OS configuration

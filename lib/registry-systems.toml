@@ -335,6 +335,14 @@ tags = ["openstack"]
 thunderbolt = false
 smart = false
 
+[atrius]
+kind = "server"
+platform = "x86_64-linux"
+
+[atrius.hardware]
+thunderbolt = false
+smart = false
+
 # WSL (Home Manager only; tag drives module selection)
 
 [palpatine]
