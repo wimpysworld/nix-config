@@ -114,19 +114,30 @@ let
       # repository root when inside a linked worktree or subdirectory) are
       # added here as top-level flags before the resume subcommand. Plain
       # `codex` keeps Codex's native workspace-write sandbox and trust checks.
+      #
+      # Codex splits a -c key on every dot and keeps quote characters, so a
+      # `projects."<path>".trust_level` key never matches the path. The trust
+      # entries therefore go in one inline-table value, which Codex parses as
+      # TOML and deep-merges into the [projects] table from config.toml.
+      trusted_project() {
+        local path=''${1//\\/\\\\}
+        path=''${path//\"/\\\"}
+        printf '"%s"={trust_level="trusted"}' "$path"
+      }
       bypass=()
       if [ "''${NOUGHTY_CODEX_BYPASS:-0}" = "1" ]; then
         pwd_phys="$(pwd -P)"
-        bypass=(
-          --dangerously-bypass-approvals-and-sandbox
-          -c "projects.\"$pwd_phys\".trust_level=\"trusted\""
-        )
+        projects="$(trusted_project "$pwd_phys")"
         if git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && [ -n "$git_common_dir" ]; then
           repo_root="$(realpath "$(dirname "$git_common_dir")" 2>/dev/null || true)"
           if [ -n "$repo_root" ] && [ "$repo_root" != "$pwd_phys" ]; then
-            bypass+=(-c "projects.\"$repo_root\".trust_level=\"trusted\"")
+            projects+=",$(trusted_project "$repo_root")"
           fi
         fi
+        bypass=(
+          --dangerously-bypass-approvals-and-sandbox
+          -c "projects={$projects}"
+        )
       fi
 
       # codex-fenced-rea enables the Reverse Engineer Anything MCP server for
@@ -488,6 +499,14 @@ let
       apps = false;
       code_mode_host = true;
       hooks = true;
+      # Disable the TUI workspace. When it is on, the transcript hides the
+      # target of a local file link and shows only the label, so a copied
+      # transcript loses the path. When it is off, a file link renders as
+      # "label (path)", with the path relative to the session directory when it
+      # is inside that directory. This also removes the workspace sidebar for
+      # side conversations, subagents, and documents. `file_opener` does not
+      # control this.
+      tui_workspace = false;
       # Disable Codex memories, the cross-session note system that summarises
       # past rollouts and injects them into later sessions. A centralised memory
       # system replaces it, matching the Claude Code opt-out. This flag is the

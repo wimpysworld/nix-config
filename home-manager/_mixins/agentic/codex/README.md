@@ -45,6 +45,7 @@ Activation merges the generated baseline into existing runtime config:
 - Other unknown runtime keys and removed managed keys are scrubbed from runtime config.
 - `mcp_servers` is replaced from Nix so removed MCP servers do not linger.
 - `tui.resume_cwd = "current"` keeps the current working directory when the launcher runs `resume --last`.
+- `features.tui_workspace = false` makes a local file link render as `label (path)`, so a copied transcript keeps the path. With the workspace on, Codex shows only the link label. A path inside the session directory still renders relative to that directory, and no setting changes this. The cost is the loss of the workspace sidebar for side conversations, subagents, and documents.
 
 Both legacy `~/.codex` and XDG Codex homes are seeded because Codex, Home Manager, and older runtime state can disagree about which home exists first.
 
@@ -194,7 +195,7 @@ Current seeded entries:
 ~/Zero/nix-config
 ```
 
-When `NOUGHTY_CODEX_BYPASS=1` is set (`codex-fenced`), the launcher also passes `-c 'projects."<cwd>".trust_level="trusted"'` for `pwd -P` and, if inside a linked worktree or subdirectory, `-c 'projects."<repo_root>".trust_level="trusted"'` for the canonical parent of `git rev-parse --path-format=absolute --git-common-dir`.
+When `NOUGHTY_CODEX_BYPASS=1` is set (`codex-fenced`), the launcher also passes `-c 'projects={"<cwd>"={trust_level="trusted"}}'` for `pwd -P`. When the launch is inside a linked worktree or subdirectory, the same inline table also holds `"<repo_root>"={trust_level="trusted"}` for the canonical parent of `git rev-parse --path-format=absolute --git-common-dir`. Codex splits a `-c` key on every dot and keeps quote characters, so a `projects."<path>".trust_level` key never matches and the trust prompt still appears.
 
 Codex can append new trust decisions to `config.toml` at runtime. Activation preserves runtime `[projects]` entries while letting declarative `[projects]` entries take precedence.
 
