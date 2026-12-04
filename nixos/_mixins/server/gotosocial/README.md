@@ -18,17 +18,21 @@ This module runs the [GoToSocial](https://gotosocial.org/) instance for `wimpysw
 | `media-remote-cache-duration` | `14 days` | The daily media cleanup removes remote media older than 14 days from R2. GoToSocial fetches it again on demand. |
 | `instance-expose-public-timeline` | `false` | The public timeline API needs a signed-in account. |
 
-SQLite does not return free pages to the disk on its own. After a large prune, reclaim the space with a manual `VACUUM`:
+SQLite does not return free pages to the disk on its own. After a large prune, reclaim the space with a manual `VACUUM`, then rebuild the query planner statistics with `ANALYZE`. These commands are for Fish:
 
-```sh
+```fish
 sudo systemctl stop gotosocial
 sudo gotosocial-admin statuses prune remote
 nix shell nixpkgs#sqlite
-sudo -u gotosocial "$(command -v sqlite3)" /var/lib/gotosocial/database.sqlite 'VACUUM; ANALYZE;'
+sudo -u gotosocial (command -v sqlite3) /var/lib/gotosocial/database.sqlite 'VACUUM;'
+set gts (systemctl show gotosocial -p ExecStart --value | string replace -r '.*argv\[\]=([^;]*);.*' '$1' | string split -n ' ')
+sudo systemd-run -u gotosocial-analyze -p User=gotosocial -p Group=gotosocial -p EnvironmentFile=/mnt/data/gotosocial/secrets.env -q -t -G --wait $gts[1] --config-path $gts[3] database sqlite analyze
 sudo systemctl start gotosocial
 ```
 
-`VACUUM` needs free disk space of about twice the database size. `statuses prune remote` has no dry run, and it deletes on the first run.
+- `statuses prune remote` has no dry run, and it deletes on the first run.
+- `VACUUM` needs free disk space of about twice the database size.
+- Never run `ANALYZE` with the `sqlite3` CLI. GoToSocial builds SQLite with `SQLITE_ENABLE_STAT4` and nixpkgs `sqlite3` does not, so a CLI `ANALYZE` replaces the STAT4 statistics and can slow timeline and profile queries. The `gotosocial-admin` wrapper always adds `admin` to the command, so the analyze calls the binary from the service `ExecStart` directly.
 
 To remove expired remote media from R2 at once, run the media prune. Its `--dry-run` defaults to true:
 
@@ -62,6 +66,6 @@ The recipe reads `CLOUDFLARE_API_TOKEN` from `~/.config/sops-nix/secrets/CLOUDFL
 
 `secrets/gotosocial.yaml` holds the S3 credentials, which sops renders to `/mnt/data/gotosocial/secrets.env`. A drop-in gives the same environment file to the transient `gotosocial-admin` unit, so the admin commands can reach R2.
 
-## Migration to cognus
+## Storage
 
-On `cognus`, the database will live on a dedicated volume mounted at `/var/lib/gotosocial`. The module makes the service wait for that mount, so it never writes the database to the root disk. GoToSocial is not enabled on `cognus` yet.
+Keep `/var/lib/gotosocial` on local disk. Do not put the SQLite database on a cloud block volume or a network filesystem, because variable latency degrades SQLite performance and network locking can corrupt the database.

@@ -18,7 +18,7 @@ let
   };
 in
 lib.mkMerge [
-  (lib.mkIf (noughtyLib.isHost [ "malak" ]) {
+  (lib.mkIf (noughtyLib.hostHasTag "gotosocial") {
     environment = {
       shellAliases = {
         gotosocial-log = "journalctl _SYSTEMD_UNIT=gotosocial.service";
@@ -139,11 +139,17 @@ lib.mkMerge [
 
     noughty.backups.sqlite.databases.gotosocial = {
       path = "/var/lib/gotosocial/database.sqlite";
+      # The database snapshot already holds everything the export contains, so a
+      # failed export must not stop the Restic backups that follow.
       extraStageScript = ''
         export_tmp="/tmp/gotosocial-export-$$.json"
         rm -f "$export_tmp"
-        /run/current-system/sw/bin/gotosocial-admin export --path "$export_tmp"
-        mv "$export_tmp" "$STAGE_DIR/export.json"
+        if /run/current-system/sw/bin/gotosocial-admin export --path "$export_tmp"; then
+          mv "$export_tmp" "$STAGE_DIR/export.json"
+        else
+          echo "WARNING: gotosocial-admin export failed; continuing with the database snapshot" >&2
+          rm -f "$export_tmp"
+        fi
       '';
     };
 
@@ -154,7 +160,7 @@ lib.mkMerge [
   })
 
   # Daily backup of local-only persistent GoToSocial media to R2 and IDrive e2.
-  (lib.mkIf (noughtyLib.isHost [ "malak" ]) {
+  (lib.mkIf (noughtyLib.hostHasTag "gotosocial") {
     environment.systemPackages = [
       gotosocial-media-backup
     ];
@@ -196,13 +202,5 @@ lib.mkMerge [
         RandomizedDelaySec = "10m";
       };
     };
-  })
-
-  # Prepare cognus, the migration target, without touching the live malak host.
-  # The GoToSocial database lives on a dedicated volume mounted at
-  # /var/lib/gotosocial, so the service must wait for that mount before it
-  # starts, or it would write the database to the root disk instead.
-  (lib.mkIf (noughtyLib.isHost [ "cognus" ]) {
-    systemd.services.gotosocial.unitConfig.RequiresMountsFor = "/var/lib/gotosocial";
   })
 ]

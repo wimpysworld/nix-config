@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  noughtyLib,
   pkgs,
   ...
 }:
@@ -153,7 +152,7 @@ in
 
   config = lib.mkMerge [
     {
-      noughty.backups.sqlite.enable = lib.mkDefault (noughtyLib.isHost [ "malak" ]);
+      noughty.backups.sqlite.enable = lib.mkDefault hasDatabases;
     }
 
     (lib.mkIf (cfg.enable && hasDatabases) {
