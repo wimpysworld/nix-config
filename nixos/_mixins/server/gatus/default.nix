@@ -40,6 +40,15 @@ let
       ];
     };
   gatusPort = 8741;
+  registry = builtins.fromTOML (builtins.readFile ../../../../lib/registry-systems.toml);
+  # Each check name ends with the host that runs the service, so an alert
+  # says where to look. Tagged services read their host from the registry,
+  # so the names follow a service when its tag moves to another host.
+  hostOf =
+    tag:
+    lib.concatStringsSep ", " (
+      lib.attrNames (lib.filterAttrs (_name: entry: lib.elem tag (entry.tags or [ ])) registry)
+    );
   # Two identical instances on different providers monitor everything and
   # each other. The emoji tells them apart in the web UI and in Telegram.
   # Caddy serves each one on its own DNS-only hostname, so the status pages
@@ -59,7 +68,7 @@ let
   # Each endpoint carries an `about` line, which becomes the alert description
   # in Telegram. withAlert moves it there, because Gatus has no such field.
   gatusEndpoint = name: {
-    name = "Gatus ${instances.${name}.emoji}";
+    name = "Gatus ${instances.${name}.emoji} (${name})";
     about = "Status page at ${instances.${name}.hostname}";
     group = "Monitoring & Infrastructure";
     url = "https://${instances.${name}.hostname}";
@@ -96,15 +105,20 @@ let
   # public sites, the tailnet names that come from Tailscale, and the Linux
   # Matters video site, which nothing in this fleet renews. Caddy renews about
   # 30 days before expiry, so 7 days left means renewal has been failing.
-  certificateCheck = name: {
-    inherit name;
-    about = "Certificate for ${name}";
-    group = "Domain & Certificate Checks";
-    url = "https://${name}";
-    interval = "3h";
-    ui.hide-hostname = lib.hasSuffix tailNet name;
-    conditions = [ "[CERTIFICATE_EXPIRATION] > 168h" ];
-  };
+  certificateCheck =
+    {
+      name,
+      server ? null,
+    }:
+    {
+      name = if server == null then name else "${name} (${server})";
+      about = "Certificate for ${name}";
+      group = "Domain & Certificate Checks";
+      url = "https://${name}";
+      interval = "3h";
+      ui.hide-hostname = lib.hasSuffix tailNet name;
+      conditions = [ "[CERTIFICATE_EXPIRATION] > 168h" ];
+    };
   domainCheck = name: {
     inherit name;
     about = "Domain registration for ${name}";
@@ -117,7 +131,7 @@ let
     node:
     tailnetService {
       name = "llama-swap (${node})";
-      about = "LLM router on ${node}";
+      about = "LLM router";
       group = "AI Infra";
       url = "http://${node}.${tailNet}:8080/health";
     };
@@ -125,7 +139,7 @@ let
     node:
     tailnetService {
       name = "Shadow Eval (${node})";
-      about = "Moltis shadow evaluation dashboard on ${node}";
+      about = "Moltis shadow evaluation dashboard";
       group = "AI Infra";
       url = "https://${node}.${tailNet}/shadow-eval/";
     };
@@ -133,7 +147,7 @@ let
     node:
     tailnetService {
       name = "ReFrame noVNC (${node})";
-      about = "Browser remote desktop on ${node}";
+      about = "Browser remote desktop";
       group = "Home Lab";
       url = "https://${node}.${tailNet}/novnc/vnc.html";
     };
@@ -164,23 +178,23 @@ let
     # The discovery server answers 404 to a query without a device ID. A dead
     # backend gives a 502 from Caddy instead.
     {
-      name = "Syncthing Discovery";
-      about = "Global discovery server on malak";
+      name = "Syncthing Discovery (${hostOf "syncthing-discovery"})";
+      about = "Global discovery server";
       group = "Monitoring & Infrastructure";
       url = "https://syncthing.wimpys.world/";
       interval = "1m";
       conditions = [ "[STATUS] == 404" ];
     }
     {
-      name = "Syncthing Relay";
-      about = "Relay server on malak";
+      name = "Syncthing Relay (${hostOf "syncthing-relay"})";
+      about = "Relay server";
       group = "Monitoring & Infrastructure";
       url = "tcp://syncthing.wimpys.world:22067";
       interval = "1m";
       conditions = [ "[CONNECTED] == true" ];
     }
     {
-      name = "GoToSocial";
+      name = "GoToSocial (${hostOf "gotosocial"})";
       about = "Fediverse server at wimpysworld.social";
       group = "Social & Websites";
       url = "https://wimpysworld.social/api/v1/instance";
@@ -188,7 +202,7 @@ let
       conditions = [ "[STATUS] == 200" ];
     }
     {
-      name = "Phanpy";
+      name = "Phanpy (${hostOf "gotosocial"})";
       about = "GoToSocial web client at app.wimpysworld.social";
       group = "Social & Websites";
       url = "https://app.wimpysworld.social";
@@ -196,7 +210,7 @@ let
       conditions = [ "[STATUS] == 200" ];
     }
     {
-      name = "Owncast Live";
+      name = "Owncast Live (${hostOf "owncast"})";
       about = "Live streaming server at wimpysworld.live";
       group = "Social & Websites";
       url = "https://wimpysworld.live/api/status";
@@ -204,7 +218,7 @@ let
       conditions = [ "[STATUS] == 200" ];
     }
     {
-      name = "Wimpy's World";
+      name = "Wimpy's World (Cloudflare)";
       about = "Personal website at wimpys.world";
       group = "Social & Websites";
       url = "https://wimpys.world";
@@ -215,7 +229,7 @@ let
       ];
     }
     {
-      name = "ip.wimpys.world";
+      name = "ip.wimpys.world (Cloudflare)";
       about = "Public IP address Worker";
       group = "Social & Websites";
       url = "https://ip.wimpys.world";
@@ -223,7 +237,7 @@ let
       conditions = [ "[STATUS] == 200" ];
     }
     {
-      name = "Website";
+      name = "Website (Cloudflare)";
       about = "Podcast website at linuxmatters.sh";
       group = "Linux Matters";
       url = "https://linuxmatters.sh";
@@ -234,7 +248,7 @@ let
       ];
     }
     {
-      name = "Video";
+      name = "Video (external)";
       about = "Podcast video site at video.linuxmatters.net";
       group = "Linux Matters";
       url = "https://video.linuxmatters.net";
@@ -245,15 +259,15 @@ let
       ];
     }
     {
-      name = "The Cauldron (Matrix)";
-      about = "Matrix homeserver on malak";
+      name = "The Cauldron (${hostOf "matrix"})";
+      about = "Matrix homeserver";
       group = "AI Infra";
       url = "https://matrix.wimpys.world/_matrix/client/versions";
       interval = "1m";
       conditions = [ "[STATUS] == 200" ];
     }
     {
-      name = "LibreChat";
+      name = "LibreChat (${hostOf "librechat"})";
       about = "AI chat at ai.wimpys.world";
       group = "AI Infra";
       url = "https://ai.wimpys.world";
@@ -267,7 +281,7 @@ let
     # checks cover the tunnel, Caddy, and Tinyauth, not Roamgate itself.
     {
       name = "Herdr (skrye)";
-      about = "Herdr web terminal on skrye";
+      about = "Herdr web terminal";
       group = "AI Infra";
       url = "https://herdr-skrye.wimpys.world";
       interval = "1m";
@@ -275,7 +289,7 @@ let
     }
     {
       name = "Herdr (zannah)";
-      about = "Herdr web terminal on zannah";
+      about = "Herdr web terminal";
       group = "AI Infra";
       url = "https://herdr-zannah.wimpys.world";
       interval = "1m";
@@ -294,25 +308,25 @@ let
   ]
   ++ [
     (tailnetService {
-      name = "Silo";
-      about = "Media server on revan";
+      name = "Silo (${hostOf "silo"})";
+      about = "Media server";
       group = "Home Lab";
-      url = "http://revan.${tailNet}:8090/api/v1/health";
+      url = "http://${hostOf "silo"}.${tailNet}:8090/api/v1/health";
     })
     (tailnetService {
-      name = "Silo (Jellyfin API)";
-      about = "Jellyfin-compatible endpoint on revan";
+      name = "Silo Jellyfin API (${hostOf "silo"})";
+      about = "Jellyfin-compatible endpoint";
       group = "Home Lab";
-      url = "http://revan.${tailNet}:8096/System/Info/Public";
+      url = "http://${hostOf "silo"}.${tailNet}:8096/System/Info/Public";
     })
     (tailnetService {
-      name = "Silo (Audiobookshelf API)";
-      about = "Audiobookshelf-compatible endpoint on revan";
+      name = "Silo Audiobookshelf API (${hostOf "silo"})";
+      about = "Audiobookshelf-compatible endpoint";
       group = "Home Lab";
-      url = "http://revan.${tailNet}:13378/ping";
+      url = "http://${hostOf "silo"}.${tailNet}:13378/ping";
     })
     {
-      name = "Weave Notes";
+      name = "Weave Notes (${hostOf "weave"})";
       about = "Notebook at notes.wimpys.world";
       group = "Home Lab";
       url = "https://notes.wimpys.world";
@@ -320,21 +334,21 @@ let
       conditions = [ "[STATUS] == 200" ];
     }
     (tailnetService {
-      name = "Soju IRC Bouncer";
-      about = "IRC bouncer on revan";
+      name = "Soju IRC Bouncer (${hostOf "irc-bouncer"})";
+      about = "IRC bouncer";
       group = "Home Lab";
-      url = "tcp://revan.${tailNet}:6667";
+      url = "tcp://${hostOf "irc-bouncer"}.${tailNet}:6667";
       conditions = [ "[CONNECTED] == true" ];
     })
     (tailnetService {
-      name = "Homepage";
-      about = "Dashboard on revan";
+      name = "Homepage (${hostOf "homepage"})";
+      about = "Dashboard";
       group = "Home Lab";
-      url = "https://revan.${tailNet}/";
+      url = "https://${hostOf "homepage"}.${tailNet}/";
     })
     (tailnetService {
       name = "Flood (skrye)";
-      about = "Transmission web UI on skrye";
+      about = "Transmission web UI";
       group = "Home Lab";
       url = "http://skrye.${tailNet}:9091";
     })
@@ -363,13 +377,28 @@ let
   ]
   ++ map certificateCheck (
     [
-      "matrix.wimpys.world"
-      "syncthing.wimpys.world"
-      "gatus-vader.wimpys.world"
-      "gatus-atrius.wimpys.world"
-      "video.linuxmatters.net"
+      {
+        name = "matrix.wimpys.world";
+        server = hostOf "matrix";
+      }
+      {
+        name = "syncthing.wimpys.world";
+        server = hostOf "syncthing-discovery";
+      }
+      {
+        name = "gatus-vader.wimpys.world";
+        server = "vader";
+      }
+      {
+        name = "gatus-atrius.wimpys.world";
+        server = "atrius";
+      }
+      {
+        name = "video.linuxmatters.net";
+        server = "external";
+      }
     ]
-    ++ map (node: "${node}.${tailNet}") [
+    ++ map (node: { name = "${node}.${tailNet}"; }) [
       "atrius"
       "malak"
       "revan"
