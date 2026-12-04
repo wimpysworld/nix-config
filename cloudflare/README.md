@@ -67,6 +67,6 @@ The state is not encrypted client-side. It holds nothing that the API token cann
 
 To change the Email Routing rules, edit the JSON with `sops secrets/cloudflare-email-routing.yaml`, then run `just switch-home` and `just cloudflare-plan`.
 
-## Bootstrap
+## History
 
-The configuration was written from the live account on 4 December 2026. [`tofu/imports.tf`](tofu/imports.tf) and [`tofu/imports-dns.json`](tofu/imports-dns.json) adopt the existing resources on the first apply. After that apply succeeds, delete both files in a follow-up commit.
+The configuration was generated from the live account and adopted with import blocks on 4 December 2026. The first apply imported 310 resources with no changes.
