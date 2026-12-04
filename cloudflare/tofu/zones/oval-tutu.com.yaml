@@ -3,11 +3,10 @@ zone_id: 6bc737778dd26de992283a4f588107be
 ssl: strict
 email_routing: true
 email_catch_all_worker: oval-tutu-mail
+email_routing_dns: true
 records:
   - { type: CNAME, name: "@", content: "oval-tutu-com.pages.dev", proxied: true }
-  - { type: MX, name: "@", content: "mx1.improvmx.com", priority: 10 }
-  - { type: MX, name: "@", content: "mx2.improvmx.com", priority: 20 }
   - { type: TXT, name: "@", content: "\"google-site-verification=cns3FI7niAtYwhNnd2sxb2fvlaH4xExp0dd5C4aoV1Q\"", ttl: 3600 }
-  - { type: TXT, name: "@", content: "\"v=spf1 include:_spf.mx.cloudflare.net include:spf.improvmx.com ~all\"" }
+  - { type: TXT, name: "@", content: "\"v=spf1 include:_spf.mx.cloudflare.net ~all\"" }
   - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=quarantine; rua=mailto:d84549c4775040c4bcb3e789dfcea1c6@dmarc-reports.cloudflare.net\"" }
   - { type: CNAME, name: "www", content: "oval-tutu.com", proxied: true }
