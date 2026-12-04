@@ -3,12 +3,6 @@ variable "account_id" {
   type        = string
 }
 
-variable "state_passphrase" {
-  description = "Passphrase that encrypts the OpenTofu state and plans."
-  type        = string
-  sensitive   = true
-}
-
 # Forwarding rules publish private addresses, so they come from a sops secret
 # rather than the repository. Keys are "<zone>/<local part>".
 variable "email_routing_rules" {
