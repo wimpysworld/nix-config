@@ -1,0 +1,15 @@
+# wimpress.com
+zone_id: b8b3febec580e6665b86cab369290aa7
+ssl: strict
+records:
+  - { type: AAAA, name: "@", content: "100::", proxied: true }
+  - { type: MX, name: "@", content: "in1-smtp.messagingengine.com", priority: 10 }
+  - { type: MX, name: "@", content: "in2-smtp.messagingengine.com", priority: 20 }
+  - { type: TXT, name: "@", content: "\"v=spf1 include:spf.messagingengine.com ~all\"" }
+  - { type: MX, name: "*", content: "in1-smtp.messagingengine.com", priority: 10 }
+  - { type: MX, name: "*", content: "in2-smtp.messagingengine.com", priority: 20 }
+  - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=quarantine; rua=mailto:00597cb66c0c4ae1aee618d6da7f2c78@dmarc-reports.cloudflare.net\"" }
+  - { type: CNAME, name: "fm1._domainkey", content: "fm1.wimpress.com.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm2._domainkey", content: "fm2.wimpress.com.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm3._domainkey", content: "fm3.wimpress.com.dkim.fmhosted.com" }
+  - { type: CNAME, name: "www", content: "wimpress.com", proxied: true }

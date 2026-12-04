@@ -1,0 +1,12 @@
+# wimpysworld.com
+zone_id: 39f16ec4cdbf78794abbd7eb47c32872
+ssl: strict
+email_routing: true
+records:
+  - { type: AAAA, name: "@", content: "100::", proxied: true }
+  - { type: TXT, name: "@", content: "\"google-site-verification=EolpdPzmD9Yiog3DZCywx9Jq_S2r6TWFUhGzvEccXow\"" }
+  - { type: TXT, name: "@", content: "\"keybase-site-verification=2_SBuwR1yvcz-Qt-_HPdYY7GPr_8aaTCzW81_UTXmN8\"" }
+  - { type: TXT, name: "@", content: "\"v=spf1 include:_spf.mx.cloudflare.net ~all\"" }
+  - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=none; rua=mailto:506de7b0fa104761ba3f08980eddd302@dmarc-reports.cloudflare.net\"" }
+  - { type: TXT, name: "_github-pages-challenge-flexiondotorg", content: "\"c893c5970a567380edc59f309305b2\"" }
+  - { type: CNAME, name: "www", content: "wimpysworld.com", proxied: true }

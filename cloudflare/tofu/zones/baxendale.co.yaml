@@ -1,0 +1,24 @@
+# baxendale.co
+zone_id: 7f0c39627b468b554eb10190f800fed2
+ssl: strict
+records:
+  - { type: CNAME, name: "@", content: "baxendaleco.pages.dev", proxied: true }
+  - { type: MX, name: "@", content: "alt1.aspmx.l.google.com", priority: 5 }
+  - { type: MX, name: "@", content: "alt2.aspmx.l.google.com", priority: 5 }
+  - { type: MX, name: "@", content: "alt3.aspmx.l.google.com", priority: 10 }
+  - { type: MX, name: "@", content: "alt4.aspmx.l.google.com", priority: 10 }
+  - { type: MX, name: "@", content: "aspmx.l.google.com", priority: 1 }
+  - { type: TXT, name: "@", content: "google-site-verification=Xt23tNN0NEY7-Mh_uBd2PRlv7s2nadm3GGFkVkBElz0" }
+  - { type: TXT, name: "@", content: "v=spf1 include:_spf.google.com ~all" }
+  - { type: SRV, name: "_xmpp-server._tcp", data: { priority: 20, weight: 0, port: 5269, target: "alt1.xmpp-server.l.google.com" } }
+  - { type: SRV, name: "_xmpp-server._tcp", data: { priority: 20, weight: 0, port: 5269, target: "alt2.xmpp-server.l.google.com" } }
+  - { type: SRV, name: "_xmpp-server._tcp", data: { priority: 20, weight: 0, port: 5269, target: "alt3.xmpp-server.l.google.com" } }
+  - { type: SRV, name: "_xmpp-server._tcp", data: { priority: 20, weight: 0, port: 5269, target: "alt4.xmpp-server.l.google.com" } }
+  - { type: SRV, name: "_xmpp-server._tcp", data: { priority: 5, weight: 0, port: 5269, target: "xmpp-server.l.google.com" } }
+  - { type: CNAME, name: "calendar", content: "ghs.googlehosted.com" }
+  - { type: CNAME, name: "docs", content: "ghs.googlehosted.com" }
+  - { type: A, name: "eldon", content: "92.18.11.73" }
+  - { type: TXT, name: "google._domainkey", content: "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCRImiDxrLT0RD9ORgoue4j5CWpFi0w4Uy/D7TPldvBDT4H6vTCDp2pgEg8jvArrhZNe7jEYSBky68VsijUL8QeOxV6Ith703iQ5WFtBhEI6SgSwqVl/4IkvHM9Pr0aWVYJ8jBQQPM46CbSVNzRQVN/V2Yb+N/girnaeca3eVjGyQIDAQAB" }
+  - { type: CNAME, name: "mail", content: "ghs.googlehosted.com" }
+  - { type: CNAME, name: "start", content: "ghs.google.com" }
+  - { type: CNAME, name: "www", content: "baxendaleco.pages.dev", proxied: true }

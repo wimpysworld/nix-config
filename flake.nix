@@ -280,6 +280,7 @@
             nix-output-monitor
             nodejs
             openssh
+            opentofu
             sops
             sqlite
             statix

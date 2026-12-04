@@ -1,0 +1,73 @@
+# Cloudflare
+
+This directory is the durable record of the Cloudflare account. Change Cloudflare here, not in the dashboard.
+
+| Path | Tool | Manages |
+| --- | --- | --- |
+| [`tofu/`](tofu/) | OpenTofu | Zones, DNS, SSL mode, Email Routing, tunnels, fleet R2 buckets, GoToSocial rules |
+| [`ip-wimpys-world/`](ip-wimpys-world/) | Wrangler | The `ip.wimpys.world` Worker and its custom domain |
+
+## Everyday use
+
+Run the recipes from the repository root, inside the development shell:
+
+```sh
+just cloudflare-plan
+just cloudflare-apply
+```
+
+`cloudflare-apply` shows the plan and asks for confirmation before it changes anything. Deploy the Worker with `just deploy-ip-worker`.
+
+## What OpenTofu manages
+
+- **DNS:** one file for each zone in [`tofu/zones/`](tofu/zones/). Each file sets the SSL mode, turns Email Routing on where it is used, and lists every DNS record that Cloudflare does not mark read-only. Email Routing, Worker custom domains, and R2 custom domains create read-only records, and their owners manage those records.
+- **Email Routing:** [`tofu/zones.tf`](tofu/zones.tf) holds the forwarding rules. The addresses are private, so they come from the `CLOUDFLARE_EMAIL_ROUTING` sops secret, a JSON map keyed by `<zone>/<local part>`.
+- **Tunnels:** [`tofu/tunnels.tf`](tofu/tunnels.tf) holds the six tunnels and their ingress rules. Each public hostname also needs a proxied CNAME to `<tunnel id>.cfargotunnel.com` in its zone file.
+- **R2:** [`tofu/r2.tf`](tofu/r2.tf) holds the fleet's buckets and the Owncast lifecycle and CORS rules.
+- **GoToSocial:** [`tofu/gotosocial.tf`](tofu/gotosocial.tf) holds the `wimpysworld.social` cache rules and Bot Fight Mode setting.
+
+## What OpenTofu does not manage
+
+These resources exist in the account but are deliberately outside OpenTofu.
+
+| Resource | Reason | Recreate with |
+| --- | --- | --- |
+| `media.wimpysworld.social` custom domain on `wimpysworld-gotosocial`, minimum TLS 1.2 | The provider cannot import R2 custom domains | `wrangler r2 bucket domain add wimpysworld-gotosocial --domain media.wimpysworld.social --zone-id <id> --min-tls 1.2` |
+| `r2.wimpysworld.live` custom domain on `wimpysworld-owncast` | The provider cannot import R2 custom domains | `wrangler r2 bucket domain add wimpysworld-owncast --domain r2.wimpysworld.live --zone-id <id>` |
+| `wimpysworld-tofu-state` bucket | It holds this configuration's state | `wrangler r2 bucket create wimpysworld-tofu-state` |
+| Email Routing destination addresses | They are private, and Cloudflare verifies them by email | The Email Routing page in the dashboard |
+| `baxendaleco` Pages project on `baxendale.co` | A blank page, kept on purpose at the family's request | Not needed |
+
+## Resources other repositories own
+
+Each of these repositories has its own `cloudflare/` directory. OpenTofu here leaves their resources alone, including the read-only DNS records that their custom domains create.
+
+| Repository | Owns |
+| --- | --- |
+| `flexiondotorg/flexiondotorg` | The `wimpys-world` Worker on `wimpys.world`, the `wimpys.world` redirect rules, and the redirects for `wimpysworld.info`, `wimpysworld.io`, and `wimpysworld.link` |
+| `flexiondotorg/blog` | The `wimpys-world-blog` Worker, and the legacy redirects for `flexion.org`, `wimpress.com`, `wimpress.org`, `wimpress.io`, `wimpress.co.uk`, `wimpysworld.com`, `wimpysworld.net`, and `wimpysworld.org` |
+| `noughtylinux/website` | The `noughtylinux` Pages project, the `noughtylinux.org` `www` redirect, and the redirects for the eight parked `naughty`/`noughty` domains |
+| `Oval-Tutu/oval-tutu.com` | The `oval-tutu-com` Pages project, and the redirects on `oval-tutu.com` and `ovaltutu.com` |
+| `Oval-Tutu/FiveHorizons` | The `fivehorizons-insiders` and `fivehorizons-relay` Workers, the `fivehorizons-insiders` bucket, and the `ovaltutubot` KV namespace |
+| `wimpysworld/Haberdasher` | The eight `haberdasher-*` buckets and their custom domains, and the `wimpys.world` transform and cache rules for the package repositories |
+| `wimpysworld/extra-life` | The `extralife-ota` bucket and its custom domain |
+
+The owners of the `warez` and `jive-testdata` buckets are not decided yet.
+
+## Secrets
+
+The recipes read these files from `~/.config/sops-nix/secrets/`. Home Manager renders them from `secrets/cloudflare.yaml`.
+
+| Secret | Purpose |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | The provider's API token |
+| `CLOUDFLARE_ACCOUNT_ID` | The account ID, kept out of the repository |
+| `CLOUDFLARE_EMAIL_ROUTING` | The Email Routing rules as JSON |
+| `TOFU_R2_ACCESS_KEY_ID`, `TOFU_R2_SECRET_ACCESS_KEY` | An R2 API token with Object Read and Write on `wimpysworld-tofu-state` |
+| `TOFU_STATE_PASSPHRASE` | Encrypts the state and plans with AES-GCM before they leave the workstation |
+
+Losing `TOFU_STATE_PASSPHRASE` makes the state unreadable. The configuration can then be imported again from the live account, so keep the passphrase in sops and nowhere else.
+
+## Bootstrap
+
+The configuration was written from the live account on 4 December 2026. [`tofu/imports.tf`](tofu/imports.tf) and [`tofu/imports-dns.json`](tofu/imports-dns.json) adopt the existing resources on the first apply. After that apply succeeds, delete both files in a follow-up commit.

@@ -1,0 +1,6 @@
+# noughtylinux.com
+zone_id: 704d0e7a698d07a2c5e678a4cda02cda
+ssl: full
+records:
+  - { type: CNAME, name: "@", content: "domain-placeholder.cloudflare-ui.com", proxied: true }
+  - { type: TXT, name: "_cf-custom-hostname", content: "\"c955a0b1-09dc-427e-b882-25a0ae6f1304\"" }

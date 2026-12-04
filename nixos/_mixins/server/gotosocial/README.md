@@ -43,19 +43,13 @@ sudo gotosocial-admin media prune remote --dry-run=false
 
 ## Cloudflare
 
-The `cloudflare/` directory records the Cloudflare configuration for the zone as JSON:
+OpenTofu in [`cloudflare/tofu/`](../../../../cloudflare/tofu/) manages the Cloudflare configuration for `wimpysworld.social`:
 
-- `cache-rules.json` caches the ActivityPub public keys (`/users/*/main-key`) and the discovery endpoints (webfinger, host-meta, and nodeinfo) at the edge.
-- `dns-app.json` is the proxied `app` CNAME for Phanpy.
-- `bot-management.json` turns Bot Fight Mode off, because it blocks federation traffic and the Free plan cannot skip it.
+- `gotosocial.tf` caches the ActivityPub public keys (`/users/*/main-key`) and the discovery endpoints (webfinger, host-meta, and nodeinfo) at the edge. It also turns Bot Fight Mode off, because it blocks federation traffic and the Free plan cannot exempt it.
+- `zones/wimpysworld.social.yaml` holds the DNS records, including the proxied `app` CNAME for Phanpy.
+- The `media.wimpysworld.social` custom domain on the `wimpysworld-gotosocial` bucket is listed in [`cloudflare/README.md`](../../../../cloudflare/README.md), because the provider cannot import R2 custom domains.
 
-To apply a change, edit the JSON and run the recipe. It shows a diff against the live zone and asks for confirmation:
-
-```sh
-just gotosocial-cloudflare
-```
-
-The recipe reads `CLOUDFLARE_API_TOKEN` from `~/.config/sops-nix/secrets/CLOUDFLARE_API_TOKEN` when the variable is unset.
+Run `just cloudflare-plan` to see a change, then `just cloudflare-apply` to apply it.
 
 ## Backups
 

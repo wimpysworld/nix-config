@@ -12,7 +12,6 @@ pkgs: {
   export-agentic-dots = pkgs.callPackage ./export-agentic-dots { };
   freepats-synthesizer-percussion = pkgs.callPackage ./freepats-synthesizer-percussion { };
   fuzzel-emoji-data = pkgs.callPackage ./fuzzel-emoji-data { };
-  gotosocial-cloudflare = pkgs.callPackage ../nixos/_mixins/server/gotosocial/cloudflare { };
   herdr-ctx-bar = pkgs.callPackage ./herdr-ctx-bar { };
   herdr-disp-model = pkgs.callPackage ./herdr-disp-model { };
   herdr-integrations = pkgs.callPackage ./herdr-integrations { };

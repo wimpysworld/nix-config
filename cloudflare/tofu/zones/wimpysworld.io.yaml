@@ -1,0 +1,9 @@
+# wimpysworld.io
+zone_id: f5a441213b59c25092a5c4ca27577aa9
+ssl: strict
+email_routing: true
+records:
+  - { type: AAAA, name: "@", content: "100::", proxied: true }
+  - { type: TXT, name: "@", content: "\"v=spf1 include:_spf.mx.cloudflare.net ~all\"" }
+  - { type: TXT, name: "_dmarc", content: "\"v=DMARC1;  p=none; rua=mailto:7cc4f106b227477e96f8b08bdb02073c@dmarc-reports.cloudflare.net\"" }
+  - { type: CNAME, name: "www", content: "wimpysworld.io", proxied: true }

@@ -1,0 +1,29 @@
+# wimpress.org
+zone_id: 8758743bc9fdff358184fe2a1db4335f
+ssl: strict
+records:
+  - { type: AAAA, name: "@", content: "100::", proxied: true }
+  - { type: MX, name: "@", content: "in1-smtp.messagingengine.com", priority: 10 }
+  - { type: MX, name: "@", content: "in2-smtp.messagingengine.com", priority: 20 }
+  - { type: TXT, name: "@", content: "\"google-site-verification=xw6qg35uB6nlEWISqieEFqqiw453bCN1QSLp_HNV9c4\"" }
+  - { type: TXT, name: "@", content: "\"keybase-site-verification=OtJXYY52RrdUgdjEmMwwDnGFcLYmt9j1pNFCROuo0T4\"" }
+  - { type: TXT, name: "@", content: "\"v=spf1 include:spf.messagingengine.com ~all\"" }
+  - { type: MX, name: "*", content: "in1-smtp.messagingengine.com", priority: 10 }
+  - { type: MX, name: "*", content: "in2-smtp.messagingengine.com", priority: 20 }
+  - { type: SRV, name: "_autodiscover._tcp", data: { priority: 0, weight: 1, port: 443, target: "autodiscover.fastmail.com" } }
+  - { type: SRV, name: "_caldav._tcp", data: { priority: 0, weight: 0, port: 0, target: "," } }
+  - { type: SRV, name: "_caldavs._tcp", data: { priority: 0, weight: 1, port: 443, target: "caldav.fastmail.com" } }
+  - { type: SRV, name: "_carddav._tcp", data: { priority: 0, weight: 0, port: 0, target: "." } }
+  - { type: SRV, name: "_carddavs._tcp", data: { priority: 0, weight: 1, port: 443, target: "carddav.fastmail.com" } }
+  - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=quarantine; rua=mailto:74be6ccb16714a35a67ab9a80c83f50d@dmarc-reports.cloudflare.net\"" }
+  - { type: SRV, name: "_imap._tcp", data: { priority: 0, weight: 0, port: 0, target: "." } }
+  - { type: SRV, name: "_imaps._tcp", data: { priority: 0, weight: 1, port: 993, target: "imap.fastmail.com" } }
+  - { type: SRV, name: "_jmap._tcp", data: { priority: 0, weight: 1, port: 443, target: "api.fastmail.com" } }
+  - { type: SRV, name: "_pop3._tcp", data: { priority: 0, weight: 0, port: 0, target: "." } }
+  - { type: SRV, name: "_pop3s._tcp", data: { priority: 10, weight: 1, port: 995, target: "pop.fastmail.com" } }
+  - { type: SRV, name: "_submission._tcp", data: { priority: 0, weight: 0, port: 0, target: "." } }
+  - { type: SRV, name: "_submissions._tcp", data: { priority: 0, weight: 1, port: 465, target: "smtp.fastmail.com" } }
+  - { type: CNAME, name: "fm1._domainkey", content: "fm1.wimpress.org.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm2._domainkey", content: "fm2.wimpress.org.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm3._domainkey", content: "fm3.wimpress.org.dkim.fmhosted.com" }
+  - { type: CNAME, name: "www", content: "wimpress.org", proxied: true }

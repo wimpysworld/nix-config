@@ -1,0 +1,16 @@
+# wimpress.co.uk
+zone_id: b1324489dba5012f68499d6275593792
+ssl: strict
+records:
+  - { type: AAAA, name: "@", content: "100::", proxied: true }
+  - { type: MX, name: "@", content: "in1-smtp.messagingengine.com", priority: 10 }
+  - { type: MX, name: "@", content: "in2-smtp.messagingengine.com", priority: 20 }
+  - { type: TXT, name: "@", content: "\"google-site-verification=DhFbDcD48PMsUysstNwzbRHj9CsIMXp7SBY9i4yLQsM\"" }
+  - { type: TXT, name: "@", content: "\"v=spf1 include:spf.messagingengine.com ~all\"" }
+  - { type: MX, name: "*", content: "in1-smtp.messagingengine.com", priority: 10 }
+  - { type: MX, name: "*", content: "in2-smtp.messagingengine.com", priority: 20 }
+  - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=quarantine; rua=mailto:2f3aca67fee44671b5cd39939e58ad6f@dmarc-reports.cloudflare.net\"" }
+  - { type: CNAME, name: "fm1._domainkey", content: "fm1.wimpress.co.uk.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm2._domainkey", content: "fm2.wimpress.co.uk.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm3._domainkey", content: "fm3.wimpress.co.uk.dkim.fmhosted.com" }
+  - { type: CNAME, name: "www", content: "wimpress.co.uk", proxied: true }

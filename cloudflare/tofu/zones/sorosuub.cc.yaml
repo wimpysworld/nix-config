@@ -1,0 +1,16 @@
+# sorosuub.cc
+zone_id: 28bf3ffb3eeade3ffaca2128f4069090
+ssl: full
+records:
+  - { type: A, name: "@", content: "103.168.172.37" }
+  - { type: A, name: "@", content: "103.168.172.52" }
+  - { type: MX, name: "@", content: "in1-smtp.messagingengine.com", priority: 10 }
+  - { type: MX, name: "@", content: "in2-smtp.messagingengine.com", priority: 20 }
+  - { type: TXT, name: "@", content: "\"v=spf1 include:spf.messagingengine.com ~all\"" }
+  - { type: A, name: "*", content: "103.168.172.37" }
+  - { type: A, name: "*", content: "103.168.172.52" }
+  - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=quarantine; rua=mailto:c19a1941014a434883d15c295f73f214@dmarc-reports.cloudflare.net\"" }
+  - { type: CNAME, name: "fm1._domainkey", content: "fm1.sorosuub.cc.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm2._domainkey", content: "fm2.sorosuub.cc.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm3._domainkey", content: "fm3.sorosuub.cc.dkim.fmhosted.com" }
+  - { type: CNAME, name: "mesmtp._domainkey", content: "mesmtp.sorosuub.cc.dkim.fmhosted.com" }

@@ -1,0 +1,14 @@
+# noughtylinux.org
+zone_id: f3a22a68dbf30022bce23a2f30237c8d
+ssl: full
+records:
+  - { type: CNAME, name: "@", content: "noughtylinux.pages.dev", proxied: true }
+  - { type: MX, name: "@", content: "in1-smtp.messagingengine.com", priority: 10 }
+  - { type: MX, name: "@", content: "in2-smtp.messagingengine.com", priority: 20 }
+  - { type: TXT, name: "@", content: "\"v=spf1 include:spf.messagingengine.com ?all\"" }
+  - { type: TXT, name: "_cf-custom-hostname", content: "\"f2be0b27-2c91-41ee-a041-0ee93e5c7fe9\"" }
+  - { type: TXT, name: "_gh-noughtylinux-o", content: "\"4c244f0df5\"" }
+  - { type: CNAME, name: "fm1._domainkey", content: "fm1.noughtylinux.org.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm2._domainkey", content: "fm2.noughtylinux.org.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm3._domainkey", content: "fm3.noughtylinux.org.dkim.fmhosted.com" }
+  - { type: CNAME, name: "www", content: "noughtylinux.pages.dev", proxied: true }

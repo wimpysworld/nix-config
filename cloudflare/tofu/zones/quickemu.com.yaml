@@ -1,0 +1,7 @@
+# quickemu.com
+zone_id: f2d0c7a8ce212edc8f6439a71fa0ea0a
+ssl: full
+records:
+  - { type: A, name: "@", content: "198.185.159.144", proxied: true }
+  - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=quarantine; rua=mailto:a5d387f1cd3b47d1b902a307282fecc3@dmarc-reports.cloudflare.net\"" }
+  - { type: CNAME, name: "www", content: "ext-sq.squarespace.com", proxied: true }

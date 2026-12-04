@@ -1,0 +1,6 @@
+# naughty-linux.org
+zone_id: e5f7d12bf505c840b2b802642f65b288
+ssl: full
+records:
+  - { type: CNAME, name: "@", content: "domain-placeholder.cloudflare-ui.com", proxied: true }
+  - { type: TXT, name: "_cf-custom-hostname", content: "\"2ed30abc-3962-4f5e-a853-c1b8c1832ae4\"" }

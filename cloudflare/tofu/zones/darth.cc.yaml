@@ -1,0 +1,17 @@
+# darth.cc
+zone_id: e0667bef05353894540869946f365d1b
+ssl: full
+records:
+  - { type: A, name: "@", content: "103.168.172.37" }
+  - { type: A, name: "@", content: "103.168.172.52" }
+  - { type: MX, name: "@", content: "in1-smtp.messagingengine.com", priority: 10 }
+  - { type: MX, name: "@", content: "in2-smtp.messagingengine.com", priority: 20 }
+  - { type: TXT, name: "@", content: "\"v=spf1 include:spf.messagingengine.com ?all\"" }
+  - { type: A, name: "*", content: "103.168.172.37" }
+  - { type: A, name: "*", content: "103.168.172.52" }
+  - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=none; rua=mailto:869ca8058b104ba98b50f04fe3c7b143@dmarc-reports.cloudflare.net\"" }
+  - { type: TXT, name: "_gh-the-cauldron-o", content: "\"4c02c818c8\"" }
+  - { type: CNAME, name: "fm1._domainkey", content: "fm1.darth.cc.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm2._domainkey", content: "fm2.darth.cc.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm3._domainkey", content: "fm3.darth.cc.dkim.fmhosted.com" }
+  - { type: CNAME, name: "mesmtp._domainkey", content: "mesmtp.darth.cc.dkim.fmhosted.com" }
