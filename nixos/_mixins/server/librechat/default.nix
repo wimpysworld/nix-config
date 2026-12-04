@@ -1235,9 +1235,12 @@ in
     # the data directory in place. Meilisearch rebuilds its index from MongoDB.
     noughty.backups.sqlite.databases.librechat = {
       extraStageScript = lib.optionalString (noughtyLib.hostHasTag "mongodb") ''
-        ${lib.getExe' pkgs.mongodb-tools "mongodump"} --quiet \
+        if ! ${lib.getExe' pkgs.mongodb-tools "mongodump"} --quiet \
           --uri="mongodb://127.0.0.1:27017/librechat" \
-          --archive="$STAGE_DIR/librechat.archive"
+          --archive="$STAGE_DIR/librechat.archive"; then
+          echo "WARNING: mongodump failed; continuing without the LibreChat database" >&2
+          rm -f "$STAGE_DIR/librechat.archive"
+        fi
       '';
       paths = [ config.services.librechat.dataDir ];
     };
