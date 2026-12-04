@@ -11,17 +11,11 @@
   boot = {
     # Grow the root partition and filesystem when the plan is resized.
     growPartition = true;
-    initrd.availableKernelModules = [
-      "ata_piix"
-      "uhci_hcd"
-      "virtio_pci"
-      "virtio_scsi"
-      "sd_mod"
-      "sr_mod"
-    ];
+    # The last console is /dev/console, so emergency shells reach the serial
+    # console that `greybull console` attaches to.
     kernelParams = [
-      "console=tty0"
-      "console=ttyS0,115200"
+      "console=tty1"
+      "console=ttyS0,115200n8"
     ];
     # The provider image boots BIOS GRUB from an MBR disk with no EFI system
     # partition, so systemd-boot cannot work here.
