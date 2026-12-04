@@ -156,6 +156,10 @@ let
   };
 in
 lib.mkIf (noughtyLib.hostHasTag "irc-bouncer") {
+  # Soju opens soju.db in its working directory, and message-store db keeps the
+  # chat history in the same database.
+  noughty.backups.sqlite.databases.soju.path = "/var/lib/soju/soju.db";
+
   environment.systemPackages = [
     sojuBootstrap
   ];

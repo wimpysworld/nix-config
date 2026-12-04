@@ -9,12 +9,17 @@ let
   inherit (config.noughty) host;
   hasDatabases = cfg.databases != { };
 
-  # Build the staging commands for each registered SQLite database.
+  # Directories that Restic reads in place, alongside the staging directory.
+  backupPaths = [ cfg.stageDir ] ++ lib.concatMap (db: db.paths) (lib.attrValues cfg.databases);
+
+  # Build the staging commands for each registered entry. An entry without a
+  # SQLite path runs only its stage script, for example a database dump.
   stageEntries = lib.concatStringsSep "\n" (
     lib.mapAttrsToList (name: db: ''
-      stage_db "${name}" "${db.path}"
+      ${lib.optionalString (db.path != null) ''stage_db "${name}" "${db.path}"''}
       ${lib.optionalString (db.extraStageScript != "") ''
         STAGE_DIR="${cfg.stageDir}/${name}"
+        mkdir -p "$STAGE_DIR"
         ${db.extraStageScript}
       ''}
     '') cfg.databases
@@ -131,16 +136,22 @@ in
         lib.types.submodule {
           options = {
             path = lib.mkOption {
-              type = lib.types.str;
-              description = "Absolute path to the SQLite database file.";
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              description = "Absolute path to the SQLite database file, or null for an entry without one.";
             };
             extraStageScript = lib.mkOption {
               type = lib.types.lines;
               default = "";
               description = ''
                 Optional shell commands run after snapshotting the database, with
-                STAGE_DIR set to this database's staging directory.
+                STAGE_DIR set to this entry's staging directory.
               '';
+            };
+            paths = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+              description = "Directories that Restic backs up in place, without staging a copy.";
             };
           };
         }
@@ -243,7 +254,7 @@ in
           extraBackupArgs = commonBackupArgs;
           initialize = true;
           passwordFile = config.sops.secrets.restic-passphrase.path;
-          paths = [ cfg.stageDir ];
+          paths = backupPaths;
           pruneOpts = [ "--keep-daily 7" ];
           repository = cfg.localPath;
           timerConfig = null;
@@ -255,7 +266,7 @@ in
           extraBackupArgs = commonBackupArgs;
           initialize = true;
           passwordFile = config.sops.secrets.restic-passphrase.path;
-          paths = [ cfg.stageDir ];
+          paths = backupPaths;
           pruneOpts = gfsPruneOpts;
           repositoryFile = config.sops.templates."restic-repo-r2.txt".path;
           timerConfig = null;
@@ -267,7 +278,7 @@ in
           extraBackupArgs = commonBackupArgs;
           initialize = true;
           passwordFile = config.sops.secrets.restic-passphrase.path;
-          paths = [ cfg.stageDir ];
+          paths = backupPaths;
           pruneOpts = gfsPruneOpts;
           repositoryFile = config.sops.templates."restic-repo-idrive.txt".path;
           timerConfig = null;

@@ -164,4 +164,10 @@ in
     "d /mnt/parity_02               0755 ${username} users"
     "d /srv/pool                    0755 ${username} users"
   ];
+
+  # Revan keeps its backup data on /mnt/snapshot, not /mnt/data.
+  noughty.backups.sqlite = {
+    localPath = "/mnt/snapshot/backup/restic";
+    stageDir = "/mnt/snapshot/backup/.sqlite-stage";
+  };
 }
