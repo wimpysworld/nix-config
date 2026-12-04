@@ -47,7 +47,7 @@ Each of these repositories has its own `cloudflare/` directory. OpenTofu here le
 | --- | --- |
 | `flexiondotorg/flexiondotorg` | The `wimpys-world` Worker on `wimpys.world`, the `wimpys.world` redirect rules, and the redirects for `wimpysworld.info`, `wimpysworld.io`, and `wimpysworld.link` |
 | `flexiondotorg/blog` | The `wimpys-world-blog` Worker, and the legacy redirects for `flexion.org`, `wimpress.com`, `wimpress.org`, `wimpress.io`, `wimpress.co.uk`, `wimpysworld.com`, `wimpysworld.net`, and `wimpysworld.org` |
-| `noughtylinux/website` | The `noughtylinux` Pages project, the `noughtylinux.org` `www` redirect, and the redirects for the eight parked `naughty`/`noughty` domains |
+| `noughtylinux/website` | The `noughtylinux` Pages project, the `noughtylinux.org` `www` redirect, and the redirects for the seven parked `naughty`/`noughty` domains |
 | `Oval-Tutu/oval-tutu.com` | The `oval-tutu-com` Pages project, and the redirects on `oval-tutu.com` and `ovaltutu.com` |
 | `Oval-Tutu/FiveHorizons` | The `fivehorizons-insiders` and `fivehorizons-relay` Workers, the `fivehorizons-insiders` bucket, and the `ovaltutubot` KV namespace |
 | `wimpysworld/Haberdasher` | The eight `haberdasher-*` buckets and their custom domains, and the `wimpys.world` transform and cache rules for the package repositories |
