@@ -82,6 +82,17 @@ lib.mkIf useCaddy {
       hash = "sha256-fZMorC0HyxM4pLZX1xSsTZtDPNr35MQHdMiHI3OuZHc=";
     };
     virtualHosts."${host.name}.${config.noughty.network.tailNet}" = lib.mkMerge [
+      # Caddy picks the Tailscale certificate manager by itself only when no
+      # automation policy covers the name. A public site on the same host
+      # makes the Caddyfile adapter write a policy for this name too, and that
+      # policy falls back to Let's Encrypt, which cannot reach the tailnet.
+      (lib.mkIf config.services.tailscale.enable {
+        extraConfig = lib.mkBefore ''
+          tls {
+            get_certificate tailscale
+          }
+        '';
+      })
       # Reverse proxy syncthing; which is configured/enabled via Home Manager.
       (lib.mkIf config.services.tailscale.enable {
         extraConfig = lib.mkIf (!needsTailscaleRoute) syncthingConfig;
