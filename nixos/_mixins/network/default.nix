@@ -110,6 +110,7 @@ in
     ./malak.nix
     ./revan.nix
     ./skrye.nix
+    ./vader.nix
   ];
 
   assertions = lib.optional isLanMouseHost {
