@@ -396,6 +396,14 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                 };
               };
             }
+            {
+              "Gatus Watchdog" = {
+                icon = "gatus.svg";
+                href = "https://watchdog.wimpys.world";
+                description = "Watchdog on revan that checks the primary Gatus";
+                siteMonitor = "https://watchdog.wimpys.world";
+              };
+            }
           ];
         }
         {
@@ -424,6 +432,14 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                     }
                   ];
                 };
+              };
+            }
+            {
+              "ip.wimpys.world" = {
+                icon = "mdi-ip-network";
+                href = "https://ip.wimpys.world";
+                description = "Public IP address Cloudflare Worker";
+                siteMonitor = "https://ip.wimpys.world";
               };
             }
             {
@@ -516,6 +532,14 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               };
             }
             {
+              "Phanpy" = {
+                icon = "mdi-mastodon";
+                href = "https://app.wimpysworld.social";
+                description = "Phanpy web client for GoToSocial on malak";
+                siteMonitor = "https://app.wimpysworld.social";
+              };
+            }
+            {
               "Owncast Live" = {
                 icon = "owncast.svg";
                 href = "https://wimpysworld.live";
@@ -585,45 +609,64 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
             ];
         }
         {
-          "Syncthing Fleet" = map (node: {
-            "Syncthing (${node})" = {
-              icon = "syncthing.svg";
-              href = "https://${node}.${tailNet}/syncthing/";
-              description = "Syncthing web GUI on ${node}";
-              ping = "${node}.${tailNet}";
-            }
-            // lib.optionalAttrs (node == host.name) {
-              widget = {
-                type = "customapi";
-                url = "http://127.0.0.1:8384/rest/db/completion";
-                headers = {
-                  "X-API-Key" = "{{HOMEPAGE_VAR_SYNCTHING_API_KEY}}";
+          "Syncthing Fleet" =
+            map (node: {
+              "Syncthing (${node})" = {
+                icon = "syncthing.svg";
+                href = "https://${node}.${tailNet}/syncthing/";
+                description = "Syncthing web GUI on ${node}";
+                ping = "${node}.${tailNet}";
+              }
+              // lib.optionalAttrs (node == host.name) {
+                widget = {
+                  type = "customapi";
+                  url = "http://127.0.0.1:8384/rest/db/completion";
+                  headers = {
+                    "X-API-Key" = "{{HOMEPAGE_VAR_SYNCTHING_API_KEY}}";
+                  };
+                  mappings = [
+                    {
+                      field = "completion";
+                      label = "Completion";
+                      format = "percent";
+                    }
+                    {
+                      field = "globalItems";
+                      label = "Items";
+                      format = "number";
+                    }
+                    {
+                      field = "globalBytes";
+                      label = "Size";
+                      format = "bytes";
+                    }
+                    {
+                      field = "needItems";
+                      label = "Pending";
+                      format = "number";
+                    }
+                  ];
                 };
-                mappings = [
-                  {
-                    field = "completion";
-                    label = "Completion";
-                    format = "percent";
-                  }
-                  {
-                    field = "globalItems";
-                    label = "Items";
-                    format = "number";
-                  }
-                  {
-                    field = "globalBytes";
-                    label = "Size";
-                    format = "bytes";
-                  }
-                  {
-                    field = "needItems";
-                    label = "Pending";
-                    format = "number";
-                  }
-                ];
               };
-            };
-          }) syncthingHosts;
+            }) syncthingHosts
+            ++ [
+              {
+                "Syncthing Discovery" = {
+                  icon = "syncthing.svg";
+                  href = "https://syncthing.wimpys.world/";
+                  description = "Global discovery server on malak";
+                  ping = "syncthing.wimpys.world";
+                };
+              }
+              {
+                "Syncthing Relay" = {
+                  icon = "syncthing.svg";
+                  href = "https://syncthing.wimpys.world/";
+                  description = "Relay server on malak (:22067)";
+                  ping = "syncthing.wimpys.world";
+                };
+              }
+            ];
         }
       ];
     };
