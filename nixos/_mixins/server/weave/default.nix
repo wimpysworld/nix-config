@@ -18,7 +18,7 @@ let
     text = builtins.readFile ./start-weave.sh;
   };
 in
-lib.mkIf (noughtyLib.isHost [ "revan" ]) {
+lib.mkIf (noughtyLib.hostHasTag "weave") {
   systemd.tmpfiles.rules = [
     "d ${notebookDir} 0700 ${username} ${config.users.users.${username}.group} - -"
   ];

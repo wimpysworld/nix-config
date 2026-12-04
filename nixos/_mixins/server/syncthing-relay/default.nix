@@ -8,7 +8,7 @@
 let
   network = import ../../../../lib/syncthing-network.nix;
 in
-lib.mkIf (noughtyLib.isHost [ "malak" ]) {
+lib.mkIf (noughtyLib.hostHasTag "syncthing-relay") {
   services.syncthing.relay = {
     enable = true;
     pools = [ ];

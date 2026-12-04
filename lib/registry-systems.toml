@@ -282,7 +282,14 @@ vendors = ["amd"]
 [malak]
 kind = "server"
 platform = "x86_64-linux"
-tags = ["gotosocial", "scrutiny"]
+tags = [
+  "scrutiny",
+  "gotosocial",
+  "matrix",
+  "owncast",
+  "syncthing-discovery",
+  "syncthing-relay",
+]
 
 [malak.gpu]
 vendors = ["intel"]
@@ -317,6 +324,7 @@ tags = [
   "kmscon",
   "postgres",
   "silo",
+  "weave",
 ]
 
 [revan.gpu]

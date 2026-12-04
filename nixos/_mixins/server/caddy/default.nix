@@ -48,12 +48,16 @@ let
       reverse_proxy 127.0.0.1:8085
     }
   '';
-  # Only enable caddy if tailscale is enabled, the host is malak, or it runs GoToSocial or Roamgate.
+  # Only enable caddy if tailscale is enabled or the host runs a public web service.
   useCaddy =
     config.services.tailscale.enable
-    || noughtyLib.isHost [ "malak" ]
-    || noughtyLib.hostHasTag "gotosocial"
-    || noughtyLib.hostHasTag "roamgate";
+    || noughtyLib.hostHasAnyTag [
+      "gotosocial"
+      "matrix"
+      "owncast"
+      "roamgate"
+      "syncthing-discovery"
+    ];
 in
 lib.mkIf useCaddy {
   environment = {

@@ -40,7 +40,5 @@ in
 
   hardware.intelgpu.computeRuntime = "legacy";
 
-  services.privateMatrix.enable = true;
-
   powerManagement.cpuFreqGovernor = "performance";
 }

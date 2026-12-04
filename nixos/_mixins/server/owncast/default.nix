@@ -5,10 +5,7 @@
   pkgs,
   ...
 }:
-let
-  prodOn = [ "malak" ];
-in
-lib.mkIf (noughtyLib.isHost prodOn) {
+lib.mkIf (noughtyLib.hostHasTag "owncast") {
   environment = {
     shellAliases = {
       owncast-log = "journalctl _SYSTEMD_UNIT=owncast.service";
