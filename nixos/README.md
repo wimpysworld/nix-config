@@ -14,8 +14,8 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 | Syncthing relay | malak | `syncthing-relay` | `syncthing.wimpys.world:22067` | Keys in sops | Not needed |
 | LibreChat | revan | `librechat` | `ai.wimpys.world`, Cloudflare tunnel `librechat` | MongoDB, uploads in `/var/lib/librechat` | Restic (`mongodump` and the data directory) |
 | Weave notes | revan | `weave` | `notes.wimpys.world`, Cloudflare tunnel `weave` | `~/Notes` | Syncthing |
-| Gatus | atrius | `gatus` | `gatus.wimpys.world`, Cloudflare tunnel `gatus` | SQLite history in `/var/lib/gatus` | Not needed |
-| Gatus watchdog | revan | `gatus-watchdog` | `watchdog.wimpys.world`, Cloudflare tunnel `watchdog` | None | Not needed |
+| Gatus 🌷 | vader | `gatus` | `gatus-vader.wimpys.world`, Cloudflare tunnel `gatus-vader` | SQLite history in `/var/lib/gatus` | Not needed |
+| Gatus 🍕 | atrius | `gatus` | `gatus-atrius.wimpys.world`, Cloudflare tunnel `gatus-atrius` | SQLite history in `/var/lib/gatus` | Not needed |
 | Roamgate (Herdr web terminal) | skrye, zannah | `roamgate` | `herdr-<host>.wimpys.world`, Cloudflare tunnels `herdr-<host>` | None | Not needed |
 
 ## Tailnet services
@@ -39,10 +39,10 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 | Host | Kind | Role |
 | --- | --- | --- |
 | malak | Server | Public social, streaming, Matrix, and Syncthing infrastructure. Due to be decommissioned, so its services carry tags for the move. |
-| revan | Server | Home server: AI, media, notes, IRC, PostgreSQL, MongoDB, dashboard, and Gatus watchdog |
+| revan | Server | Home server: AI, media, notes, IRC, PostgreSQL, MongoDB, and dashboard |
 | maul | Server | Inference |
-| atrius | Server | External VPS for the primary Gatus |
-| vader | Server | External VPS, with no services yet |
+| atrius | Server | External VPS for Gatus 🍕 |
+| vader | Server | External VPS for Gatus 🌷 |
 | cognus | Server | Test VPS, with no services |
 | skrye, zannah | Workstations | Studio workstations with inference, ReFrame, Roamgate, Moltis, and Borg backups |
 | bane, ravi, felkor, shaa, sidious, tanis | Workstations | Laptops |
