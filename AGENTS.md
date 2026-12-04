@@ -128,11 +128,18 @@ All systems live in `lib/registry-systems.toml` (schema `lib/registry-systems-sc
 
 ## Server backups
 
-- Register SQLite-backed server services through `noughty.backups.sqlite.databases.<name>` (`path`, optional `extraStageScript`) in `nixos/_mixins/server/backup-sqlite/default.nix`; never write per-service `sqlite3` or `rsync` backup scripts.
+- Register every stateful server service through `noughty.backups.sqlite.databases.<name>` in `nixos/_mixins/server/backup-sqlite/default.nix`, from the module that owns the service; never write per-service `sqlite3` or `rsync` backup scripts. Set `path` for a SQLite database, `extraStageScript` to dump or copy other state into `$STAGE_DIR` (for example `mongodump`, or a short service stop for RocksDB), and `paths` for directories that Restic reads in place. Make a failed dump or copy log a warning and continue, so one service never stops the other backups.
 - Enable `noughty.backups.sqlite.enable` on hosts that run daily Restic snapshots to local disk (`--keep-daily 7`) and to `wimpysworld-backups/<host>` on both Cloudflare R2 and IDrive e2 (`14d/8w/12m/3y` retention, monthly 5% data check).
 - Stage uncompressed SQLite snapshots for Restic, because pre-compressing with `gzip` breaks Restic chunk deduplication while Restic already compresses with `zstd`.
 - Back up persistent S3/R2 media with `rclone copy` directly from the live bucket to matching private backup buckets on Cloudflare R2 and IDrive e2, rather than pulling media back onto the host.
 - Keep shared backup credentials in `secrets/cloudflare.yaml`, `secrets/idrive.yaml`, and `secrets/restic.yaml`, and render per-service repository and environment files with `sops.templates` at mode `0400`.
+
+## Cloudflare and the services table
+
+- Make every Cloudflare change in code, never in the dashboard. `cloudflare/tofu/` (OpenTofu) holds the zones, DNS, SSL mode, Email Routing, tunnels, and fleet R2 buckets. `cloudflare/ip-wimpys-world/` (Wrangler) holds the `ip.wimpys.world` Worker. Run `just cloudflare-plan`, check that it shows only the intended change, then `just cloudflare-apply`.
+- Add a DNS record to `cloudflare/tofu/zones/<zone>.yaml`. Records that Cloudflare marks read-only (Email Routing, Worker, and R2 custom domains) belong to the service that created them; do not add them.
+- Read `cloudflare/README.md` before a change: other repositories own some Workers, Pages projects, buckets, and redirect rules, and the provider cannot import R2 custom domains.
+- When a service is added, moved, or removed, update the services table in `nixos/README.md` and the Homepage entries in `nixos/_mixins/server/homepage/default.nix` in the same change.
 
 ## Catppuccin and overlays
 
