@@ -2,6 +2,7 @@
 zone_id: 6bc737778dd26de992283a4f588107be
 ssl: strict
 email_routing: true
+email_catch_all_worker: oval-tutu-mail
 records:
   - { type: CNAME, name: "@", content: "oval-tutu-com.pages.dev", proxied: true }
   - { type: MX, name: "@", content: "mx1.improvmx.com", priority: 10 }
