@@ -1,0 +1,8 @@
+[common]
+name = "greybull"
+description = "Manages Greybull Cloud servers, DNS, and domains with the greybull CLI. Use when creating, inspecting, powering, or reaching a Greybull VPS, listing plans or images, or opening its SSH or serial console."
+license = "BlueOak-1.0.0"
+
+[common.metadata]
+authorship = "Original guidance written from the greybull CLI README, its packaged AGENTS.md, and the Greybull compute and CLI documentation; no upstream skill is vendored."
+reference-source = "https://greybull.cloud/docs/cli"
