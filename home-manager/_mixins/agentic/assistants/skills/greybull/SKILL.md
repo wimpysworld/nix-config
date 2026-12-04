@@ -33,11 +33,20 @@ Run `greybull <command> --help` for flags not listed here.
 
 ## New fleet host
 
-1. Use the `nixos-26.05` image, which matches the flake's NixOS release. The server then accepts `just push-host` directly, with no installer image or distribution takeover.
-2. Create it with `--user martin` and the saved SSH keys, after the user confirms the plan and price.
-3. Read the facts that the host configuration needs over SSH: the boot mode (`test -d /sys/firmware/efi` means UEFI), the disks (`lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL`), the network addresses, and `nixos-generate-config --show-hardware-config`.
-4. Add the host to `lib/registry-systems.toml` and `nixos/<host>/`, then deploy it with the repository's push recipes.
-5. When SSH fails, for example after a network change, use `greybull console <name>`.
+`vader` is the worked example: copy `nixos/vader/default.nix` and `nixos/_mixins/network/vader.nix`.
+
+1. Use the `nixos-26.05` image, which matches the flake's NixOS release, so the server accepts a push with no installer image. The image boots BIOS GRUB from `/dev/sda` on an MBR disk with no EFI system partition, so the host must force GRUB and disable systemd-boot. The root filesystem is labelled `nixos`, and `net.ifnames=0` keeps the interface name `eth0`.
+2. Create the server with `--user martin` and the saved SSH keys, after the user confirms the plan and price. `create` fails when the account has no credit, and the CLI cannot add credit, so the user tops up under Billing in the dashboard.
+3. The agent sandbox masks the user's private SSH keys, so the user runs every SSH command. Give each one in Fish, with `-o UserKnownHostsFile=/tmp/<host>-known-hosts`, so the provider's temporary host key stays out of the user's `known_hosts`.
+4. Survey the server: the boot mode (`test -d /sys/firmware/efi` means UEFI), `lsblk`, `ip -br addr`, the routes, `/etc/nixos/configuration.nix`, `/etc/systemd/network/*.network`, and `nixos-generate-config --show-hardware-config`. cloud-init writes static addresses, so declare them in `nixos/_mixins/network/<host>.nix`.
+5. Add the host to `lib/registry-systems.toml`, `nixos/<host>/`, and the hosts table in `nixos/README.md`. Add DNS-only A and AAAA records for `<host>` in `cloudflare/tofu/zones/wimpys.world.yaml`.
+6. Prepare the server before the first push, while cloud-init's passwordless sudo for `martin` still works:
+   - Set the user's password with `sudo passwd martin`. cloud-init creates the account with a locked password, and `users.mutableUsers` keeps that shadow entry, so without this step the user cannot log in on the console or use sudo-rs.
+   - Copy `/home/martin/.ssh/authorized_keys` to `/root/.ssh/authorized_keys`, because cloud-init blocks `root` logins and `just push-host-boot` connects as `root`.
+   - Pipe the host age key from a workstation into `/var/lib/private/sops/age/keys.txt` (directories `0700`, file `0600`). Without it, sops cannot install the SSH host keys or the Tailscale auth key.
+   - Rename `/etc/systemd/network/10-cloud-init-eth0.network` to `90-cloud-init-eth0.network`. networkd applies the first matching file in lexical order, so the old name overrides the host's unit and adds the provider's DNS servers. The renamed file keeps the network working if the user rolls back to `system-1`.
+7. Deploy with `NIX_SSHOPTS="-o UserKnownHostsFile=/tmp/<host>-known-hosts" just push-host-boot <host> root@<host>.wimpys.world`, never a first `switch`. Have the user open `greybull console <host>`, then reboot. If the boot fails, the user picks `system-1` in the GRUB menu. After a good boot, SSH works with the normal `known_hosts`, because sops installs the host keys from `secrets/host-<host>.yaml`.
+8. Remove the cloud-init leftovers: `/etc/sudoers.d/90-cloud-init-users`, `/etc/nixos/configuration.nix`, `/var/lib/swapfile`, and `/var/lib/cloud`. Once the host is stable, remove `90-cloud-init-eth0.network`, run `nix-collect-garbage -d`, then `/run/current-system/bin/switch-to-configuration boot` to drop `system-1` from GRUB.
 
 ## Exit codes
 
