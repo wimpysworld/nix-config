@@ -289,9 +289,22 @@ in
         "d ${cfg.localPath} 0700 root root"
       ];
 
+      # Staging and the local repository can sit on a separate disk, so never
+      # run a backup unit before it is mounted, or it writes to the root disk.
       systemd.services = {
+        restic-backups-sqlite-local.unitConfig.RequiresMountsFor = [
+          cfg.stageDir
+          cfg.localPath
+        ];
+        restic-backups-sqlite-r2.unitConfig.RequiresMountsFor = [ cfg.stageDir ];
+        restic-backups-sqlite-idrive.unitConfig.RequiresMountsFor = [ cfg.stageDir ];
+
         sqlite-backup = {
           description = "Snapshot SQLite databases and push Restic backups";
+          unitConfig.RequiresMountsFor = [
+            cfg.stageDir
+            cfg.localPath
+          ];
           serviceConfig = {
             ExecStart = "${sqliteBackupRun}/bin/sqlite-backup-run";
             Type = "oneshot";
@@ -301,6 +314,7 @@ in
 
         sqlite-backup-check = {
           description = "Verify SQLite Restic backup repositories";
+          unitConfig.RequiresMountsFor = [ cfg.localPath ];
           serviceConfig = {
             ExecStart = "${sqliteBackupCheck}/bin/sqlite-backup-check";
             Type = "oneshot";
