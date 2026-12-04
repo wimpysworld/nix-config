@@ -2,7 +2,6 @@
   config,
   lib,
   noughtyLib,
-  pkgs,
   ...
 }:
 let
@@ -38,24 +37,19 @@ let
         )
       ];
     };
-  cloudflareSopsFile = ../../../../secrets + "/cloudflare.yaml";
-  hasCloudflareSopsFile = builtins.pathExists cloudflareSopsFile;
   gatusPort = 8741;
   # Two identical instances on different providers monitor everything and
   # each other. The emoji tells them apart in the web UI and in Telegram.
-  # Each one reuses an existing tunnel, whose token lives where it always has.
+  # Caddy serves each one on its own DNS-only hostname, so the status pages
+  # do not depend on the Cloudflare proxy.
   instances = {
     atrius = {
       emoji = "🍕";
       hostname = "gatus-atrius.wimpys.world";
-      tunnelTokenKey = "CLOUDFLARE_TUNNEL_TOKEN_GATUS";
-      tunnelTokenSopsFile = cloudflareSopsFile;
     };
     vader = {
       emoji = "🌷";
       hostname = "gatus-vader.wimpys.world";
-      tunnelTokenKey = "CLOUDFLARE_TUNNEL_TOKEN_WATCHDOG";
-      tunnelTokenSopsFile = ../../../../secrets/gatus.yaml;
     };
   };
   isGatus = noughtyLib.hostHasTag "gatus";
@@ -278,13 +272,6 @@ lib.mkIf isGatus {
   };
   sops = {
     secrets = {
-      gatus-tunnel-token = lib.mkIf hasCloudflareSopsFile {
-        group = "root";
-        key = instance.tunnelTokenKey;
-        mode = "0400";
-        owner = "root";
-        sopsFile = instance.tunnelTokenSopsFile;
-      };
       # systemd reads the environment file as root before it starts Gatus
       # as its dynamic user, so root alone needs access.
       gatus-env = {
@@ -356,44 +343,13 @@ lib.mkIf isGatus {
     };
   };
 
-  systemd.services.cloudflared-gatus = lib.mkIf hasCloudflareSopsFile {
-    description = "Cloudflare Tunnel connector for Gatus";
-    after = [ "network-online.target" ];
-    wants = [ "network-online.target" ];
-    wantedBy = [ "multi-user.target" ];
-    serviceConfig = {
-      Type = "simple";
-      ExecStart = lib.concatStringsSep " " [
-        (lib.getExe pkgs.cloudflared)
-        "tunnel"
-        "--no-autoupdate"
-        "run"
-        "--token-file"
-        config.sops.secrets.gatus-tunnel-token.path
-      ];
-      Restart = lib.mkDefault "always";
-      RestartSec = lib.mkDefault 5;
-      User = lib.mkDefault "root";
-      Group = lib.mkDefault "root";
+  networking.firewall.allowedTCPPorts = [
+    80
+    443
+  ];
 
-      # Restrict the connector to outbound access and secret reads.
-      NoNewPrivileges = true;
-      PrivateTmp = true;
-      ProtectSystem = "strict";
-      ProtectHome = true;
-      ProtectControlGroups = true;
-      ProtectKernelLogs = true;
-      ProtectKernelModules = true;
-      ProtectKernelTunables = true;
-      RestrictAddressFamilies = [
-        "AF_INET"
-        "AF_INET6"
-        "AF_UNIX"
-      ];
-    };
-  };
-
-  # Remotely-managed tunnels store published application routing in
-  # Cloudflare. cloudflare/tofu/tunnels.tf routes each instance hostname to
-  # http://localhost:8741.
+  services.caddy.virtualHosts.${instance.hostname}.extraConfig = ''
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:${toString gatusPort}
+  '';
 }

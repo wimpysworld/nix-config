@@ -14,8 +14,8 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 | Syncthing relay | malak | `syncthing-relay` | `syncthing.wimpys.world:22067` | Keys in sops | Not needed |
 | LibreChat | revan | `librechat` | `ai.wimpys.world`, Cloudflare tunnel `librechat` | MongoDB, uploads in `/var/lib/librechat` | Restic (`mongodump` and the data directory) |
 | Weave notes | revan | `weave` | `notes.wimpys.world`, Cloudflare tunnel `weave` | `~/Notes` | Syncthing |
-| Gatus 🌷 | vader | `gatus` | `gatus-vader.wimpys.world`, Cloudflare tunnel `gatus-vader` | SQLite history in `/var/lib/gatus` | Not needed |
-| Gatus 🍕 | atrius | `gatus` | `gatus-atrius.wimpys.world`, Cloudflare tunnel `gatus-atrius` | SQLite history in `/var/lib/gatus` | Not needed |
+| Gatus 🌷 | vader | `gatus` | `gatus-vader.wimpys.world`, DNS only, to Caddy | SQLite history in `/var/lib/gatus` | Not needed |
+| Gatus 🍕 | atrius | `gatus` | `gatus-atrius.wimpys.world`, DNS only, to Caddy | SQLite history in `/var/lib/gatus` | Not needed |
 | Roamgate (Herdr web terminal) | skrye, zannah | `roamgate` | `herdr-<host>.wimpys.world`, Cloudflare tunnels `herdr-<host>` | None | Not needed |
 
 ## Tailnet services

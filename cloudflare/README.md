@@ -22,7 +22,7 @@ just cloudflare-apply
 
 - **DNS:** one file for each zone in [`tofu/zones/`](tofu/zones/). Each file sets the SSL mode, turns Email Routing on where it is used, and lists every DNS record that Cloudflare does not mark read-only. Email Routing, Worker custom domains, and R2 custom domains create read-only records, and their owners manage those records.
 - **Email Routing:** [`tofu/zones.tf`](tofu/zones.tf) holds the forwarding rules. The addresses are private, so they come from the `CLOUDFLARE_EMAIL_ROUTING` sops secret, a JSON map keyed by `<zone>/<local part>`.
-- **Tunnels:** [`tofu/tunnels.tf`](tofu/tunnels.tf) holds the six tunnels and their ingress rules. Each public hostname also needs a proxied CNAME to `<tunnel id>.cfargotunnel.com` in its zone file.
+- **Tunnels:** [`tofu/tunnels.tf`](tofu/tunnels.tf) holds the four tunnels and their ingress rules. Each public hostname also needs a proxied CNAME to `<tunnel id>.cfargotunnel.com` in its zone file.
 - **R2:** [`tofu/r2.tf`](tofu/r2.tf) holds the fleet's buckets and the Owncast lifecycle and CORS rules.
 - **GoToSocial:** [`tofu/gotosocial.tf`](tofu/gotosocial.tf) holds the `wimpysworld.social` cache rules and Bot Fight Mode setting.
 
