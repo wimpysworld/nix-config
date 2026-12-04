@@ -11,7 +11,7 @@ records:
   - { type: MX, name: "*", content: "in1-smtp.messagingengine.com", priority: 10 }
   - { type: MX, name: "*", content: "in2-smtp.messagingengine.com", priority: 20 }
   - { type: SRV, name: "_autodiscover._tcp", data: { priority: 0, weight: 1, port: 443, target: "autodiscover.fastmail.com" } }
-  - { type: SRV, name: "_caldav._tcp", data: { priority: 0, weight: 0, port: 0, target: "," } }
+  - { type: SRV, name: "_caldav._tcp", data: { priority: 0, weight: 0, port: 0, target: "." } }
   - { type: SRV, name: "_caldavs._tcp", data: { priority: 0, weight: 1, port: 443, target: "caldav.fastmail.com" } }
   - { type: SRV, name: "_carddav._tcp", data: { priority: 0, weight: 0, port: 0, target: "." } }
   - { type: SRV, name: "_carddavs._tcp", data: { priority: 0, weight: 1, port: 443, target: "carddav.fastmail.com" } }
