@@ -12,7 +12,7 @@ Run Greybull Cloud compute, DNS, and domain work through the `greybull` CLI.
 
 ## Authentication
 
-The `greybull` command on workstations is a wrapper that reads `GREYBULL_API_KEY` from sops, so no login is needed. A non-empty `GREYBULL_API_KEY` in the environment overrides it. The key carries `compute:read`, `compute:create`, and `compute:write`. `compute plans` and `compute images` need no key.
+The `greybull` command on workstations is a wrapper that reads `GREYBULL_API_KEY` from sops, so no login is needed. A non-empty `GREYBULL_API_KEY` in the environment overrides it. The key carries `compute:read`, `compute:create`, and `compute:write`. DNS, domain, contact, app, site, and publishing commands need scopes that the managed key does not carry, so they exit with code 3. To run them, the user must issue a key with those scopes. `compute plans` and `compute images` need no key.
 
 ## Commands
 
