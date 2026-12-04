@@ -177,7 +177,7 @@ Note: `hasCuda` derives from `compute.acceleration`, not vendor presence. A host
 
 #### Why structured options, not tags
 
-A bare `hostHasTag "gpu"` cannot distinguish vendors. Hosts like vader have both AMD and NVIDIA GPUs. An enum list with derived booleans provides type validation: misspelling `"nvida"` in an enum produces an immediate evaluation error; misspelling it in a tag fails silently.
+A bare `hostHasTag "gpu"` cannot distinguish vendors. Hosts like sidious have both Intel and NVIDIA GPUs. An enum list with derived booleans provides type validation: misspelling `"nvida"` in an enum produces an immediate evaluation error; misspelling it in a tag fails silently.
 
 ### `noughty.host.network` - Network hardware
 
@@ -211,25 +211,14 @@ The registry does not arrange displays. In a Wayland session, kanshi applies the
 Example:
 
 ```toml
-# lib/registry-systems.toml (vader entry)
-[[vader.displays]]
+# lib/registry-systems.toml (zannah entry)
+[[zannah.displays]]
 output     = "DP-1"
-width      = 2560
-height     = 2880
+width      = 3440
+height     = 1440
+refresh    = 100
 primary    = true
-workspaces = [1, 2, 7, 8, 9]
-
-[[vader.displays]]
-output     = "DP-2"
-width      = 2560
-height     = 2880
-workspaces = [3, 4, 5, 6]
-
-[[vader.displays]]
-output     = "DP-3"
-width      = 1920
-height     = 1080
-workspaces = [10]
+workspaces = [1, 2, 3, 4, 5, 6, 7, 8]
 ```
 
 ### `noughty.host.display` - Derived display shortcuts (read-only)
@@ -356,7 +345,7 @@ All helpers are accessed as `noughtyLib.<name>` in any module. `noughtyLib` is i
 |--------|-----------|-------------|
 | `isUser` | `[str] -> bool` | Current user is in the list. |
 | `isHost` | `[str] -> bool` | Current host is in the list. |
-| `hostNameCapitalised` | `str` | Hostname with first letter capitalised (e.g. `"vader"` -> `"Vader"`). |
+| `hostNameCapitalised` | `str` | Hostname with first letter capitalised (e.g. `"zannah"` -> `"Zannah"`). |
 | `hostHasTag` | `str -> bool` | Host has the given tag. |
 | `userHasTag` | `str -> bool` | User has the given tag. |
 | `hostHasTags` | `[str] -> bool` | Host has *all* listed tags. |
@@ -553,27 +542,30 @@ The `noughty` command is a shell script wrapped via `writeShellApplication` that
 ```
   nøughty facts
 
-  Host         vader
+  Host         zannah
   Kind         computer
   OS           linux (x86_64-linux)
   Form         desktop
   Desktop      mango
-  GPU          amd, nvidia
-  Compute      nvidia (16GB) [cuda]
-  Tags         studio, streamdeck, pci-hdmi-capture, inference
+  GPU          amd
+  Compute      amd (96GB unified) [vulkan]
+  Tags         studio, podcast, davinci, gamedev, streamdeck, pci-hdmi-capture, inference, reframe, scrutiny, dropbox, borgbackup, strix-halo, handy, lan-mouse, moltis, roamgate
 
   User         martin
+  User tags    developer
   Tailnet      drongo-gamma.ts.net
 
-  Displays     DP-1, DP-2, DP-3
-  Primary      DP-1 (2560x2880)
+  Display      DP-1 (3440x1440)
+
+  Keyboard     gb
+  Locale       en_GB.UTF-8
 
   Flags        workstation, linux
 ```
 
 ### How it works
 
-The `default.nix` wrapper reads `config.noughty.*` at build time and prepends shell variable assignments (e.g. `NOUGHTY_HOST_NAME="vader"`) to the script source. The shell script then uses these variables to format output and drive subcommands. No runtime evaluation of Nix expressions is needed.
+The `default.nix` wrapper reads `config.noughty.*` at build time and prepends shell variable assignments (e.g. `NOUGHTY_HOST_NAME="zannah"`) to the script source. The shell script then uses these variables to format output and drive subcommands. No runtime evaluation of Nix expressions is needed.
 
 ## What stays as specialArgs
 
