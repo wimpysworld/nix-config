@@ -1,6 +1,6 @@
 # GoToSocial
 
-This module runs the [GoToSocial](https://gotosocial.org/) instance for `wimpysworld.social` on `malak`, and prepares `cognus` as its migration target.
+This module runs the [GoToSocial](https://gotosocial.org/) instance for `wimpysworld.social` on the host with the `gotosocial` tag, currently `malak`. To move the instance, move the tag in `lib/registry-systems.toml`.
 
 ## Services
 
