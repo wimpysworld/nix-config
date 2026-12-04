@@ -42,6 +42,7 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 | revan | Server | Home server: AI, media, notes, IRC, PostgreSQL, MongoDB, dashboard, and Gatus watchdog |
 | maul | Server | Inference |
 | atrius | Server | External VPS for the primary Gatus |
+| vader | Server | External VPS, with no services yet |
 | cognus | Server | Test VPS, with no services |
 | skrye, zannah | Workstations | Studio workstations with inference, ReFrame, Roamgate, Moltis, and Borg backups |
 | bane, ravi, felkor, shaa, sidious, tanis | Workstations | Laptops |
