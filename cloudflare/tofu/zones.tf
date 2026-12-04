@@ -65,6 +65,15 @@ resource "cloudflare_email_routing_settings" "zone" {
   zone_id  = each.value.zone_id
 }
 
+# Add Email Routing's managed MX and DKIM records to a zone that moved to it
+# from another mail provider. Zones set up in the dashboard already have them.
+# The old provider's MX records must go first, so depend on the DNS records.
+resource "cloudflare_email_routing_dns" "zone" {
+  for_each   = { for zone, cfg in local.zones : zone => cfg if try(cfg.email_routing_dns, false) }
+  zone_id    = each.value.zone_id
+  depends_on = [cloudflare_dns_record.record]
+}
+
 # A zone whose aliases need more than one recipient sends all mail to an Email
 # Worker, because an Email Routing rule forwards to one destination only.
 resource "cloudflare_email_routing_catch_all" "worker" {
