@@ -26,18 +26,13 @@ let
 in
 {
   options.services.privateMatrix = {
-    enable = lib.mkEnableOption "the private Matrix server on Malak";
+    enable = lib.mkEnableOption "the private Matrix server" // {
+      default = noughtyLib.hostHasTag "matrix";
+    };
   };
 
   config = lib.mkIf cfg.enable {
-    assertions = [
-      {
-        assertion = noughtyLib.isHost [ "malak" ];
-        message = "services.privateMatrix is restricted to Malak.";
-      }
-    ];
-
-    nix.settings = lib.mkIf (noughtyLib.isHost [ "malak" ]) {
+    nix.settings = {
       extra-substituters = [ "https://cache.tuwunel.chat" ];
       extra-trusted-public-keys = [
         "cache.tuwunel.chat-1:ZafUaXiRMozDa9N2SWim6EdzH0EEjWjwfvlTxXvcjLA="

@@ -7,7 +7,7 @@
 let
   network = import ../../../../lib/syncthing-network.nix;
 in
-lib.mkIf (noughtyLib.isHost [ "malak" ]) {
+lib.mkIf (noughtyLib.hostHasTag "syncthing-discovery") {
   systemd.services.syncthing-discovery = {
     description = "Syncthing discovery service";
     wantedBy = [ "multi-user.target" ];
