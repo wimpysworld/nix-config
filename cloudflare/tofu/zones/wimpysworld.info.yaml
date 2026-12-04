@@ -1,0 +1,9 @@
+# wimpysworld.info
+zone_id: 8465d11577cafbce05906e5422fce3e0
+ssl: strict
+email_routing: true
+records:
+  - { type: AAAA, name: "@", content: "100::", proxied: true }
+  - { type: TXT, name: "@", content: "\"v=spf1 include:_spf.mx.cloudflare.net ~all\"" }
+  - { type: TXT, name: "_dmarc", content: "\"v=DMARC1;  p=none; rua=mailto:60a14359dea948248661d1a64cb3eee7@dmarc-reports.cloudflare.net\"" }
+  - { type: CNAME, name: "www", content: "wimpysworld.info", proxied: true }

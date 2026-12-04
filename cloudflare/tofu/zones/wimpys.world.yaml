@@ -1,0 +1,41 @@
+# wimpys.world
+zone_id: 0d4eb01a999804fb05ea15daf74d3387
+ssl: strict
+email_routing: true
+records:
+  - { type: TXT, name: "@", content: "\"v=spf1 include:spf.mailjet.com include:_spf.mx.cloudflare.net ~all\"" }
+  - { type: TXT, name: "_atproto", content: "\"did=did:plc:55tygoxysqptp3bqsbuonm5l\"", comment: "BlueSky" }
+  - { type: TXT, name: "_dmarc", content: "\"v=DMARC1;  p=none; rua=mailto:5109bd021da3486983c5afec1e205efd@dmarc-reports.cloudflare.net\"" }
+  - { type: CNAME, name: "ai", content: "1efaa599-51f7-4825-b2fa-3df1233883e6.cfargotunnel.com", proxied: true }
+  - { type: CNAME, name: "auth-skrye", content: "070f7266-acd1-445c-9128-90ebda04a95e.cfargotunnel.com", proxied: true }
+  - { type: CNAME, name: "auth-zannah", content: "2fc365ae-359c-46fa-9f02-301946b8db15.cfargotunnel.com", proxied: true }
+  - { type: A, name: "cognus", content: "46.226.106.122" }
+  - { type: AAAA, name: "cognus", content: "2001:4b98:dc0:43:f816:3eff:fe14:b300" }
+  - { type: CNAME, name: "deb-get", content: "wimpysworld.github.io" }
+  - { type: CNAME, name: "extralife", content: "wimpysworld.github.io" }
+  - { type: CNAME, name: "gatus", content: "e0f2ab9d-a026-4d56-ab47-897801aa720c.cfargotunnel.com", proxied: true }
+  - { type: CNAME, name: "glyph-party", content: "wimpysworld.github.io" }
+  - { type: CNAME, name: "herdr-skrye", content: "070f7266-acd1-445c-9128-90ebda04a95e.cfargotunnel.com", proxied: true }
+  - { type: CNAME, name: "herdr-zannah", content: "2fc365ae-359c-46fa-9f02-301946b8db15.cfargotunnel.com", proxied: true }
+  - { type: CNAME, name: "hue-jackman", content: "wimpysworld.github.io" }
+  - { type: CNAME, name: "ia-get", content: "wimpysworld.github.io" }
+  - { type: AAAA, name: "links", content: "100::", proxied: true, comment: "Redirect to wimpys.world/#links" }
+  - { type: TXT, name: "mailjet._09b01a0f", content: "\"09b01a0f10d68b3a8e4f9dc77f4079eb\"", comment: "Mailjet validation" }
+  - { type: TXT, name: "mailjet._domainkey", content: "\"k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArLU1RMsOI/L2e9kCQF4IKOYOsZBu508LIiD1XddKB8Em8yp6gsXYAYboOf+XBorNyrAtRb8ELov0fMwSGUw6mK4NrEenRzttr+piSVRZb9gmxA4Rss74faBN0gYHR7IXnYjPu4UuKaGkRRxYYyeJR5NEJH8XNq/ONDH1s8swsv7jEo2cebjyyQ0e8jxnnn2RTuL11Lb6ph\" \"C9be2ZG+oN+p5DLVrYc3D1tPZL983nEax77M0VWquanrjJGVd65RWfbZYXq8cRrH/DDugET25eGchN09jvT/e0+cZMSGwIu1hEmTIXvow/kyHnP6MN8uuAVGfY5UKgTYNBS/g85XJd/QIDAQAB\"", comment: "Mailjet DKIM" }
+  - { type: A, name: "malak", content: "116.202.241.253" }
+  - { type: AAAA, name: "malak", content: "2a01:4f8:241:3f6d::1" }
+  - { type: A, name: "matrix", content: "116.202.241.253" }
+  - { type: CNAME, name: "nix-config", content: "wimpysworld.github.io" }
+  - { type: CNAME, name: "notes", content: "49acf03b-9085-4d78-a60c-154b54d02406.cfargotunnel.com", proxied: true }
+  - { type: CNAME, name: "nothing-but-nix", content: "wimpysworld.github.io" }
+  - { type: CNAME, name: "nyala", content: "wimpysworld.github.io" }
+  - { type: CNAME, name: "quickemu", content: "quickemu-project.github.io" }
+  - { type: CNAME, name: "sidra", content: "wimpysworld.github.io" }
+  - { type: CNAME, name: "stream-sprout", content: "wimpysworld.github.io" }
+  - { type: A, name: "syncthing", content: "116.202.241.253" }
+  - { type: AAAA, name: "syncthing", content: "2a01:4f8:241:3f6d::1" }
+  - { type: CNAME, name: "tailor", content: "wimpysworld.github.io" }
+  - { type: CNAME, name: "vectorator", content: "wimpysworld.github.io" }
+  - { type: CNAME, name: "watchdog", content: "44b4cb55-0599-4992-93a3-d9f58a64fc84.cfargotunnel.com", proxied: true, comment: "Gatus watchdog on revan" }
+  - { type: CNAME, name: "wonkey", content: "wimpysworld.github.io" }
+  - { type: AAAA, name: "www", content: "100::", proxied: true, comment: "Proxied originless record for www.wimpys.world -> wimpys.world Redirect Rule" }

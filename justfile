@@ -975,12 +975,25 @@ deploy-ip-worker dry_run="false":
     fi
     wrangler "${args[@]}"
 
-# Diff and apply the wimpysworld.social Cloudflare rules after confirmation
-gotosocial-cloudflare:
+# Show the Cloudflare changes that OpenTofu would make
+cloudflare-plan: (_cloudflare-tofu "plan")
+
+# Apply the Cloudflare configuration with OpenTofu, after confirmation
+cloudflare-apply: (_cloudflare-tofu "apply")
+
+_cloudflare-tofu action:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
-        CLOUDFLARE_API_TOKEN=$(< "${XDG_CONFIG_HOME:-$HOME/.config}/sops-nix/secrets/CLOUDFLARE_API_TOKEN")
-        export CLOUDFLARE_API_TOKEN
-    fi
-    nix run "path:$PWD#gotosocial-cloudflare" -- nixos/_mixins/server/gotosocial/cloudflare
+    secrets="${XDG_CONFIG_HOME:-$HOME/.config}/sops-nix/secrets"
+    read_secret() { tr -d '\n' < "${secrets}/$1"; }
+    export CLOUDFLARE_API_TOKEN TF_VAR_account_id TF_VAR_state_passphrase TF_VAR_email_routing_rules
+    export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+    CLOUDFLARE_API_TOKEN=$(read_secret CLOUDFLARE_API_TOKEN)
+    TF_VAR_account_id=$(read_secret CLOUDFLARE_ACCOUNT_ID)
+    TF_VAR_state_passphrase=$(read_secret TOFU_STATE_PASSPHRASE)
+    TF_VAR_email_routing_rules=$(< "${secrets}/CLOUDFLARE_EMAIL_ROUTING")
+    AWS_ACCESS_KEY_ID=$(read_secret TOFU_R2_ACCESS_KEY_ID)
+    AWS_SECRET_ACCESS_KEY=$(read_secret TOFU_R2_SECRET_ACCESS_KEY)
+    cd cloudflare/tofu
+    tofu init -input=false >/dev/null
+    tofu {{ action }}

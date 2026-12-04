@@ -1,0 +1,17 @@
+# flexion.org
+zone_id: 07fbf9d53a49211327befbc86abe0f64
+ssl: strict
+records:
+  - { type: AAAA, name: "@", content: "100::", proxied: true }
+  - { type: MX, name: "@", content: "in1-smtp.messagingengine.com", priority: 10 }
+  - { type: MX, name: "@", content: "in2-smtp.messagingengine.com", priority: 10 }
+  - { type: TXT, name: "@", content: "\"google-site-verification=oSGrDmNWW3aViXF0M_B3-4_GUe1khRlNe8Czg0cuCd0\"" }
+  - { type: TXT, name: "@", content: "\"keybase-site-verification=6Bfjushx_o0dW0-CtP0obvtIVR0wIE_8U4n23d29q5Q\"" }
+  - { type: TXT, name: "@", content: "\"v=spf1 include:spf.messagingengine.com ~all\"" }
+  - { type: MX, name: "*", content: "in1-smtp.messagingengine.com", priority: 10 }
+  - { type: MX, name: "*", content: "in2-smtp.messagingengine.com", priority: 20 }
+  - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=quarantine; rua=mailto:8423f32b9db54d4b991d84471af520b9@dmarc-reports.cloudflare.net\"" }
+  - { type: CNAME, name: "fm1._domainkey", content: "fm1.flexion.org.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm2._domainkey", content: "fm2.flexion.org.dkim.fmhosted.com" }
+  - { type: CNAME, name: "fm3._domainkey", content: "fm3.flexion.org.dkim.fmhosted.com" }
+  - { type: CNAME, name: "www", content: "flexion.org", proxied: true }

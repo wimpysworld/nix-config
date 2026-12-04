@@ -1,7 +1,0 @@
-{
-  "type": "CNAME",
-  "name": "app.wimpysworld.social",
-  "content": "wimpysworld.social",
-  "proxied": true,
-  "ttl": 1
-}
