@@ -1,256 +1,67 @@
-# GoToSocial Backup Script
+# GoToSocial
 
-A comprehensive backup script for [GoToSocial](https://gotosocial.org/) instances that handles data export, SQLite database backup, and local-only media file backup with incremental storage using hardlinks.
+This module runs the [GoToSocial](https://gotosocial.org/) instance for `wimpysworld.social` on `malak`, and prepares `cognus` as its migration target.
 
-## Features
+## Services
 
-- Complete instance backup including:
-  - GoToSocial data export
-  - SQLite database backup with integrity checking
-  - Media files backup (attachments and emoji)
-- Incremental backups using hardlinks to save space
-- Configurable retention period
-- Automatic log rotation
-- Verification of backup integrity
-- Support for both NixOS and traditional Linux distributions
+- GoToSocial listens on `127.0.0.1:8282` and uses SQLite in WAL mode at `/var/lib/gotosocial/database.sqlite`.
+- Media lives in the `wimpysworld-gotosocial` R2 bucket, and clients fetch it from `https://media.wimpysworld.social`.
+- Caddy proxies `wimpysworld.social`, redirects `www.` to the apex domain, and blocks the `/livez` and `/readyz` health checks from the public.
+- Caddy serves the [Phanpy](https://github.com/cheeaun/phanpy) web client from the Nix store on `app.wimpysworld.social`. The `phanpy` package in `pkgs/phanpy/` installs the prebuilt release, and the freshener workflow keeps it current.
+- Caddy trusts only Cloudflare as a proxy and sends the visitor IP in `X-Forwarded-For`, so GoToSocial rate limits each client rather than each Cloudflare edge.
 
-## Requirements
+## Retention
 
-- Bash
-- SQLite3
-- rsync
-- GoToSocial instance
-- Root access
+| Setting | Value | Effect |
+| --- | --- | --- |
+| `statuses-cleanup-remote-older-than` | `4 months` | Every Sunday at 01:00, GoToSocial deletes remote threads older than 4 months that have no local post, reply, boost, favourite, or bookmark. |
+| `media-remote-cache-duration` | `14 days` | The daily media cleanup removes remote media older than 14 days from R2. GoToSocial fetches it again on demand. |
+| `instance-expose-public-timeline` | `false` | The public timeline API needs a signed-in account. |
 
-## Installation
+SQLite does not return free pages to the disk on its own. After a large prune, reclaim the space with a manual `VACUUM`:
 
-1. Download the script:
-```bash
-curl -O https://raw.githubusercontent.com/wimpysworld/nix-config/main/nixos/_mixins/services/gotosocial/gotosocial-backup.sh
+```sh
+sudo systemctl stop gotosocial
+sudo gotosocial-admin statuses prune remote
+nix shell nixpkgs#sqlite
+sudo -u gotosocial "$(command -v sqlite3)" /var/lib/gotosocial/database.sqlite 'VACUUM; ANALYZE;'
+sudo systemctl start gotosocial
 ```
 
-2. Make it executable:
-```bash
-chmod 700 backup-gotosocial.sh
-chown root:root backup-gotosocial.sh
+`VACUUM` needs free disk space of about twice the database size. `statuses prune remote` has no dry run, and it deletes on the first run.
+
+To remove expired remote media from R2 at once, run the media prune. Its `--dry-run` defaults to true:
+
+```sh
+sudo gotosocial-admin media prune remote
+sudo gotosocial-admin media prune remote --dry-run=false
 ```
 
-## Configuration
+## Cloudflare
 
-The script can be configured by editing the following variables at the top of the file:
+The `cloudflare/` directory records the Cloudflare configuration for the zone as JSON:
 
-```bash
-# Root directory for backups
-BACKUP_ROOT="/mnt/data/backup/gotosocial"
-# Path to GoToSocial configuration file
-GTS_CONFIG="/etc/gotosocial/config.yaml"
-# Path to the GoToSocial SQLite database
-GTS_DB="/var/lib/gotosocial/database.sqlite"
-# Retention period in days
-RETENTION_DAYS=28
+- `cache-rules.json` caches the ActivityPub public keys (`/users/*/main-key`) and the discovery endpoints (webfinger, host-meta, and nodeinfo) at the edge.
+- `dns-app.json` is the proxied `app` CNAME for Phanpy.
+- `bot-management.json` turns Bot Fight Mode off, because it blocks federation traffic and the Free plan cannot skip it.
+
+To apply a change, edit the JSON and run the recipe. It shows a diff against the live zone and asks for confirmation:
+
+```sh
+just gotosocial-cloudflare
 ```
 
-### Additional Configuration Options
+The recipe reads `CLOUDFLARE_API_TOKEN` from `~/.config/sops-nix/secrets/CLOUDFLARE_API_TOKEN` when the variable is unset.
 
-The script also maintains a log file that is automatically rotated.
-You can adjust the number of lines kept in the log by modifying:
+## Backups
 
-```bash
-LOGLINES=4096
-```
+- `noughty.backups.sqlite` stages a `VACUUM INTO` copy of the database and a `gotosocial-admin export` at 03:00 each day for Restic.
+- The `gotosocial-media-backup` timer copies local-only persistent media to R2 and IDrive e2 at 04:00 each day.
 
-## Distribution-specific Notes
+## Secrets
 
-### NixOS
+`secrets/gotosocial.yaml` holds the S3 credentials, which sops renders to `/mnt/data/gotosocial/secrets.env`. A drop-in gives the same environment file to the transient `gotosocial-admin` unit, so the admin commands can reach R2.
 
-On NixOS, the script automatically detects and uses the `gotosocial-admin` helper script if it's available at `/run/current-system/sw/bin/gotosocial-admin`. No additional configuration is needed.
+## Migration to cognus
 
-### Traditional Linux Distributions
-
-On traditional Linux distributions, the script requires the `gotosocial` binary to be in the system PATH and uses the specified configuration file path (`GTS_CONFIG`).
-
-## Usage
-
-### Manual Execution
-
-Run the script as root:
-
-```bash
-sudo ./backup-gotosocial.sh
-```
-
-[Previous sections remain the same until "Automated Backups"]
-
-## Automated Backups
-
-### Using Cron
-
-Add to root's crontab for automated backups:
-
-```bash
-sudo crontab -e
-```
-
-Add a line for hourly backups:
-
-```bash
-0 * * * * /path/to/backup-gotosocial.sh
-```
-
-### Using systemd Timer
-
-For systems using systemd, you can create a timer unit to schedule backups.
-This provides better logging and monitoring capabilities compared to cron.
-
-1. Create the service unit file at `/etc/systemd/system/gotosocial-backup.service`:
-
-```ini
-[Unit]
-Description=GoToSocial Backup Service
-After=network.target
-
-[Service]
-Type=oneshot
-ExecStart=/path/to/backup-gotosocial.sh
-User=root
-Group=root
-
-# Security settings
-ProtectSystem=strict
-ProtectHome=read-only
-PrivateTmp=true
-NoNewPrivileges=true
-ReadWritePaths=/mnt/data/backup/gotosocial /var/lib/gotosocial /tmp
-
-[Install]
-WantedBy=multi-user.target
-```
-
-2. Create the timer unit file at `/etc/systemd/system/gotosocial-backup.timer`:
-
-```ini
-[Unit]
-Description=Run GoToSocial Backup hourly
-
-[Timer]
-OnCalendar=hourly
-RandomizedDelaySec=300
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-```
-
-3. Enable and start the timer:
-
-```bash
-# Reload systemd to recognize new units
-sudo systemctl daemon-reload
-
-# Enable timer to run at boot
-sudo systemctl enable gotosocial-backup.timer
-
-# Start the timer
-sudo systemctl start gotosocial-backup.timer
-```
-
-4. Verify the timer is active:
-
-```bash
-# Check timer status
-sudo systemctl status gotosocial-backup.timer
-
-# List all timers
-sudo systemctl list-timers
-```
-
-5. Monitor backup execution:
-
-```bash
-# View service logs
-sudo journalctl -u gotosocial-backup.service
-
-# Follow logs in real-time
-sudo journalctl -u gotosocial-backup.service -f
-```
-
-The systemd timer configuration includes:
-- Random delay of up to 5 minutes to prevent exact-hour execution
-- Persistent timing to catch up on missed backups after system downtime
-- Security hardening through systemd service restrictions
-- Proper logging integration with journald
-- Read-only access to most of the filesystem
-- Explicit write access only to required paths
-
-## Backup Structure
-
-The script creates timestamped backup directories:
-
-```
-/mnt/data/backup/gotosocial/
-├── 20241113_180102
-   │  ├── database.sqlite.gz
-   │  ├── export.json.gz
-   │  └── mnt
-   │     └── data
-   │        └── gotosocial
-   │           └── storage
-   │              ├── 01CCJ5GQF7A2KXVDPQ9Q9X23Q2
-   │              │  └── attachment
-   │              │     └── original
-   │              │        ├── 01JCF13JSSDJ0H8E9CWFFW2GVZ.png
-   │              │        └── 01JCF13K0R2HJDZWTPWGRNAPZ2.jpeg
-   │              ├── 01H7KYSZYN26CWTKT9JNKSZ2XB
-   │              │  ├── attachment
-   │              │  │  └── original
-   │              │  │     └── 01JCF1V56JDJ3SW03V82PFSQ37.png
-   │              │  └── emoji
-   │              │     └── original
-   │              │        └── 01JCJPE20Z1EYX3RTFBVTMM8JB.png
-   │              └── 01NATX9MGDJF8ESH0Q4TD5VAV7
-   │                 └── attachment
-   │                    └── original
-   │                       ├── 01JCF2RK21FM491KRKSFTBFXWD.png
-   │                       └── 01JCF2X4KN3032X5ZHRZ94H5MQ.png
-   ├── backup.log
-   └── latest -> /mnt/data/backup/gotosocial/20241113_180102
-```
-
-Each backup includes:
-- Compressed SQLite database backup (`database.sqlite.gz`)
-- Compressed GoToSocial export (`export.json.gz`)
-- Media files (attachments and emoji) with preserved directory structure
-- A `latest` symlink pointing to the most recent successful backup
-
-## Log File
-
-The script maintains a log file at `$BACKUP_ROOT/backup.log`.
-The log is automatically rotated to keep the most recent 4096 lines by default.
-
-## Backup Retention
-
-The script maintains backups according to these rules:
-1. Keeps all backups from the current day
-2. Keeps all backups newer than the retention period
-3. Removes backups that are both:
-   - Older than the retention period
-   - Not from the current day
-
-## Error Handling
-
-The script includes comprehensive error checking:
-- Verifies root access
-- Checks for required tools
-- Validates database accessibility
-- Performs SQLite integrity checks
-- Verifies backup completeness
-- Cleans up temporary files on exit
-
-## Security
-
-The script:
-- Requires root privileges
-- Sets secure permissions (700) on backup directories
-- Sets secure permissions (600) on log files
-- Uses temporary files securely
-- Cleans up temporary files automatically
+On `cognus`, the database will live on a dedicated volume mounted at `/var/lib/gotosocial`. The module makes the service wait for that mount, so it never writes the database to the root disk. GoToSocial is not enabled on `cognus` yet.
