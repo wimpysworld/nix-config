@@ -15,7 +15,7 @@ The shared [MCP registry](../../agentic/mcp/README.md#cloudflare-api) configures
 
 ## Credentials
 
-`secrets/cloudflare.yaml` contains the encrypted credentials. This module declares only `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as runtime SOPS secrets with mode `0400`.
+`secrets/cloudflare.yaml` contains the encrypted credentials. This module declares `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as runtime SOPS secrets with mode `0400`. It also declares `CLOUDFLARE_EMAIL_ROUTING` from `secrets/cloudflare-email-routing.yaml`, the Email Routing rules that `just cloudflare-plan` reads. That file is separate because the rules hold private forwarding addresses.
 The three R2 keys remain encrypted in that file and are not materialised until a consumer exists.
 
 | Key | Runtime use |
