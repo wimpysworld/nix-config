@@ -7,6 +7,8 @@ records:
   - { type: TXT, name: "_atproto", content: "\"did=did:plc:55tygoxysqptp3bqsbuonm5l\"", comment: "BlueSky" }
   - { type: TXT, name: "_dmarc", content: "\"v=DMARC1;  p=none; rua=mailto:5109bd021da3486983c5afec1e205efd@dmarc-reports.cloudflare.net\"" }
   - { type: CNAME, name: "ai", content: "1efaa599-51f7-4825-b2fa-3df1233883e6.cfargotunnel.com", proxied: true }
+  - { type: A, name: "atrius", content: "144.225.80.73" }
+  - { type: AAAA, name: "atrius", content: "2602:f41f:10:1040:171f:ad3:8b65:29a9" }
   - { type: CNAME, name: "auth-skrye", content: "070f7266-acd1-445c-9128-90ebda04a95e.cfargotunnel.com", proxied: true }
   - { type: CNAME, name: "auth-zannah", content: "2fc365ae-359c-46fa-9f02-301946b8db15.cfargotunnel.com", proxied: true }
   - { type: A, name: "cognus", content: "46.226.106.122" }
