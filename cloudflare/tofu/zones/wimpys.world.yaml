@@ -15,7 +15,8 @@ records:
   - { type: AAAA, name: "cognus", content: "2001:4b98:dc0:43:f816:3eff:fe14:b300" }
   - { type: CNAME, name: "deb-get", content: "wimpysworld.github.io" }
   - { type: CNAME, name: "extralife", content: "wimpysworld.github.io" }
-  - { type: CNAME, name: "gatus", content: "e0f2ab9d-a026-4d56-ab47-897801aa720c.cfargotunnel.com", proxied: true }
+  - { type: CNAME, name: "gatus-atrius", content: "e0f2ab9d-a026-4d56-ab47-897801aa720c.cfargotunnel.com", proxied: true, comment: "Gatus on atrius" }
+  - { type: CNAME, name: "gatus-vader", content: "44b4cb55-0599-4992-93a3-d9f58a64fc84.cfargotunnel.com", proxied: true, comment: "Gatus on vader" }
   - { type: CNAME, name: "glyph-party", content: "wimpysworld.github.io" }
   - { type: CNAME, name: "herdr-skrye", content: "070f7266-acd1-445c-9128-90ebda04a95e.cfargotunnel.com", proxied: true }
   - { type: CNAME, name: "herdr-zannah", content: "2fc365ae-359c-46fa-9f02-301946b8db15.cfargotunnel.com", proxied: true }
@@ -40,6 +41,5 @@ records:
   - { type: A, name: "vader", content: "157.173.75.88" }
   - { type: AAAA, name: "vader", content: "2001:678:d64:555:45:0:69:9673" }
   - { type: CNAME, name: "vectorator", content: "wimpysworld.github.io" }
-  - { type: CNAME, name: "watchdog", content: "44b4cb55-0599-4992-93a3-d9f58a64fc84.cfargotunnel.com", proxied: true, comment: "Gatus watchdog on revan" }
   - { type: CNAME, name: "wonkey", content: "wimpysworld.github.io" }
   - { type: AAAA, name: "www", content: "100::", proxied: true, comment: "Proxied originless record for www.wimpys.world -> wimpys.world Redirect Rule" }

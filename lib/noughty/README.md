@@ -324,7 +324,7 @@ Tags are freeform `listOf str`. The canonical vocabulary is documented in a comm
   - `studio`, `davinci`, `gamedev`, `streamdeck`
   - `pci-hdmi-capture`, `thinkpad`, `cg`, `steamdeck`, `wsl`, `generic-linux`
   - `iso`, `reframe`, `inference`, `scrutiny`, `dropbox`
-  - `borgbackup`, `fprintd`, `strix-halo`, `gatus`, `gatus-watchdog`, `irc-bouncer`, `handy`
+  - `borgbackup`, `fprintd`, `strix-halo`, `gatus`, `irc-bouncer`, `handy`
 - **User tags:** `developer`, `admin`, `family`
 
 The `wsl`, `steamdeck` and `generic-linux` tags mark home-only Linux entries: they get a Home Manager configuration but no NixOS configuration, and `host.is.nixos` is `false`. Use `generic-linux` for a distribution such as Ubuntu with a Home Manager desktop.

@@ -22,15 +22,14 @@ let
   };
   # Alert on every endpoint. The certificate and domain checks run every
   # 3h, so they alert on the first failure instead of after 9h.
-  withTelegramAlert =
+  withAlert =
     endpoint:
     endpoint
     // {
       alerts = [
         (
           {
-            type = "telegram";
-            description = "Reported by ${host.name}";
+            type = "custom";
           }
           // lib.optionalAttrs (endpoint.interval == "3h") {
             failure-threshold = 1;
@@ -42,30 +41,38 @@ let
   cloudflareSopsFile = ../../../../secrets + "/cloudflare.yaml";
   hasCloudflareSopsFile = builtins.pathExists cloudflareSopsFile;
   gatusPort = 8741;
-  # The primary instance monitors everything. The watchdog instance only
-  # checks that the primary instance is up.
-  isPrimary = noughtyLib.hostHasTag "gatus";
-  isWatchdog = noughtyLib.hostHasTag "gatus-watchdog";
-  tunnelTokenSecret =
-    if isPrimary then "CLOUDFLARE_TUNNEL_TOKEN_GATUS" else "CLOUDFLARE_TUNNEL_TOKEN_WATCHDOG";
-  # The primary token lives with the other tunnel tokens. The watchdog
-  # token lives with the Gatus secrets.
-  tunnelTokenSopsFile = if isPrimary then cloudflareSopsFile else ../../../../secrets/gatus.yaml;
-  watchdogEndpoints = [
-    {
-      name = "Gatus";
-      group = "Monitoring & Infrastructure";
-      url = "https://gatus.wimpys.world";
-      interval = "1m";
-      conditions = [
-        "[STATUS] == 200"
-        "[CERTIFICATE_EXPIRATION] > 48h"
-      ];
-    }
-  ];
-  # Check only public URLs and tailnet reachability. The primary instance
-  # does not check the internal services on revan.
-  primaryEndpoints = [
+  # Two identical instances on different providers monitor everything and
+  # each other. The emoji tells them apart in the web UI and in Telegram.
+  # Each one reuses an existing tunnel, whose token lives where it always has.
+  instances = {
+    atrius = {
+      emoji = "🍕";
+      hostname = "gatus-atrius.wimpys.world";
+      tunnelTokenKey = "CLOUDFLARE_TUNNEL_TOKEN_GATUS";
+      tunnelTokenSopsFile = cloudflareSopsFile;
+    };
+    vader = {
+      emoji = "🌷";
+      hostname = "gatus-vader.wimpys.world";
+      tunnelTokenKey = "CLOUDFLARE_TUNNEL_TOKEN_WATCHDOG";
+      tunnelTokenSopsFile = ../../../../secrets/gatus.yaml;
+    };
+  };
+  isGatus = noughtyLib.hostHasTag "gatus";
+  instance = instances.${host.name} or null;
+  gatusEndpoint = name: {
+    name = "Gatus ${instances.${name}.emoji}";
+    group = "Monitoring & Infrastructure";
+    url = "https://${instances.${name}.hostname}";
+    interval = "1m";
+    conditions = [
+      "[STATUS] == 200"
+      "[CERTIFICATE_EXPIRATION] > 48h"
+    ];
+  };
+  # Check only public URLs and tailnet reachability, not the internal
+  # services on revan.
+  endpoints = [
     {
       name = "Fibre Router";
       group = "Monitoring & Infrastructure";
@@ -76,16 +83,21 @@ let
         "[RESPONSE_TIME] < 300"
       ];
     }
+    # The office router is reachable only over the tailnet, so the path
+    # from either VPS makes response time a poor signal.
     {
-      name = "Gatus";
+      name = "Lodge Router";
       group = "Monitoring & Infrastructure";
-      url = "https://gatus.wimpys.world";
+      url = "icmp://router-lodge.${tailNet}";
       interval = "1m";
+      ui.hide-hostname = true;
       conditions = [
-        "[STATUS] == 200"
-        "[CERTIFICATE_EXPIRATION] > 48h"
+        "[CONNECTED] == true"
       ];
     }
+  ]
+  ++ map gatusEndpoint (builtins.attrNames instances)
+  ++ [
     {
       name = "The Cauldron (Matrix)";
       group = "Social & Websites";
@@ -128,13 +140,24 @@ let
       ];
     }
     {
-      name = "Linux Matters";
-      group = "Social & Websites";
+      name = "Website";
+      group = "Linux Matters";
       url = "https://linuxmatters.sh";
       interval = "1m";
       conditions = [
         "[STATUS] == 200"
         "[BODY] == pat(*New episode every fortnight*)"
+        "[CERTIFICATE_EXPIRATION] > 48h"
+      ];
+    }
+    {
+      name = "Video";
+      group = "Linux Matters";
+      url = "https://video.linuxmatters.net";
+      interval = "1m";
+      conditions = [
+        "[STATUS] == 200"
+        "[BODY] == pat(*<title>Linux Matters</title>*)"
         "[CERTIFICATE_EXPIRATION] > 48h"
       ];
     }
@@ -171,11 +194,13 @@ let
         "[CERTIFICATE_EXPIRATION] > 48h"
       ];
     }
+    (tailnetPing "atrius")
     (tailnetPing "cognus")
     (tailnetPing "malak")
     (tailnetPing "revan")
     (tailnetPing "skrye")
     (tailnetPing "traya")
+    (tailnetPing "vader")
     (tailnetPing "zannah")
     {
       name = "wimpys.world";
@@ -239,11 +264,11 @@ let
     }
   ];
 in
-lib.mkIf (isPrimary || isWatchdog) {
+lib.mkIf isGatus {
   assertions = [
     {
-      assertion = !(isPrimary && isWatchdog);
-      message = "${host.name} has both the gatus and gatus-watchdog tags. Use one of them.";
+      assertion = instance != null;
+      message = "${host.name} has the gatus tag but no entry in the Gatus instances in nixos/_mixins/server/gatus/default.nix.";
     }
   ];
   environment = {
@@ -253,12 +278,12 @@ lib.mkIf (isPrimary || isWatchdog) {
   };
   sops = {
     secrets = {
-      ${tunnelTokenSecret} = lib.mkIf hasCloudflareSopsFile {
+      gatus-tunnel-token = lib.mkIf hasCloudflareSopsFile {
         group = "root";
+        key = instance.tunnelTokenKey;
         mode = "0400";
         owner = "root";
-        path = "/run/secrets/${tunnelTokenSecret}";
-        sopsFile = tunnelTokenSopsFile;
+        sopsFile = instance.tunnelTokenSopsFile;
       };
       # systemd reads the environment file as root before it starts Gatus
       # as its dynamic user, so root alone needs access.
@@ -288,8 +313,8 @@ lib.mkIf (isPrimary || isWatchdog) {
           path = "/var/lib/gatus/gatus.db";
         };
         ui = {
-          title = if isPrimary then "Wimpy's World Status" else "Wimpy's World Watchdog";
-          header = if isPrimary then "Wimpy's World Status" else "Wimpy's World Watchdog";
+          title = "${instance.emoji} Wimpy's World Status";
+          header = "${instance.emoji} Wimpy's World Status";
           description = "Powered by Gatus";
           link = "https://wimpys.world/";
           logo = "https://wimpys.world/favicon.png";
@@ -298,11 +323,27 @@ lib.mkIf (isPrimary || isWatchdog) {
           address = "127.0.0.1";
           port = gatusPort;
         };
-        # Send alerts to a direct chat with the Telegram bot. The token and
-        # chat ID come from the gatus-env secret.
-        alerting.telegram = {
-          token = "$GATUS_TELEGRAM_TOKEN";
-          id = "$GATUS_TELEGRAM_CHAT_ID";
+        # Send alerts to a direct chat with the Telegram bot. Both instances
+        # share the bot. The telegram provider hard-codes its message, so the
+        # custom provider calls the Bot API with a format that leads with the
+        # instance emoji. The token and chat ID come from the gatus-env secret.
+        alerting.custom = {
+          url = "https://api.telegram.org/bot$GATUS_TELEGRAM_TOKEN/sendMessage";
+          method = "POST";
+          headers."Content-Type" = "application/json";
+          body = builtins.toJSON {
+            chat_id = "$GATUS_TELEGRAM_CHAT_ID";
+            text = lib.concatStringsSep "\n" [
+              "${instance.emoji} Gatus: [ALERT_TRIGGERED_OR_RESOLVED]"
+              "[ENDPOINT_GROUP] / [ENDPOINT_NAME]"
+              "[RESULT_CONDITIONS]"
+              "Reported by ${host.name}"
+            ];
+          };
+          placeholders.ALERT_TRIGGERED_OR_RESOLVED = {
+            TRIGGERED = "🔴 DOWN";
+            RESOLVED = "🟢 RECOVERED";
+          };
           default-alert = {
             enabled = true;
             failure-threshold = 3;
@@ -310,7 +351,7 @@ lib.mkIf (isPrimary || isWatchdog) {
             send-on-resolved = true;
           };
         };
-        endpoints = map withTelegramAlert (if isPrimary then primaryEndpoints else watchdogEndpoints);
+        endpoints = map withAlert endpoints;
       };
     };
   };
@@ -328,7 +369,7 @@ lib.mkIf (isPrimary || isWatchdog) {
         "--no-autoupdate"
         "run"
         "--token-file"
-        config.sops.secrets.${tunnelTokenSecret}.path
+        config.sops.secrets.gatus-tunnel-token.path
       ];
       Restart = lib.mkDefault "always";
       RestartSec = lib.mkDefault 5;
@@ -353,6 +394,6 @@ lib.mkIf (isPrimary || isWatchdog) {
   };
 
   # Remotely-managed tunnels store published application routing in
-  # Cloudflare. The gatus tunnel routes gatus.wimpys.world, and the watchdog
-  # tunnel routes watchdog.wimpys.world, both to http://localhost:8741.
+  # Cloudflare. cloudflare/tofu/tunnels.tf routes each instance hostname to
+  # http://localhost:8741.
 }

@@ -385,23 +385,27 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
         {
           "Monitoring & Infrastructure" = [
             {
-              "Gatus" = {
+              "Gatus 🌷" = {
                 icon = "gatus.svg";
-                href = "https://gatus.wimpys.world";
-                description = "Wimpy's World uptime and certificate status";
-                siteMonitor = "https://gatus.wimpys.world";
+                href = "https://gatus-vader.wimpys.world";
+                description = "Uptime and certificate status from vader";
+                siteMonitor = "https://gatus-vader.wimpys.world";
                 widget = {
                   type = "gatus";
-                  url = "https://gatus.wimpys.world";
+                  url = "https://gatus-vader.wimpys.world";
                 };
               };
             }
             {
-              "Gatus Watchdog" = {
+              "Gatus 🍕" = {
                 icon = "gatus.svg";
-                href = "https://watchdog.wimpys.world";
-                description = "Watchdog on revan that checks the primary Gatus";
-                siteMonitor = "https://watchdog.wimpys.world";
+                href = "https://gatus-atrius.wimpys.world";
+                description = "Uptime and certificate status from atrius";
+                siteMonitor = "https://gatus-atrius.wimpys.world";
+                widget = {
+                  type = "gatus";
+                  url = "https://gatus-atrius.wimpys.world";
+                };
               };
             }
           ];
