@@ -986,14 +986,16 @@ _cloudflare-tofu action:
     set -euo pipefail
     secrets="${XDG_CONFIG_HOME:-$HOME/.config}/sops-nix/secrets"
     read_secret() { tr -d '\n' < "${secrets}/$1"; }
-    export CLOUDFLARE_API_TOKEN TF_VAR_account_id TF_VAR_state_passphrase TF_VAR_email_routing_rules
+    export CLOUDFLARE_API_TOKEN TF_VAR_account_id TF_VAR_email_routing_rules
     export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
     CLOUDFLARE_API_TOKEN=$(read_secret CLOUDFLARE_API_TOKEN)
     TF_VAR_account_id=$(read_secret CLOUDFLARE_ACCOUNT_ID)
-    TF_VAR_state_passphrase=$(read_secret TOFU_STATE_PASSPHRASE)
     TF_VAR_email_routing_rules=$(< "${secrets}/CLOUDFLARE_EMAIL_ROUTING")
-    AWS_ACCESS_KEY_ID=$(read_secret TOFU_R2_ACCESS_KEY_ID)
-    AWS_SECRET_ACCESS_KEY=$(read_secret TOFU_R2_SECRET_ACCESS_KEY)
+    # R2 accepts an API token as S3 credentials: the access key is the token ID
+    # and the secret is the SHA-256 of the token value.
+    AWS_ACCESS_KEY_ID=$(curl -fsS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+        "https://api.cloudflare.com/client/v4/accounts/${TF_VAR_account_id}/tokens/verify" | jq -r .result.id)
+    AWS_SECRET_ACCESS_KEY=$(printf '%s' "${CLOUDFLARE_API_TOKEN}" | sha256sum | cut -d' ' -f1)
     cd cloudflare/tofu
     tofu init -input=false >/dev/null
     tofu {{ action }}

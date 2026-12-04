@@ -51,22 +51,21 @@ Each of these repositories has its own `cloudflare/` directory. OpenTofu here le
 | `Oval-Tutu/FiveHorizons` | The `fivehorizons-insiders` and `fivehorizons-relay` Workers, the `fivehorizons-insiders` bucket, and the `ovaltutubot` KV namespace |
 | `wimpysworld/Haberdasher` | The eight `haberdasher-*` buckets and their custom domains, and the `wimpys.world` transform and cache rules for the package repositories |
 | `wimpysworld/extra-life` | The `extralife-ota` bucket and its custom domain |
-
-The owners of the `warez` and `jive-testdata` buckets are not decided yet.
+| `linuxmatters/jive-*` | The `jive-testdata` bucket and its custom domain, used by the integration test harnesses |
 
 ## Secrets
 
-The recipes read these files from `~/.config/sops-nix/secrets/`. Home Manager renders them from `secrets/cloudflare.yaml`.
+The recipes read these files from `~/.config/sops-nix/secrets/`, which Home Manager renders from sops.
 
-| Secret | Purpose |
-| --- | --- |
-| `CLOUDFLARE_API_TOKEN` | The provider's API token |
-| `CLOUDFLARE_ACCOUNT_ID` | The account ID, kept out of the repository |
-| `CLOUDFLARE_EMAIL_ROUTING` | The Email Routing rules as JSON |
-| `TOFU_R2_ACCESS_KEY_ID`, `TOFU_R2_SECRET_ACCESS_KEY` | An R2 API token with Object Read and Write on `wimpysworld-tofu-state` |
-| `TOFU_STATE_PASSPHRASE` | Encrypts the state and plans with AES-GCM before they leave the workstation |
+| Secret | Source | Purpose |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | `secrets/cloudflare.yaml` | The provider's API token. The recipes also derive the state bucket's S3 credentials from it: the access key is the token ID, and the secret is the SHA-256 of the token value. |
+| `CLOUDFLARE_ACCOUNT_ID` | `secrets/cloudflare.yaml` | The account ID, kept out of the repository |
+| `CLOUDFLARE_EMAIL_ROUTING` | `secrets/cloudflare-email-routing.yaml` | The Email Routing rules as JSON |
 
-Losing `TOFU_STATE_PASSPHRASE` makes the state unreadable. The configuration can then be imported again from the live account, so keep the passphrase in sops and nowhere else.
+The state is not encrypted client-side. It holds nothing that the API token cannot already read from Cloudflare, and the bucket is private.
+
+To change the Email Routing rules, edit the JSON with `sops secrets/cloudflare-email-routing.yaml`, then run `just switch-home` and `just cloudflare-plan`.
 
 ## Bootstrap
 
