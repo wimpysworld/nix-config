@@ -11,6 +11,7 @@ let
   # the tailnet path, so it is not a useful signal.
   tailnetPing = name: {
     inherit name;
+    about = "${name} on the tailnet";
     group = "Tailnet Fleet";
     url = "icmp://${name}.${tailNet}";
     interval = "1m";
@@ -23,12 +24,13 @@ let
   # 3h, so they alert on the first failure instead of after 9h.
   withAlert =
     endpoint:
-    endpoint
+    builtins.removeAttrs endpoint [ "about" ]
     // {
       alerts = [
         (
           {
             type = "custom";
+            description = endpoint.about;
           }
           // lib.optionalAttrs (endpoint.interval == "3h") {
             failure-threshold = 1;
@@ -54,209 +56,328 @@ let
   };
   isGatus = noughtyLib.hostHasTag "gatus";
   instance = instances.${host.name} or null;
+  # Each endpoint carries an `about` line, which becomes the alert description
+  # in Telegram. withAlert moves it there, because Gatus has no such field.
   gatusEndpoint = name: {
     name = "Gatus ${instances.${name}.emoji}";
+    about = "Status page at ${instances.${name}.hostname}";
     group = "Monitoring & Infrastructure";
     url = "https://${instances.${name}.hostname}";
     interval = "1m";
-    conditions = [
-      "[STATUS] == 200"
-      "[CERTIFICATE_EXPIRATION] > 48h"
-    ];
+    conditions = [ "[STATUS] == 200" ];
   };
-  # Check only public URLs and tailnet reachability, not the internal
-  # services on revan.
+  # Services on the LAN or tailnet. The status pages are public, so they hide
+  # the tailnet hostnames and ports.
+  tailnetService =
+    {
+      name,
+      about,
+      group,
+      url,
+      conditions ? [ "[STATUS] == 200" ],
+    }:
+    {
+      inherit
+        name
+        about
+        group
+        url
+        conditions
+        ;
+      interval = "1m";
+      ui = {
+        hide-hostname = true;
+        hide-port = true;
+      };
+    };
+  # Cloudflare renews the edge certificates of proxied sites, and a lapsed
+  # origin certificate shows up as an HTTP 526 in the availability checks.
+  # So only the certificates that Caddy obtains are checked here: DNS-only
+  # public sites, the tailnet names that come from Tailscale, and the Linux
+  # Matters video site, which nothing in this fleet renews. Caddy renews about
+  # 30 days before expiry, so 7 days left means renewal has been failing.
+  certificateCheck = name: {
+    inherit name;
+    about = "Certificate for ${name}";
+    group = "Domain & Certificate Checks";
+    url = "https://${name}";
+    interval = "3h";
+    ui.hide-hostname = lib.hasSuffix tailNet name;
+    conditions = [ "[CERTIFICATE_EXPIRATION] > 168h" ];
+  };
+  domainCheck = name: {
+    inherit name;
+    about = "Domain registration for ${name}";
+    group = "Domain & Certificate Checks";
+    url = "https://${name}";
+    interval = "3h";
+    conditions = [ "[DOMAIN_EXPIRATION] > 168h" ];
+  };
+  llamaSwap =
+    node:
+    tailnetService {
+      name = "llama-swap (${node})";
+      about = "LLM router on ${node}";
+      group = "AI Infra";
+      url = "http://${node}.${tailNet}:8080/health";
+    };
+  shadowEval =
+    node:
+    tailnetService {
+      name = "Shadow Eval (${node})";
+      about = "Moltis shadow evaluation dashboard on ${node}";
+      group = "AI Infra";
+      url = "https://${node}.${tailNet}/shadow-eval/";
+    };
+  reframe =
+    node:
+    tailnetService {
+      name = "ReFrame noVNC (${node})";
+      about = "Browser remote desktop on ${node}";
+      group = "Home Lab";
+      url = "https://${node}.${tailNet}/novnc/vnc.html";
+    };
   endpoints = [
     {
       name = "Fibre Router";
+      about = "Home fibre connection";
       group = "Monitoring & Infrastructure";
       url = "icmp://$GATUS_HOME_FIBRE_ROUTER";
       interval = "1m";
       ui.hide-hostname = true;
-      conditions = [
-        "[RESPONSE_TIME] < 300"
-      ];
+      conditions = [ "[RESPONSE_TIME] < 300" ];
     }
     # The office router is reachable only over the tailnet, so the path
     # from either VPS makes response time a poor signal.
     {
       name = "Lodge Router";
+      about = "Office router at the lodge, over the tailnet";
       group = "Monitoring & Infrastructure";
       url = "icmp://router-lodge.${tailNet}";
       interval = "1m";
       ui.hide-hostname = true;
-      conditions = [
-        "[CONNECTED] == true"
-      ];
+      conditions = [ "[CONNECTED] == true" ];
     }
   ]
   ++ map gatusEndpoint (builtins.attrNames instances)
   ++ [
+    # The discovery server answers 404 to a query without a device ID. A dead
+    # backend gives a 502 from Caddy instead.
     {
-      name = "The Cauldron (Matrix)";
-      group = "Social & Websites";
-      url = "https://matrix.wimpys.world/_matrix/client/versions";
+      name = "Syncthing Discovery";
+      about = "Global discovery server on malak";
+      group = "Monitoring & Infrastructure";
+      url = "https://syncthing.wimpys.world/";
       interval = "1m";
-      conditions = [
-        "[STATUS] == 200"
-        "[CERTIFICATE_EXPIRATION] > 48h"
-      ];
+      conditions = [ "[STATUS] == 404" ];
+    }
+    {
+      name = "Syncthing Relay";
+      about = "Relay server on malak";
+      group = "Monitoring & Infrastructure";
+      url = "tcp://syncthing.wimpys.world:22067";
+      interval = "1m";
+      conditions = [ "[CONNECTED] == true" ];
     }
     {
       name = "GoToSocial";
+      about = "Fediverse server at wimpysworld.social";
       group = "Social & Websites";
       url = "https://wimpysworld.social/api/v1/instance";
       interval = "1m";
-      conditions = [
-        "[STATUS] == 200"
-        "[CERTIFICATE_EXPIRATION] > 48h"
-      ];
+      conditions = [ "[STATUS] == 200" ];
+    }
+    {
+      name = "Phanpy";
+      about = "GoToSocial web client at app.wimpysworld.social";
+      group = "Social & Websites";
+      url = "https://app.wimpysworld.social";
+      interval = "1m";
+      conditions = [ "[STATUS] == 200" ];
     }
     {
       name = "Owncast Live";
+      about = "Live streaming server at wimpysworld.live";
       group = "Social & Websites";
       url = "https://wimpysworld.live/api/status";
       interval = "1m";
-      conditions = [
-        "[STATUS] == 200"
-        "[CERTIFICATE_EXPIRATION] > 48h"
-      ];
+      conditions = [ "[STATUS] == 200" ];
     }
     {
       name = "Wimpy's World";
+      about = "Personal website at wimpys.world";
       group = "Social & Websites";
       url = "https://wimpys.world";
       interval = "1m";
       conditions = [
         "[STATUS] == 200"
         "[BODY] == pat(*Martin Wimpress</h1>*)"
-        "[CERTIFICATE_EXPIRATION] > 48h"
       ];
     }
     {
+      name = "ip.wimpys.world";
+      about = "Public IP address Worker";
+      group = "Social & Websites";
+      url = "https://ip.wimpys.world";
+      interval = "1m";
+      conditions = [ "[STATUS] == 200" ];
+    }
+    {
       name = "Website";
+      about = "Podcast website at linuxmatters.sh";
       group = "Linux Matters";
       url = "https://linuxmatters.sh";
       interval = "1m";
       conditions = [
         "[STATUS] == 200"
         "[BODY] == pat(*New episode every fortnight*)"
-        "[CERTIFICATE_EXPIRATION] > 48h"
       ];
     }
     {
       name = "Video";
+      about = "Podcast video site at video.linuxmatters.net";
       group = "Linux Matters";
       url = "https://video.linuxmatters.net";
       interval = "1m";
       conditions = [
         "[STATUS] == 200"
         "[BODY] == pat(*<title>Linux Matters</title>*)"
-        "[CERTIFICATE_EXPIRATION] > 48h"
       ];
     }
     {
+      name = "The Cauldron (Matrix)";
+      about = "Matrix homeserver on malak";
+      group = "AI Infra";
+      url = "https://matrix.wimpys.world/_matrix/client/versions";
+      interval = "1m";
+      conditions = [ "[STATUS] == 200" ];
+    }
+    {
       name = "LibreChat";
+      about = "AI chat at ai.wimpys.world";
       group = "AI Infra";
       url = "https://ai.wimpys.world";
       interval = "1m";
       conditions = [
         "[STATUS] == 200"
         "[BODY] == pat(*<title>LibreChat</title>*)"
-        "[CERTIFICATE_EXPIRATION] > 48h"
       ];
     }
     # Tinyauth answers 401 before Caddy proxies to Roamgate, so these
     # checks cover the tunnel, Caddy, and Tinyauth, not Roamgate itself.
     {
       name = "Herdr (skrye)";
+      about = "Herdr web terminal on skrye";
       group = "AI Infra";
       url = "https://herdr-skrye.wimpys.world";
       interval = "1m";
-      conditions = [
-        "[STATUS] == 401"
-        "[CERTIFICATE_EXPIRATION] > 48h"
-      ];
+      conditions = [ "[STATUS] == 401" ];
     }
     {
       name = "Herdr (zannah)";
+      about = "Herdr web terminal on zannah";
       group = "AI Infra";
       url = "https://herdr-zannah.wimpys.world";
       interval = "1m";
-      conditions = [
-        "[STATUS] == 401"
-        "[CERTIFICATE_EXPIRATION] > 48h"
-      ];
+      conditions = [ "[STATUS] == 401" ];
     }
-    (tailnetPing "atrius")
-    (tailnetPing "cognus")
-    (tailnetPing "malak")
-    (tailnetPing "revan")
-    (tailnetPing "skrye")
-    (tailnetPing "traya")
-    (tailnetPing "vader")
-    (tailnetPing "zannah")
+  ]
+  ++ map llamaSwap [
+    "maul"
+    "revan"
+    "skrye"
+    "zannah"
+  ]
+  ++ map shadowEval [
+    "skrye"
+    "zannah"
+  ]
+  ++ [
+    (tailnetService {
+      name = "Silo";
+      about = "Media server on revan";
+      group = "Home Lab";
+      url = "http://revan.${tailNet}:8090/api/v1/health";
+    })
+    (tailnetService {
+      name = "Silo (Jellyfin API)";
+      about = "Jellyfin-compatible endpoint on revan";
+      group = "Home Lab";
+      url = "http://revan.${tailNet}:8096/System/Info/Public";
+    })
+    (tailnetService {
+      name = "Silo (Audiobookshelf API)";
+      about = "Audiobookshelf-compatible endpoint on revan";
+      group = "Home Lab";
+      url = "http://revan.${tailNet}:13378/ping";
+    })
     {
-      name = "wimpys.world";
-      group = "Domain & Certificate Checks";
-      url = "https://wimpys.world";
-      interval = "3h";
-      conditions = [
-        "[CERTIFICATE_EXPIRATION] > 48h"
-        "[DOMAIN_EXPIRATION] > 168h"
-      ];
+      name = "Weave Notes";
+      about = "Notebook at notes.wimpys.world";
+      group = "Home Lab";
+      url = "https://notes.wimpys.world";
+      interval = "1m";
+      conditions = [ "[STATUS] == 200" ];
     }
-    {
-      name = "wimpysworld.com";
-      group = "Domain & Certificate Checks";
-      url = "https://wimpysworld.com";
-      interval = "3h";
-      conditions = [
-        "[CERTIFICATE_EXPIRATION] > 48h"
-        "[DOMAIN_EXPIRATION] > 168h"
-      ];
-    }
-    {
-      name = "wimpysworld.link";
-      group = "Domain & Certificate Checks";
-      url = "https://wimpysworld.link";
-      interval = "3h";
-      conditions = [
-        "[CERTIFICATE_EXPIRATION] > 48h"
-        "[DOMAIN_EXPIRATION] > 168h"
-      ];
-    }
-    {
-      name = "wimpysworld.social";
-      group = "Domain & Certificate Checks";
-      url = "https://wimpysworld.social/api/v1/instance";
-      interval = "3h";
-      conditions = [
-        "[CERTIFICATE_EXPIRATION] > 48h"
-        "[DOMAIN_EXPIRATION] > 168h"
-      ];
-    }
-    {
-      name = "wimpysworld.live";
-      group = "Domain & Certificate Checks";
-      url = "https://wimpysworld.live/api/status";
-      interval = "3h";
-      conditions = [
-        "[CERTIFICATE_EXPIRATION] > 48h"
-        "[DOMAIN_EXPIRATION] > 168h"
-      ];
-    }
-    {
-      name = "linuxmatters.sh";
-      group = "Domain & Certificate Checks";
-      url = "https://linuxmatters.sh";
-      interval = "3h";
-      conditions = [
-        "[CERTIFICATE_EXPIRATION] > 48h"
-        "[DOMAIN_EXPIRATION] > 168h"
-      ];
-    }
-  ];
+    (tailnetService {
+      name = "Soju IRC Bouncer";
+      about = "IRC bouncer on revan";
+      group = "Home Lab";
+      url = "tcp://revan.${tailNet}:6667";
+      conditions = [ "[CONNECTED] == true" ];
+    })
+    (tailnetService {
+      name = "Homepage";
+      about = "Dashboard on revan";
+      group = "Home Lab";
+      url = "https://revan.${tailNet}/";
+    })
+    (tailnetService {
+      name = "Flood (skrye)";
+      about = "Transmission web UI on skrye";
+      group = "Home Lab";
+      url = "http://skrye.${tailNet}:9091";
+    })
+  ]
+  ++ map reframe [
+    "skrye"
+    "zannah"
+  ]
+  ++ map tailnetPing [
+    "atrius"
+    "cognus"
+    "malak"
+    "revan"
+    "skrye"
+    "traya"
+    "vader"
+    "zannah"
+  ]
+  ++ map domainCheck [
+    "wimpys.world"
+    "wimpysworld.com"
+    "wimpysworld.link"
+    "wimpysworld.social"
+    "wimpysworld.live"
+    "linuxmatters.sh"
+  ]
+  ++ map certificateCheck (
+    [
+      "matrix.wimpys.world"
+      "syncthing.wimpys.world"
+      "gatus-vader.wimpys.world"
+      "gatus-atrius.wimpys.world"
+      "video.linuxmatters.net"
+    ]
+    ++ map (node: "${node}.${tailNet}") [
+      "atrius"
+      "malak"
+      "revan"
+      "skrye"
+      "vader"
+      "zannah"
+    ]
+  );
 in
 lib.mkIf isGatus {
   assertions = [
@@ -320,16 +441,18 @@ lib.mkIf isGatus {
           headers."Content-Type" = "application/json";
           body = builtins.toJSON {
             chat_id = "$GATUS_TELEGRAM_CHAT_ID";
+            # The error line comes last, because it is empty when the
+            # endpoint recovers or fails a condition, and Telegram trims it.
             text = lib.concatStringsSep "\n" [
-              "${instance.emoji} Gatus: [ALERT_TRIGGERED_OR_RESOLVED]"
-              "[ENDPOINT_GROUP] / [ENDPOINT_NAME]"
-              "[RESULT_CONDITIONS]"
-              "Reported by ${host.name}"
+              "[ALERT_TRIGGERED_OR_RESOLVED] [ENDPOINT_NAME]"
+              "[ALERT_DESCRIPTION]"
+              "${host.name} ${instance.emoji}"
+              "[RESULT_ERRORS]"
             ];
           };
           placeholders.ALERT_TRIGGERED_OR_RESOLVED = {
-            TRIGGERED = "🔴 DOWN";
-            RESOLVED = "🟢 RECOVERED";
+            TRIGGERED = "🔴";
+            RESOLVED = "🟢";
           };
           default-alert = {
             enabled = true;
