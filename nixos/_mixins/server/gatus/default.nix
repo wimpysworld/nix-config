@@ -282,8 +282,8 @@ let
       conditions = [ "[STATUS] == 401" ];
     }
   ]
+  # maul is offline until it is rebuilt. Add it back when it returns.
   ++ map llamaSwap [
-    "maul"
     "revan"
     "skrye"
     "zannah"

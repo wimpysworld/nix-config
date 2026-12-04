@@ -36,7 +36,12 @@ let
     zannah = "2fc365ae-359c-46fa-9f02-301946b8db15";
   };
   reframeHosts = hostsWithTag "reframe";
-  remoteInferenceHosts = lib.filter (name: name != host.name) (hostsWithTag "inference");
+  # maul is offline until it is rebuilt. Remove it from this list when it
+  # returns.
+  offlineHosts = [ "maul" ];
+  remoteInferenceHosts = lib.filter (name: name != host.name && !lib.elem name offlineHosts) (
+    hostsWithTag "inference"
+  );
   shadowEvalModels = {
     skrye = "inkling-2-mini";
     zannah = "qwen3.8-27b";
