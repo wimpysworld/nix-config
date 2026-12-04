@@ -4,6 +4,8 @@
 # cloudflare/README.md records them instead.
 locals {
   r2_buckets = toset([
+    # Test fixtures that the linuxmatters jive-* integration tests download.
+    "jive-testdata",
     "wimpysworld-backups",
     "wimpysworld-gotosocial",
     "wimpysworld-gotosocial-media",
