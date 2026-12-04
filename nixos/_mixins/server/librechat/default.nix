@@ -1231,6 +1231,17 @@ in
       '';
     };
 
+    # Dump the MongoDB database, and back up the uploads and generated images in
+    # the data directory in place. Meilisearch rebuilds its index from MongoDB.
+    noughty.backups.sqlite.databases.librechat = {
+      extraStageScript = lib.optionalString (noughtyLib.hostHasTag "mongodb") ''
+        ${lib.getExe' pkgs.mongodb-tools "mongodump"} --quiet \
+          --uri="mongodb://127.0.0.1:27017/librechat" \
+          --archive="$STAGE_DIR/librechat.archive"
+      '';
+      paths = [ config.services.librechat.dataDir ];
+    };
+
     services.librechat = {
       enable = true;
       package = lib.mkDefault pkgs.librechat;

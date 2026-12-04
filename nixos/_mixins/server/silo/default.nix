@@ -33,6 +33,13 @@ let
   };
 in
 lib.mkIf (noughtyLib.hostHasTag "silo") {
+  # Silo's nightly backup (enable it in the admin settings) writes a pg_dump and
+  # the files it cannot fetch again to its local blob store. Restic reads that
+  # folder in place, so keep backup.keep low and let Restic hold the history.
+  noughty.backups.sqlite.databases.silo.paths = [ "${siloStateDir}/artwork/backups" ];
+  # Restic fails on a missing path, so create the folder before the first Silo backup.
+  systemd.tmpfiles.rules = [ "d ${siloStateDir}/artwork/backups 0750 silo silo -" ];
+
   assertions = [
     {
       assertion = noughtyLib.hostHasTag "postgres";
