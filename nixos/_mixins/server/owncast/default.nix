@@ -17,7 +17,18 @@ lib.mkIf (noughtyLib.isHost prodOn) {
       owncast
     ];
   };
-  noughty.backups.sqlite.databases.owncast.path = "/var/lib/owncast/data/owncast.db";
+  noughty.backups.sqlite.databases.owncast = {
+    path = "/var/lib/owncast/data/owncast.db";
+    # The uploaded logo and emoji live outside the database, so stage them
+    # alongside the snapshot for Restic.
+    extraStageScript = ''
+      for asset in /var/lib/owncast/data/emoji /var/lib/owncast/data/logo.*; do
+        if [ -e "$asset" ]; then
+          cp -a "$asset" "$STAGE_DIR/"
+        fi
+      done
+    '';
+  };
   services = {
     caddy = lib.mkIf config.services.owncast.enable {
       # Reverse proxy to the Owncast instance
