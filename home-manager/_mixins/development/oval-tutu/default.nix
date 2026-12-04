@@ -43,6 +43,12 @@ lib.mkIf
         sopsFile = ovalTutuSopsFile;
         mode = "0400";
       };
+      # The oval-tutu.com alias map for the oval-tutu-mail Email Worker. It holds
+      # private addresses, so it lives in its own file and stays out of the env.
+      OVAL_TUTU_MAIL_ROUTES = {
+        sopsFile = ../../../../secrets/oval-tutu-mail.yaml;
+        mode = "0400";
+      };
     }
     // lib.listToAttrs (
       map (key: {

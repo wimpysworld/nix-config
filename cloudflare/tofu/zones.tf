@@ -65,6 +65,17 @@ resource "cloudflare_email_routing_settings" "zone" {
   zone_id  = each.value.zone_id
 }
 
+# A zone whose aliases need more than one recipient sends all mail to an Email
+# Worker, because an Email Routing rule forwards to one destination only.
+resource "cloudflare_email_routing_catch_all" "worker" {
+  for_each = { for zone, cfg in local.zones : zone => cfg if try(cfg.email_catch_all_worker, null) != null }
+  zone_id  = each.value.zone_id
+  name     = "Send all mail to ${each.value.email_catch_all_worker}"
+  enabled  = true
+  matchers = [{ type = "all" }]
+  actions  = [{ type = "worker", value = [each.value.email_catch_all_worker] }]
+}
+
 resource "cloudflare_email_routing_rule" "forward" {
   for_each = var.email_routing_rules
   zone_id  = each.value.zone_id
