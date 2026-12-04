@@ -40,15 +40,18 @@ in
     };
 
     # RocksDB cannot be copied safely while it runs, so stop Tuwunel briefly
-    # and copy its state directory, which also holds the media. A failed copy
-    # must not leave Tuwunel stopped or stop the other backups.
+    # and copy its state directory, which also holds the media. The subshell's
+    # trap restarts Tuwunel even when the backup is stopped mid-copy, and a
+    # failed copy must not stop the other backups.
     noughty.backups.sqlite.databases.tuwunel.extraStageScript = ''
-      systemctl stop ${tuwunelUnit}
-      if ! cp -a "/var/lib/${config.services.matrix-tuwunel.stateDirectory}/." "$STAGE_DIR/"; then
-        echo "WARNING: Tuwunel copy failed; continuing without it" >&2
-        rm -rf "$STAGE_DIR"
-      fi
-      systemctl start ${tuwunelUnit}
+      (
+        trap 'systemctl start ${tuwunelUnit}' EXIT INT TERM
+        systemctl stop ${tuwunelUnit}
+        if ! cp -a "/var/lib/${config.services.matrix-tuwunel.stateDirectory}/." "$STAGE_DIR/"; then
+          echo "WARNING: Tuwunel copy failed; continuing without it" >&2
+          rm -rf "$STAGE_DIR"
+        fi
+      )
     '';
 
     services.matrix-tuwunel = {
