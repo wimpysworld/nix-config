@@ -42,7 +42,9 @@ lib.mkIf (noughtyLib.hostHasTag "syncthing-relay") {
         install -m 0600 "$CREDENTIALS_DIRECTORY/key.pem" "$STATE_DIRECTORY/key.pem"
         install -m 0600 "$CREDENTIALS_DIRECTORY/cert.pem" "$STATE_DIRECTORY/cert.pem"
       fi
-      relay_id="$(${lib.getExe pkgs.syncthing} device-id --home "$STATE_DIRECTORY")"
+      # Syncthing resolves the home directory as it loads, before it reads
+      # --home, and panics when the service environment has no HOME.
+      relay_id="$(HOME="$STATE_DIRECTORY" ${lib.getExe pkgs.syncthing} device-id --home "$STATE_DIRECTORY")"
       if [ "$relay_id" != "${network.relayId}" ]; then
         echo "The existing relay identity does not match the configured client pin." >&2
         exit 1
