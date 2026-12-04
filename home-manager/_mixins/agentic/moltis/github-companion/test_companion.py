@@ -1485,6 +1485,79 @@ class OpenPullRequestPollingAndFilteringTests(GithubCompanionTestBase):
             },
         )
 
+    def test_automated_update_handled_while_checks_run_redispatches_when_ci_completes(self) -> None:
+        # Regression: nix-config Dependabot PRs were handled while some checks
+        # had failed and others still ran. The rollup already read FAILURE, so
+        # completion changed nothing and the owner never took another turn.
+        store = self.make_store("skrye")
+        failed = {"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "FAILURE"}
+        running = {"__typename": "CheckRun", "status": "IN_PROGRESS", "conclusion": None}
+
+        def dependabot_pr(nodes: list[dict]) -> list[dict]:
+            return [
+                {
+                    "number": 1247,
+                    "title": "chore(deps): bump direnv-instant",
+                    "url": "https://github.com/wimpysworld/nix-config/pull/1247",
+                    "state": "OPEN",
+                    "isDraft": False,
+                    "updatedAt": "2023-11-16T10:00:00Z",
+                    "headRefOid": "sha_pr1247_v1",
+                    "reviewDecision": "REVIEW_REQUIRED",
+                    "repository": {"nameWithOwner": "wimpysworld/nix-config"},
+                    "author": {"__typename": "Bot", "login": "dependabot"},
+                    "reviewRequests": {"nodes": []},
+                    "statusCheckRollup": {"state": "FAILURE", "contexts": {"nodes": nodes}},
+                }
+            ]
+
+        graphql_batches = [
+            dependabot_pr([failed, running]),
+            dependabot_pr([failed, running]),
+            dependabot_pr([failed, failed]),
+        ]
+
+        def fake_runner(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+            self.gh_commands.append(list(cmd))
+            if cmd[1] == "notifications":
+                return subprocess.CompletedProcess(cmd, 0, stdout="HTTP/2.0 304 Not Modified\r\n\r\n", stderr="")
+            if cmd[1] == "graphql":
+                return subprocess.CompletedProcess(
+                    cmd,
+                    0,
+                    stdout=json.dumps({"data": {"search": {"nodes": graphql_batches.pop(0)}}}),
+                    stderr="",
+                )
+            return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
+
+        poller = companion.NotificationPoller(
+            state_store=store,
+            gh_client=companion.GhApiSafeClient(runner=fake_runner),
+            clock=self.clock,
+            sleeper=self.sleeper,
+        )
+
+        poll1 = poller.poll_once()
+        self.assertEqual(
+            [(item["trigger_reason"], item["ci_state"]) for item in poll1["actionable_prs"]],
+            [("unrequested_pr", "PENDING")],
+        )
+        store.complete_thread_review(
+            "wimpysworld/nix-config#1247",
+            handled_updated_at="2023-11-16T10:00:00Z",
+            handled_head_sha="sha_pr1247_v1",
+            handled_ci_state=poll1["actionable_prs"][0]["ci_state"],
+        )
+
+        self.current_time_ms += 20 * 60 * 1000
+        self.assertEqual(poller.poll_once()["actionable_prs"], [])
+
+        self.current_time_ms += 20 * 60 * 1000
+        self.assertEqual(
+            [item["trigger_reason"] for item in poller.poll_once()["actionable_prs"]],
+            ["ci_completed"],
+        )
+
     def test_ci_green_after_approval_requires_zero_unresolved_review_threads(self) -> None:
         store = self.make_store("skrye")
         graphql_batches = [
