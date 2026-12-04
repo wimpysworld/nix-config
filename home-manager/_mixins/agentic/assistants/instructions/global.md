@@ -63,6 +63,10 @@ Fence mounts `.git/config` and `.git/hooks` read-only, so every local Git config
 
 Use LSP diagnostics and navigation when available, including grammar and formatting diagnostics.
 
+## Cloudflare
+
+Change the user's personal Cloudflare account only through code in the repository that owns the resource, never in the dashboard or with a one-off API write, because two tools that manage one resource undo each other's changes. Each owning repository keeps that code in a top-level `cloudflare/` directory, with `just cloudflare-plan` and `just cloudflare-apply`. Before a change, find the owner in the map in `~/Zero/nix-config/cloudflare/README.md`. Put a resource with no owner in nix-config, or in the new project's own `cloudflare/` directory, and add it to the map.
+
 ## Safety
 
 - Never destroy what cannot be recovered. Do not delete or overwrite data or backups, and do not disrupt or take down production services, without explicit consent. Confirm before irreversible or destructive commands. Routine local file edits in trusted directories need no confirmation.

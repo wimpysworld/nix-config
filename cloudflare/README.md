@@ -41,7 +41,7 @@ These resources exist in the account but are deliberately outside OpenTofu.
 
 ## Resources other repositories own
 
-Each of these repositories has its own `cloudflare/` directory. OpenTofu here leaves their resources alone, including the read-only DNS records that their custom domains create.
+This table is the ownership map for the whole account. Each repository has its own `cloudflare/` directory with the same `just cloudflare-plan` and `just cloudflare-apply` recipes, and a state key of its own in `wimpysworld-tofu-state`. Local clones live in `~/Development/<owner>/<repository>`. OpenTofu here leaves their resources alone, including the read-only DNS records that their custom domains create. When a new project needs Cloudflare resources, give it a `cloudflare/` directory in the same form and add a row here.
 
 | Repository | Owns |
 | --- | --- |
