@@ -20,8 +20,8 @@ lib.mkIf (noughtyLib.hostHasTag "owncast") {
     # alongside the snapshot for Restic.
     extraStageScript = ''
       for asset in /var/lib/owncast/data/emoji /var/lib/owncast/data/logo.*; do
-        if [ -e "$asset" ]; then
-          cp -a "$asset" "$STAGE_DIR/"
+        if [ -e "$asset" ] && ! cp -a "$asset" "$STAGE_DIR/"; then
+          echo "WARNING: could not copy $asset; continuing without it" >&2
         fi
       done
     '';
