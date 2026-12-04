@@ -661,7 +661,6 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               {
                 "Syncthing Relay" = {
                   icon = "syncthing.svg";
-                  href = "https://syncthing.wimpys.world/";
                   description = "Relay server on malak (:22067)";
                   ping = "syncthing.wimpys.world";
                 };
