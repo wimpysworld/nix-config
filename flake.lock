@@ -1491,16 +1491,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1785583318,
-        "narHash": "sha256-IhFuC+TAYO+OfKhzyZVQTucrMm+uzf5ZSCBWKnPRUXo=",
+        "lastModified": 1795606222,
+        "narHash": "sha256-4DOxOEv8jS2VSjD7/FAzV9cutJDQxyAId2eEhTJJwIs=",
         "owner": "naurissteins",
         "repo": "Veila",
-        "rev": "1b84bd81e72cbf292d65c5d087d444cd628a92db",
+        "rev": "bce390b5073dd5891b884ae4b7d69cc48523af71",
         "type": "github"
       },
       "original": {
         "owner": "naurissteins",
-        "ref": "0.4.4",
+        "ref": "0.6.0",
         "repo": "Veila",
         "type": "github"
       }

@@ -1,8 +1,8 @@
 diff --git a/crates/common/src/config/validation/schema/visuals.rs b/crates/common/src/config/validation/schema/visuals.rs
-index fac200b..fa83a06 100644
+index 25c8def..d8ffd09 100644
 --- a/crates/common/src/config/validation/schema/visuals.rs
 +++ b/crates/common/src/config/validation/schema/visuals.rs
-@@ -162,7 +162,12 @@ const DATE: &[KeyRule] = &[
+@@ -115,7 +115,12 @@ const DATE: &[KeyRule] = &[
      key("relative_to", Schema::Any),
  ];
 
@@ -17,7 +17,7 @@ index fac200b..fa83a06 100644
  const REVEAL: &[KeyRule] = &[
      key("mode", Schema::Any),
 diff --git a/crates/common/src/config/visuals/indicators.rs b/crates/common/src/config/visuals/indicators.rs
-index ce7954d..dabb162 100644
+index 86b55e8..08814f4 100644
 --- a/crates/common/src/config/visuals/indicators.rs
 +++ b/crates/common/src/config/visuals/indicators.rs
 @@ -28,6 +28,10 @@ pub struct PlaceholderVisualConfig {
@@ -41,7 +41,7 @@ index ce7954d..dabb162 100644
      }
  }
 @@ -286,6 +292,18 @@ impl super::VisualConfig {
-             .or(self.placeholder_color)
+             .or(Some(RgbColor::rgba(255, 255, 255, 230)))
      }
 
 +    pub fn placeholder_opacity(&self) -> Option<u8> {
@@ -59,31 +59,31 @@ index ce7954d..dabb162 100644
      pub fn placeholder_enabled(&self) -> bool {
          self.placeholder
              .as_ref()
-diff --git a/crates/ui/src/shell/render/styles/text.rs b/crates/ui/src/shell/render/styles/text.rs
-index 7b3fe51..b7ed7af 100644
---- a/crates/ui/src/shell/render/styles/text.rs
-+++ b/crates/ui/src/shell/render/styles/text.rs
-@@ -21,6 +21,7 @@ const MAX_NOW_PLAYING_ARTIST_FONT_SIZE_PX: u32 = 512;
+diff --git a/crates/ui/src/shell/render/styles/text/auth.rs b/crates/ui/src/shell/render/styles/text/auth.rs
+index c2c85be..5d63dae 100644
+--- a/crates/ui/src/shell/render/styles/text/auth.rs
++++ b/crates/ui/src/shell/render/styles/text/auth.rs
+@@ -6,6 +6,7 @@ use super::{RenderContext, TextStyle};
  const MAX_USERNAME_FONT_SIZE_PX: u32 = 512;
  const MAX_INPUT_FONT_SIZE_PX: u32 = 512;
  const MAX_REVEAL_FONT_SIZE_PX: u32 = 512;
 +const MAX_PLACEHOLDER_FONT_SIZE_PX: u32 = 512;
- const MAX_CUSTOM_LAYER_FONT_SIZE_PX: u32 = 512;
- const MAX_KEYBOARD_FONT_SIZE_PX: u32 = 512;
 
-@@ -156,13 +157,17 @@ impl ShellState {
+ impl RenderContext<'_> {
+     pub(crate) fn username_text_style(&self) -> TextStyle {
+@@ -26,13 +27,17 @@ impl RenderContext<'_> {
      }
 
      pub(crate) fn placeholder_text_style(&self) -> TextStyle {
-+        let font_size = match self.theme.placeholder_font_size {
++        let font_size = match self.theme.placeholder.font_size {
 +            Some(font_size) => font_size.clamp(1, MAX_PLACEHOLDER_FONT_SIZE_PX),
 +            None => self.input_font_size_px(),
 +        };
          let style = TextStyle::new_px(
              secondary_text_color(
-                 self.theme.placeholder_color.unwrap_or(self.theme.muted),
+                 self.theme.placeholder.color.unwrap_or(self.theme.muted),
 -                None,
-+                self.theme.placeholder_opacity,
++                self.theme.placeholder.opacity,
                  154,
              ),
 -            self.input_font_size_px(),
@@ -92,10 +92,10 @@ index 7b3fe51..b7ed7af 100644
          self.apply_input_font(style)
      }
 diff --git a/crates/ui/src/shell/render/tests/auth_style_tests.rs b/crates/ui/src/shell/render/tests/auth_style_tests.rs
-index 51d1589..2c3b718 100644
+index 644100e..bb2b7e2 100644
 --- a/crates/ui/src/shell/render/tests/auth_style_tests.rs
 +++ b/crates/ui/src/shell/render/tests/auth_style_tests.rs
-@@ -472,6 +472,31 @@ fn placeholder_style_uses_configured_color() {
+@@ -556,6 +556,30 @@ fn placeholder_style_uses_configured_color() {
      assert_eq!(style.color.alpha, 153);
  }
 
@@ -113,55 +113,64 @@ index 51d1589..2c3b718 100644
 +        "##,
 +    )
 +    .expect("config");
-+    let theme = ShellTheme::from_config(&config);
-+    let shell = ShellState::new(theme.clone(), None, None, true);
-+    let style = shell.placeholder_text_style();
++    let shell = ShellState::new(ShellTheme::from_config(&config), None, None, true);
++    let style = shell.render_context().placeholder_text_style();
 +
 +    assert_eq!(style.color.alpha, 255);
 +    assert_eq!(style.font_size_px, Some(36));
 +
-+    let scaled = ShellState::new(theme.scaled_for_render(2), None, None, true);
-+    assert_eq!(scaled.placeholder_text_style().font_size_px, Some(72));
++    let scaled = shell.with_render_scale(2, |context| context.placeholder_text_style());
++    assert_eq!(scaled.font_size_px, Some(72));
 +}
 +
  #[test]
  fn input_text_styles_use_configured_font_family_and_weight() {
      let theme = ShellTheme {
+diff --git a/crates/ui/src/shell/theme/auth.rs b/crates/ui/src/shell/theme/auth.rs
+index 55d07c1..9c506f0 100644
+--- a/crates/ui/src/shell/theme/auth.rs
++++ b/crates/ui/src/shell/theme/auth.rs
+@@ -105,6 +105,8 @@ impl RevealTheme {
+ pub struct PlaceholderTheme {
+     pub enabled: bool,
+     pub color: Option<ClearColor>,
++    pub opacity: Option<u8>,
++    pub font_size: Option<u32>,
+ }
+
+ impl PlaceholderTheme {
+@@ -112,8 +114,14 @@ impl PlaceholderTheme {
+         Self {
+             enabled: config.visuals.placeholder_enabled(),
+             color: config.visuals.placeholder_color().map(to_color),
++            opacity: config.visuals.placeholder_opacity(),
++            font_size: config.visuals.placeholder_font_size().map(u32::from),
+         }
+     }
++
++    pub(super) fn scale_for_render(&mut self, scale: RenderScale) {
++        self.font_size = scale_u32_opt(self.font_size, scale);
++    }
+ }
+
+ #[derive(Debug, Clone, PartialEq, Eq)]
 diff --git a/crates/ui/src/shell/theme/mod.rs b/crates/ui/src/shell/theme/mod.rs
-index 8f34068..bf4fe7b 100644
+index 0c23a17..07f144b 100644
 --- a/crates/ui/src/shell/theme/mod.rs
 +++ b/crates/ui/src/shell/theme/mod.rs
-@@ -154,6 +154,8 @@ pub struct ShellTheme {
-     pub date_font_size: Option<u32>,
-     pub placeholder_enabled: bool,
-     pub placeholder_color: Option<ClearColor>,
-+    pub placeholder_opacity: Option<u8>,
-+    pub placeholder_font_size: Option<u32>,
-     pub eye_enabled: bool,
-     pub eye_icon_color: Option<ClearColor>,
-     pub caps_lock_enabled: bool,
-@@ -250,6 +252,7 @@ impl ShellTheme {
+@@ -169,6 +169,7 @@ impl ShellTheme {
          let mut theme = self.clone();
-         theme.input_font_size = scale_u32_opt(theme.input_font_size, scale);
-         theme.reveal_font_size = scale_u32_opt(theme.reveal_font_size, scale);
-+        theme.placeholder_font_size = scale_u32_opt(theme.placeholder_font_size, scale);
-         theme.input_position = theme
-             .input_position
-             .map(|position| scale_position(position, scale));
-@@ -893,6 +896,8 @@ impl ShellTheme {
-             date_font_size: config.visuals.date_font_size().map(u32::from),
-             placeholder_enabled: config.visuals.placeholder_enabled(),
-             placeholder_color: config.visuals.placeholder_color().map(to_color),
-+            placeholder_opacity: config.visuals.placeholder_opacity(),
-+            placeholder_font_size: config.visuals.placeholder_font_size().map(u32::from),
-             eye_enabled: config.visuals.eye_enabled(),
-             eye_icon_color: config.visuals.eye_icon_color().map(to_color),
-             caps_lock_enabled: config.visuals.caps_lock_enabled(),
+         theme.input.scale_for_render(scale);
+         theme.reveal.scale_for_render(scale);
++        theme.placeholder.scale_for_render(scale);
+         theme.status.scale_for_render(scale);
+         theme.avatar.scale_for_render(scale);
+         theme.username.scale_for_render(scale);
 diff --git a/crates/ui/src/shell/theme/tests.rs b/crates/ui/src/shell/theme/tests.rs
-index 8792e79..f43be83 100644
+index c593e00..1473407 100644
 --- a/crates/ui/src/shell/theme/tests.rs
 +++ b/crates/ui/src/shell/theme/tests.rs
-@@ -86,6 +86,8 @@ fn input_alpha_uses_rgba_values() {
+@@ -87,6 +87,8 @@ fn input_alpha_uses_rgba_values() {
      config.visuals.placeholder = Some(PlaceholderVisualConfig {
          enabled: Some(true),
          color: Some(ConfigColor::rgba(134, 148, 180, 153)),
