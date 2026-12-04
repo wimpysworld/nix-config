@@ -65,7 +65,7 @@ Use LSP diagnostics and navigation when available, including grammar and formatt
 
 ## Cloudflare
 
-Change the user's personal Cloudflare account only through code in the repository that owns the resource, never in the dashboard or with a one-off API write, because two tools that manage one resource undo each other's changes. Each owning repository keeps that code in a top-level `cloudflare/` directory, with `just cloudflare-plan` and `just cloudflare-apply`. Before a change, find the owner in the map in `~/Zero/nix-config/cloudflare/README.md`. Put a resource with no owner in nix-config, or in the new project's own `cloudflare/` directory, and add it to the map.
+Change the user's personal Cloudflare account only through code in the repository that owns the resource, never in the dashboard or with a one-off API write, because two tools that manage one resource undo each other's changes. The map lists the few exceptions, such as R2 custom domains, with the command for each. Each owning repository keeps that code in a top-level `cloudflare/` directory, with `just cloudflare-plan` and `just cloudflare-apply`. Before a change, find the owner in the map in `~/Zero/nix-config/cloudflare/README.md`. Put a resource with no owner in nix-config, or in the new project's own `cloudflare/` directory, and add it to the map.
 
 ## Safety
 
