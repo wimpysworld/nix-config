@@ -37,6 +37,21 @@ locals {
   }
 }
 
+# Keep these imports. OpenTofu skips them while the tunnels are in state, but if
+# the state is lost they adopt the existing tunnels. Creating new tunnels would
+# change their IDs and break the hosts' tokens and the DNS CNAMEs.
+import {
+  for_each = local.tunnels
+  to       = cloudflare_zero_trust_tunnel_cloudflared.tunnel[each.key]
+  id       = "${var.account_id}/${each.value.id}"
+}
+
+import {
+  for_each = local.tunnels
+  to       = cloudflare_zero_trust_tunnel_cloudflared_config.tunnel[each.key]
+  id       = "${var.account_id}/${each.value.id}"
+}
+
 resource "cloudflare_zero_trust_tunnel_cloudflared" "tunnel" {
   for_each   = local.tunnels
   account_id = var.account_id
