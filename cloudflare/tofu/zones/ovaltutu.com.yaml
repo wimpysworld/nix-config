@@ -1,11 +1,11 @@
 # ovaltutu.com
 zone_id: e38fab0c42f994df2c6b8a6149a9cf92
-ssl: flexible
+ssl: strict
 email_routing: true
 records:
-  - { type: CNAME, name: "@", content: "oval-tutu.pages.dev", proxied: true }
+  - { type: AAAA, name: "@", content: "100::", proxied: true, comment: "Originless record for the redirect to oval-tutu.com" }
   - { type: TXT, name: "@", content: "\"google-site-verification=2C0wLLOMz9UFjlM6i8sEP11Tttg1tgSpvmJhYsd-qR8\"", ttl: 3600 }
   - { type: TXT, name: "@", content: "\"v=spf1 include:_spf.mx.cloudflare.net ~all\"" }
   - { type: TXT, name: "_atproto", content: "\"did=did:plc:wzo6bs4mu46gau5ecrih6ems\"", comment: "BSky Handle" }
   - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=quarantine; rua=mailto:1ed8f5e34cf94f88b504b73db8cba3e0@dmarc-reports.cloudflare.net\"" }
-  - { type: CNAME, name: "www", content: "oval-tutu.pages.dev", proxied: true }
+  - { type: AAAA, name: "www", content: "100::", proxied: true, comment: "Originless record for the redirect to oval-tutu.com" }
