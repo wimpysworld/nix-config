@@ -23,7 +23,7 @@
     jive-vocals.url = "github:linuxmatters/jive-vocals/latest";
     jive-encoder.url = "github:linuxmatters/jive-encoder/latest";
     jive-visualiser.url = "github:linuxmatters/jive-visualiser/latest";
-    veila.url = "github:naurissteins/Veila/0.4.4";
+    veila.url = "github:naurissteins/Veila/0.6.0";
     veila.inputs.nixpkgs.follows = "nixpkgs";
     lan-mouse.url = "github:feschber/lan-mouse/v0.11.0";
     lan-mouse.inputs.nixpkgs.follows = "nixpkgs";
