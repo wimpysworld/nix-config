@@ -93,6 +93,16 @@ let
     "2a10:50c0::bad2:ff#family.adguard-dns.com"
   ];
 
+  # Servers use unfiltered resolvers, so a blocklist false positive never breaks
+  # a service. The filtering tiers below are for workstations and laptops.
+  # - https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-tls/
+  cloudflareDns = [
+    "1.1.1.1#cloudflare-dns.com"
+    "1.0.0.1#cloudflare-dns.com"
+    "2606:4700:4700::1111#cloudflare-dns.com"
+    "2606:4700:4700::1001#cloudflare-dns.com"
+  ];
+
   fallbackDns = if useDoT == "true" then mullvadDns else adguardDns;
   userDns = {
     martin = if useDoT == "true" then mullvadBlockmalwareDns else adguardBlockmalwareDns;
@@ -162,7 +172,13 @@ in
     modemmanager = lib.mkIf host.is.iso {
       enable = false;
     };
-    nameservers = if builtins.hasAttr username userDns then userDns.${username} else fallbackDns;
+    nameservers =
+      if host.is.server then
+        cloudflareDns
+      else if builtins.hasAttr username userDns then
+        userDns.${username}
+      else
+        fallbackDns;
     networkmanager = lib.mkIf useNetworkManager {
       # Use resolved for DNS resolution; tailscale MagicDNS requires it
       dns = "systemd-resolved";
