@@ -15,13 +15,14 @@ The shared [MCP registry](../../agentic/mcp/README.md#cloudflare-api) configures
 
 ## Credentials
 
-`secrets/cloudflare.yaml` contains the encrypted credentials. This module declares `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as runtime SOPS secrets with mode `0400`. It also declares `CLOUDFLARE_EMAIL_ROUTING` from `secrets/cloudflare-email-routing.yaml`, the Email Routing rules that `just cloudflare-plan` reads. That file is separate because the rules hold private forwarding addresses.
+`secrets/cloudflare.yaml` contains the encrypted credentials. This module declares `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_EMAIL_ROUTING` as runtime SOPS secrets with mode `0400`.
 The three R2 keys remain encrypted in that file and are not materialised until a consumer exists.
 
 | Key | Runtime use |
 | --- | --- |
 | `CLOUDFLARE_ACCOUNT_ID` | Managed Wrangler wrapper |
-| `CLOUDFLARE_API_TOKEN` | Managed Wrangler wrapper and authenticated MCP proxy |
+| `CLOUDFLARE_API_TOKEN` | Managed Wrangler wrapper, authenticated MCP proxy, and `just cloudflare-plan` |
+| `CLOUDFLARE_EMAIL_ROUTING` | Email Routing rules for `just cloudflare-plan`, from `secrets/cloudflare-email-routing.yaml` because they hold private addresses |
 | `CLOUDFLARE_ACCESS_KEY_ID` | Reserved for R2, not configured into a client |
 | `CLOUDFLARE_SECRET_ACCESS_KEY` | Reserved for R2, not configured into a client |
 | `CLOUDFLARE_S3_API_ENDPOINT` | Reserved for R2, not configured into a client |

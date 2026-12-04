@@ -55,17 +55,7 @@ This table is the ownership map for the whole account. Each repository has its o
 
 ## Secrets
 
-The recipes read these files from `~/.config/sops-nix/secrets/`, which Home Manager renders from sops.
-
-| Secret | Source | Purpose |
-| --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | `secrets/cloudflare.yaml` | The provider's API token. The recipes also derive the state bucket's S3 credentials from it: the access key is the token ID, and the secret is the SHA-256 of the token value. |
-| `CLOUDFLARE_ACCOUNT_ID` | `secrets/cloudflare.yaml` | The account ID, kept out of the repository |
-| `CLOUDFLARE_EMAIL_ROUTING` | `secrets/cloudflare-email-routing.yaml` | The Email Routing rules as JSON |
-
-The state is not encrypted client-side. It holds nothing that the API token cannot already read from Cloudflare, and the bucket is private.
-
-To change the Email Routing rules, edit the JSON with `sops secrets/cloudflare-email-routing.yaml`, then run `just switch-home` and `just cloudflare-plan`.
+The recipes use the workstation's Cloudflare secrets, which [`home-manager/_mixins/development/cloudflare/`](../home-manager/_mixins/development/cloudflare/README.md) declares. To change the Email Routing rules, edit them with `sops secrets/cloudflare-email-routing.yaml`, then run `just switch-home` and `just cloudflare-plan`.
 
 ## History
 
