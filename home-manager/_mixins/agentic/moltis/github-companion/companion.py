@@ -2954,6 +2954,22 @@ def has_action_required_ci(rollup: object) -> bool:
     return False
 
 
+def has_pending_ci(rollup: object) -> bool:
+    """Return True when any statusCheckRollup check is still queued or running, even after another check failed."""
+    if isinstance(rollup, dict):
+        contexts = rollup.get("contexts")
+        nodes = contexts.get("nodes") if isinstance(contexts, dict) and isinstance(contexts.get("nodes"), list) else (contexts if isinstance(contexts, list) else rollup.get("nodes"))
+        return isinstance(nodes, list) and has_pending_ci(nodes)
+    if isinstance(rollup, list):
+        for node in rollup:
+            if not isinstance(node, dict):
+                continue
+            status, conclusion, state = str(node.get("status") or "").strip().upper(), str(node.get("conclusion") or "").strip().upper(), str(node.get("state") or "").strip().upper()
+            if status in ("IN_PROGRESS", "QUEUED", "PENDING", "WAITING", "REQUESTED") or state in ("PENDING", "EXPECTED") or (status and status != "COMPLETED" and not conclusion):
+                return True
+    return False
+
+
 def extract_review_request_logins(raw_requests: object) -> list[str]:
     nodes = raw_requests["nodes"] if isinstance(raw_requests, dict) and isinstance(raw_requests.get("nodes"), list) else (raw_requests if isinstance(raw_requests, list) else [])
     logins: list[str] = []
@@ -4051,6 +4067,18 @@ class CompanionStateStore:
                 title, body = str(norm_pr.get("title") or ""), str(norm_pr.get("body") or "")
                 pr_url = str(norm_pr.get("url") or norm_pr.get("html_url") or "").strip()
                 labels = extract_label_names(norm_pr.get("labels"))
+                is_auto_update = is_automated_update_pr(
+                    author_norm,
+                    repo=repo,
+                    head_ref=str(norm_pr.get("head_ref") or _as_dict(norm_pr.get("head")).get("ref") or ""),
+                    labels=labels,
+                    title=title,
+                )
+                # An automated update whose CI has failed checks while others
+                # still run counts as PENDING, so the turn that defers on it
+                # records PENDING and `ci_completed` revisits it at the end.
+                if is_auto_update and ci_state == "FAILURE" and has_pending_ci(norm_pr.get("statusCheckRollup")):
+                    ci_state = "PENDING"
                 team_labels = extract_team_labels(norm_pr.get("team_labels") if "team_labels" in norm_pr else labels, PR_TEAM_LABELS)
                 has_do_not_merge = has_do_not_merge_label(labels)
                 review_requests = list(norm_pr.get("review_requests") or norm_pr.get("reviewRequests") or [])
@@ -4074,13 +4102,6 @@ class CompanionStateStore:
                 is_instruction = is_trusted_instruction_actor(author_norm)
                 is_self = bool(author_norm == self_login_norm or LOGIN_TO_AGENT_NAME.get(author_norm) == self.agent_name)
                 is_community = not is_trusted
-                is_auto_update = is_automated_update_pr(
-                    author_norm,
-                    repo=repo,
-                    head_ref=str(norm_pr.get("head_ref") or _as_dict(norm_pr.get("head")).get("ref") or ""),
-                    labels=labels,
-                    title=title,
-                )
                 pr_owner = compute_pr_owner(repo, number)
                 owns_mod2_pr = bool(self.agent_name in SWEEP_AGENT_ORDER and pr_owner == self.agent_name)
                 unowned_auto_update = bool(is_auto_update and not owns_mod2_pr)
@@ -4185,6 +4206,8 @@ class CompanionStateStore:
                         trigger_reason = "head_push"
                     elif not is_self and not handled_sha and not handled_u:
                         trigger_reason = "review_requested" if self_login_norm in review_requests else "unrequested_pr"
+                    elif is_auto_update and handled_sha == head_sha and normalize_ci_state(handled_ci) == "PENDING" and ci_state != "PENDING":
+                        trigger_reason = "ci_completed"
                 elif is_community and owns_mod2_pr:
                     if not handled_sha and not handled_u:
                         if auto_merge_eligible and ci_state == "PENDING":
