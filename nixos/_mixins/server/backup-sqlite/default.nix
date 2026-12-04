@@ -289,15 +289,13 @@ in
         "d ${cfg.localPath} 0700 root root"
       ];
 
-      # Staging and the local repository can sit on a separate disk, so never
-      # run a backup unit before it is mounted, or it writes to the root disk.
+      # Staging, the local repository, and in-place paths can sit on separate
+      # disks, so never run a backup unit before they are mounted, or it writes
+      # to the root disk or backs up an empty mountpoint.
       systemd.services = {
-        restic-backups-sqlite-local.unitConfig.RequiresMountsFor = [
-          cfg.stageDir
-          cfg.localPath
-        ];
-        restic-backups-sqlite-r2.unitConfig.RequiresMountsFor = [ cfg.stageDir ];
-        restic-backups-sqlite-idrive.unitConfig.RequiresMountsFor = [ cfg.stageDir ];
+        restic-backups-sqlite-local.unitConfig.RequiresMountsFor = backupPaths ++ [ cfg.localPath ];
+        restic-backups-sqlite-r2.unitConfig.RequiresMountsFor = backupPaths;
+        restic-backups-sqlite-idrive.unitConfig.RequiresMountsFor = backupPaths;
 
         sqlite-backup = {
           description = "Snapshot SQLite databases and push Restic backups";
