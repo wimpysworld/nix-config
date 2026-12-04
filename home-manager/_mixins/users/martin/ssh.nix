@@ -52,17 +52,6 @@ lib.mkIf (noughtyLib.isUser [ "martin" ]) {
     '';
     # Darwin openssh for FIDO2 support
     packages = lib.optionals host.is.darwin [ pkgs.openssh ];
-    activation.pruneBrokenSshKeyLinks = lib.hm.dag.entryAfter [ "sops-nix" "linkGeneration" ] ''
-      for stale_key in \
-        "$HOME/.ssh/id_ed25519_sk_phasma" \
-        "$HOME/.ssh/id_ed25519_sk_phasma.pub" \
-        "$HOME/.ssh/id_ed25519_sk_vader" \
-        "$HOME/.ssh/id_ed25519_sk_vader.pub"; do
-        if [[ -L "$stale_key" && ! -e "$stale_key" ]]; then
-          rm -f -- "$stale_key"
-        fi
-      done
-    '';
     # The decrypted key stays in a shell variable and pipes, so it is never in
     # argv, a temporary file, or a log. The file is truncated and rewritten,
     # never replaced by rename, and only when its content differs. A symlink
