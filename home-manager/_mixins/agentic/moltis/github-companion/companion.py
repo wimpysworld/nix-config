@@ -4206,7 +4206,7 @@ class CompanionStateStore:
                         trigger_reason = "head_push"
                     elif not is_self and not handled_sha and not handled_u:
                         trigger_reason = "review_requested" if self_login_norm in review_requests else "unrequested_pr"
-                    elif is_auto_update and handled_sha == head_sha and normalize_ci_state(handled_ci) == "PENDING" and ci_state != "PENDING":
+                    elif is_auto_update and head_sha and handled_sha == head_sha and normalize_ci_state(handled_ci) == "PENDING" and ci_state in ("SUCCESS", "FAILURE"):
                         trigger_reason = "ci_completed"
                 elif is_community and owns_mod2_pr:
                     if not handled_sha and not handled_u:
