@@ -34,6 +34,7 @@ These resources exist in the account but are deliberately outside OpenTofu.
 | --- | --- | --- |
 | `media.wimpysworld.social` custom domain on `wimpysworld-gotosocial`, minimum TLS 1.2 | The provider cannot import R2 custom domains | `wrangler r2 bucket domain add wimpysworld-gotosocial --domain media.wimpysworld.social --zone-id <id> --min-tls 1.2` |
 | `r2.wimpysworld.live` custom domain on `wimpysworld-owncast` | The provider cannot import R2 custom domains | `wrangler r2 bucket domain add wimpysworld-owncast --domain r2.wimpysworld.live --zone-id <id>` |
+| `jive-testdata.wimpys.world` custom domain on `jive-testdata`, which the `linuxmatters/jive-*` integration tests read | The provider cannot import R2 custom domains | `wrangler r2 bucket domain add jive-testdata --domain jive-testdata.wimpys.world --zone-id <id>` |
 | `wimpysworld-tofu-state` bucket | It holds this configuration's state | `wrangler r2 bucket create wimpysworld-tofu-state` |
 | Email Routing destination addresses | They are private, and Cloudflare verifies them by email | The Email Routing page in the dashboard |
 | `baxendaleco` Pages project on `baxendale.co` | A blank page, kept on purpose at the family's request | Not needed |
@@ -51,7 +52,6 @@ Each of these repositories has its own `cloudflare/` directory. OpenTofu here le
 | `Oval-Tutu/FiveHorizons` | The `fivehorizons-insiders` and `fivehorizons-relay` Workers, the `fivehorizons-insiders` bucket, and the `ovaltutubot` KV namespace |
 | `wimpysworld/Haberdasher` | The eight `haberdasher-*` buckets and their custom domains, and the `wimpys.world` transform and cache rules for the package repositories |
 | `wimpysworld/extra-life` | The `extralife-ota` bucket and its custom domain |
-| `linuxmatters/jive-*` | The `jive-testdata` bucket and its custom domain, used by the integration test harnesses |
 
 ## Secrets
 
