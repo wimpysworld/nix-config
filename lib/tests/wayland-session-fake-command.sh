@@ -36,7 +36,24 @@ systemctl)
 	if selected "${FAKE_SYSTEMCTL_FAILURES:-}" "$*"; then
 		exit "${FAKE_SYSTEMCTL_STATUS:-7}"
 	fi
-	if [[ $* == "--user show --property=Wants --value "* ]]; then
+	if [[ ${2:-} == reset-failed ]]; then
+		for unit in "${@:3}"; do
+			if selected "${FAKE_SYSTEMCTL_UNLOADED:-}" "$unit"; then
+				printf 'Failed to reset failed state of unit %s: Unit %s not loaded.\n' "$unit" "$unit" >&2
+				exit 1
+			fi
+		done
+	elif [[ ${2:-} == list-units ]]; then
+		listed=0
+		for unit in "$@"; do
+			if (( listed == 1 )) && ! selected "${FAKE_SYSTEMCTL_UNLOADED:-}" "$unit"; then
+				printf '%s loaded inactive dead %s\n' "$unit" "$unit"
+			fi
+			if [[ $unit == "--" ]]; then
+				listed=1
+			fi
+		done
+	elif [[ $* == "--user show --property=Wants --value "* ]]; then
 		printf '%s\n' "${FAKE_SYSTEMCTL_WANTS:-}"
 	elif [[ $* == "--user show --property=LoadState --value "* ]]; then
 		unit=${*: -1}
@@ -77,8 +94,21 @@ fake-launcher)
 	record "$@"
 	exit "${FAKE_LAUNCHER_STATUS:-0}"
 	;;
-unbuffer)
-	exec "$@"
+systemd-cat)
+	identifier=""
+	while (( $# > 0 )); do
+		case "$1" in
+		--identifier=*) identifier=${1#*=} ;;
+		--) shift; break ;;
+		-*) ;;
+		*) break ;;
+		esac
+		shift
+	done
+	if (( $# > 0 )); then
+		exec "$@" >>"$FAKE_JOURNAL_DIR/journal-$identifier" 2>&1
+	fi
+	cat >>"$FAKE_JOURNAL_DIR/journal-$identifier"
 	;;
 hostname)
 	printf 'test-host\n'

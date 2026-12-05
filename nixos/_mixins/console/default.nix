@@ -19,7 +19,11 @@ let
   # VTs to pre-activate at boot. Without this, logind only spawns kmscon
   # reactively when a user switches VTs, which leaves the initial TTY blank
   # on enabled hosts until you switch away and back.
-  ttyList = [
+  # greetd owns its VT, so kmscon must not run there. A kmscon login prompt
+  # on that VT reads the keyboard behind the desktop session and draws text
+  # when the greeter hands over to the session.
+  greeterTty = "tty${toString config.services.greetd.settings.terminal.vt}";
+  ttyList = lib.filter (tty: !(config.services.greetd.enable && tty == greeterTty)) [
     "tty1"
     "tty2"
     "tty3"
@@ -183,6 +187,9 @@ in
         name = "kmsconvt@${tty}";
         value = {
           wantedBy = [ "getty.target" ];
+          # The template sets this, but each instance unit needs its own value.
+          # A restart during a switch ends any login on that console.
+          restartIfChanged = false;
         };
       }) ttyList
     )

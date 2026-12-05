@@ -30,10 +30,7 @@ let
   ++ desktop.launcherPrefixArgs;
   launcher = pkgs.writeShellApplication {
     name = "start-wayland";
-    runtimeInputs = with pkgs; [
-      coreutils
-      expect
-    ];
+    runtimeInputs = [ pkgs.systemd ];
     text = ''
       exec ${lib.getExe pkgs.bash} ${./start-wayland.sh} ${lib.escapeShellArgs launcherArguments} "$@"
     '';

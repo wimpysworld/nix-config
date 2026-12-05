@@ -37,12 +37,16 @@ in
       boot = {
         consoleLogLevel = 0;
         initrd.verbose = false;
+        # Hold Space from power-on to show the menu, for example to boot an
+        # older generation. The menu clears the screen and changes the mode.
+        loader.timeout = 0;
         kernelParams = [
           "quiet"
-          "loglevel=3"
           "vt.global_cursor_default=0"
           "mitigations=off"
           "rd.systemd.show_status=false"
+          # Unit failures would otherwise print to the console during boot.
+          "systemd.show_status=false"
           "rd.udev.log_level=3"
           "udev.log_priority=3"
         ];

@@ -40,7 +40,9 @@ let
     export XDG_DATA_DIRS="${regreetDataDirs}"
     export XDG_CACHE_HOME="/var/cache/regreet"
 
-    ${pkgs.cage}/bin/cage -d -m last -s -- ${greeterSession}
+    # Send the greeter's output to the journal rather than to the greetd VT.
+    exec ${config.systemd.package}/bin/systemd-cat --identifier=regreet-cage -- \
+      ${pkgs.cage}/bin/cage -d -m last -s -- ${greeterSession}
   '';
   wallpaperResolution =
     let
@@ -126,4 +128,8 @@ lib.mkIf host.is.workstation {
       };
     };
   };
+  # The nixpkgs module uses Type=idle, which delays the greeter until the boot
+  # jobs finish, for up to 5 seconds after Plymouth quits. The screen is black
+  # for that time. greetd still starts after plymouth-quit-wait.service.
+  systemd.services.greetd.serviceConfig.Type = lib.mkForce "simple";
 }

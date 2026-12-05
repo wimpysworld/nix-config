@@ -78,12 +78,13 @@ stop_session() {
 }
 
 reset_start_limits() {
-	local load_state
+	local listing
 	local service
 	local step_status
+	local unit
 	local wants
-	local -a reset_units=("$session_target" "$portal_service")
-	local -a retry_units=()
+	local -a loaded_units=()
+	local -a session_units=("$session_target" "$portal_service")
 	local -a wanted_units=()
 
 	if wants=$(systemctl --user show --property=Wants --value "$session_target"); then
@@ -97,27 +98,28 @@ reset_start_limits() {
 	read -r -a wanted_units <<<"${wants:-}"
 	for service in "${wanted_units[@]}"; do
 		case "$service" in
-		*.service) reset_units+=("$service") ;;
+		*.service) session_units+=("$service") ;;
 		esac
 	done
 
-	if systemctl --user reset-failed "${reset_units[@]}"; then
-		return 0
+	# reset-failed fails on a unit that systemd has not loaded, for example a
+	# portal that has not started since the last garbage collection. LoadState
+	# cannot tell, because show loads the unit. list-units shows loaded units.
+	if listing=$(systemctl --user list-units --all --plain --no-legend --full -- "${session_units[@]}"); then
+		:
 	else
 		step_status=$?
+		record_failure "list session units" "$step_status"
+		return 0
 	fi
-
-	for service in "${reset_units[@]}"; do
-		load_state=$(systemctl --user show --property=LoadState --value "$service") || load_state=""
-		if [[ $load_state != "not-found" ]]; then
-			retry_units+=("$service")
+	while read -r unit _; do
+		if [[ -n $unit ]]; then
+			loaded_units+=("$unit")
 		fi
-	done
+	done <<<"$listing"
 
-	if (( ${#retry_units[@]} == ${#reset_units[@]} )); then
-		record_failure "reset session failures" "$step_status"
-	elif (( ${#retry_units[@]} > 0 )); then
-		attempt "reset session failures" systemctl --user reset-failed "${retry_units[@]}"
+	if (( ${#loaded_units[@]} > 0 )); then
+		attempt "reset session failures" systemctl --user reset-failed "${loaded_units[@]}"
 	fi
 }
 

@@ -56,6 +56,17 @@ let
     + builtins.readFile ./mango-pinned-watch.sh;
   };
 
+  # mango-tags-watch can send the signal before Waybar installs its handler,
+  # and the default action ends Waybar. An ignored signal stays ignored across
+  # exec until Waybar replaces it with its own handler.
+  waybarLauncher = pkgs.writeShellApplication {
+    name = "waybar-mango";
+    text = ''
+      trap "" RTMIN+${toString signal}
+      exec ${config.programs.waybar.package}/bin/waybar "$@"
+    '';
+  };
+
   mkUserService = description: package: {
     Unit = {
       Description = description;
@@ -96,6 +107,7 @@ lib.mkIf (host.desktop == "mango") {
   compositor.waybar.modules = lib.listToAttrs (map mkTagModule tagNumbers);
 
   systemd.user.services = {
+    waybar.Service.ExecStart = lib.mkForce [ (lib.getExe waybarLauncher) ];
     mango-tags-watch = mkUserService "Mango tag state for Waybar" watcher;
     # Only pinned tags need their windows returned to the owning display.
     mango-pinned-watch = lib.mkIf tags.pinned (

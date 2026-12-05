@@ -20,7 +20,7 @@ let
       "hostname"
       "playerctl"
       "systemctl"
-      "unbuffer"
+      "systemd-cat"
       "wayland-session-adapter"
       "wayland-session-cleanup"
     ];

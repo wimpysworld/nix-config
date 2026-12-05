@@ -22,42 +22,33 @@ fi
 launcher_prefix_args=("${@:1:prefix_arg_count}")
 shift "$prefix_arg_count"
 
-log_dir="$HOME/.local/log"
-log_file="$log_dir/$log_name.log"
-mkdir -p "$log_dir"
+# The journal keeps the session output, so nothing writes to the greetd VT.
+# Read it with: journalctl -t <log name>
+log_message() {
+	local priority=$1
+	local message=$2
 
-if [[ -f $log_file ]]; then
-	rm -f "$log_file.10"
-	for ((index = 9; index >= 1; index--)); do
-		if [[ -f $log_file.$index ]]; then
-			mv "$log_file.$index" "$log_file.$((index + 1))"
-		fi
-	done
-	mv "$log_file" "$log_file.1"
-fi
+	printf '%s\n' "$message" | systemd-cat --identifier="$log_name" --priority="$priority"
+}
 
 set +e
 # Recovery runs before the compositor starts, so it cannot stop a session
 # target that the compositor starts itself. Its failure does not stop the login.
-"$cleanup_command" recover 2>&1 | tee -a "$log_file" >/dev/null
-recovery_status=${PIPESTATUS[0]}
+systemd-cat --identifier="$log_name" -- "$cleanup_command" recover
+recovery_status=$?
 if (( recovery_status != 0 )); then
-	printf '[%s] Session recovery failed with code %d, startup will continue\n' \
-		"$(date '+%Y-%m-%d %H:%M:%S')" "$recovery_status" | tee -a "$log_file" >/dev/null
+	log_message warning "Session recovery failed with code $recovery_status, startup will continue"
 fi
 
-unbuffer "$native_launcher" "${launcher_prefix_args[@]}" "$@" 2>&1 | tee -a "$log_file" >/dev/null
-launcher_status=${PIPESTATUS[0]}
+systemd-cat --identifier="$log_name" -- "$native_launcher" "${launcher_prefix_args[@]}" "$@"
+launcher_status=$?
 
-cleanup_status=0
-"$cleanup_command" finalise || cleanup_status=$?
-
+systemd-cat --identifier="$log_name" -- "$cleanup_command" finalise
+cleanup_status=$?
 if (( cleanup_status != 0 )); then
-	printf '[%s] Session cleanup failed with code %d\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$cleanup_status" \
-		| tee -a "$log_file" >/dev/null
+	log_message err "Session cleanup failed with code $cleanup_status"
 fi
 
-printf '[%s] %s exited with code %d\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$desktop_name" "$launcher_status" \
-	| tee -a "$log_file" >/dev/null
+log_message info "$desktop_name exited with code $launcher_status"
 
 exit "$launcher_status"
