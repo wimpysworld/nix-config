@@ -1213,6 +1213,12 @@ in
             # session. It restates context already on screen.
             awaySummaryEnabled = false;
 
+            # Disable idle compaction, which runs a lossy summary at ~54 minutes
+            # idle whenever context exceeds 200K tokens and replaces the terminal
+            # history immediately. On a 1M context window that fires well before
+            # compaction is needed.
+            idleCompaction = false;
+
             # Disable Claude Code's bundled skills and workflows. This repository
             # provides its own skills and commands, so the bundled set is removed
             # to cut noise. Note this also removes bundled slash commands such as
