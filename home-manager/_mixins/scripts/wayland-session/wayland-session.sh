@@ -101,7 +101,7 @@ start)
 lock)
 	pkill -u "$USER" -f wleave
 	sleep 0.5
-	veila lock
+	veila lock --daemonize --wait-ready
 	;;
 obliterate)
 	require_adapter obliterate

@@ -71,6 +71,15 @@ in
       sessionAdapter
     ];
 
+    # auto_reload_config did not apply new bindings after a switch, which
+    # replaces the config.conf symlink rather than writing the file. Reload
+    # the running compositor so that the new configuration applies at once.
+    home.activation.reloadMango = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      if [ -S "''${MANGO_INSTANCE_SIGNATURE:-}" ]; then
+        run ${lib.getExe' cfg.package "mmsg"} dispatch reload_config >/dev/null || true
+      fi
+    '';
+
     wayland.windowManager.mango = {
       enable = true;
       settings = {

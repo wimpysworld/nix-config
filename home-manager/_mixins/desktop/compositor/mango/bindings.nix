@@ -88,7 +88,7 @@ let
       binding "Application" "Toggle voice transcription" "SUPER,v,spawn,handy --toggle-transcription"
     )
     ++ [
-      (binding "Session" "Lock screen" "SUPER,l,spawn,${veilaBin} lock")
+      (binding "Session" "Lock screen" "SUPER,l,spawn,${veilaBin} lock --daemonize --wait-ready")
       (binding "Session" "Toggle notifications"
         "SUPER,n,spawn,${pkgs.swaynotificationcenter}/bin/swaync-client --toggle-panel --skip-wait"
       )

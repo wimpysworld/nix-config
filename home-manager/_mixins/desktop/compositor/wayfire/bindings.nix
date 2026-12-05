@@ -87,7 +87,7 @@ let
     (command "Session" "Toggle notifications" "notifications" "<super> KEY_N"
       "${pkgs.swaynotificationcenter}/bin/swaync-client --toggle-panel --skip-wait"
     )
-    (command "Session" "Lock screen" "lock" "<super> KEY_L" "${veilaBin} lock")
+    (command "Session" "Lock screen" "lock" "<super> KEY_L" "${veilaBin} lock --daemonize --wait-ready")
     (command "Application" "Open terminal" "terminal" "<super> KEY_T" (
       lib.getExe pkgs.xdg-terminal-exec
     ))

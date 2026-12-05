@@ -63,12 +63,11 @@ Three modules collaborate:
 - Sets `allow_empty_password = false`. The fingerprint loop starts when the
   screen locks and needs no submit, so Enter on an empty field does nothing
 - Displays a fingerprint glyph on tagged hosts and a key glyph elsewhere
-- Runs `veilad.service` and `veila-idle.service` under the selected compositor
-  session target. The idle service locks before sleep. The shared hypridle
-  component locks after 300 seconds of idle
-- Binds `veila lock` to <kbd>Super</kbd>+<kbd>L</kbd> and
-  <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd> in Wayfire and Mango.
-  `wayland-session lock` uses the same command
+- Runs the `veila.service` watcher under the selected compositor session
+  target. The watcher locks before sleep and on the logind Lock signal. The
+  shared hypridle component locks after 300 seconds of idle
+- Binds `veila lock --daemonize --wait-ready` to <kbd>Super</kbd>+<kbd>L</kbd>
+  in Wayfire and Mango. `wayland-session lock` uses the same command
 
 The PAM lockdown on `veila` is required. Without it, both Veila's D-Bus path
 and PAM's `pam_fprintd.so` attempt to claim the sensor simultaneously, causing

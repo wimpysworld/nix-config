@@ -12,7 +12,6 @@ let
   palette = catppuccinPalette;
   inherit (pkgs) veila;
   veilaBin = lib.getExe' veila "veila";
-  veiladBin = lib.getExe' veila "veilad";
   # Seconds of idle before hypridle locks the session. The fade starts earlier
   # so that it ends at the lock.
   idleLockAfter = 300;
@@ -30,16 +29,10 @@ let
       status=0
       chayang -d ${toString fadeSeconds} || status=$?
       if [ "$status" -ne 2 ]; then
-        veila lock
+        veila lock --daemonize --wait-ready
       fi
     '';
   };
-  # hypridle owns the idle lock, and veila-idle only locks before sleep.
-  # `veila idle` cannot disable its idle timer, so this workaround sets the
-  # timer to about 23 days. The value keeps the timer in milliseconds below
-  # INT_MAX, which wlroots requires. Never disable hypridle without restoring
-  # this timer, or the session stops locking on idle.
-  sleepGuardLockAfter = 2000000;
   fprintdEnabled = noughtyLib.hostHasTag "fprintd";
   # The placeholder glyph is a pink fingerprint on fprintd hosts, otherwise a
   # yellow key.
@@ -93,6 +86,12 @@ let
     path = "${fallbackPath}"
 
     ${backgroundOutputs}
+    [idle]
+    # hypridle owns the idle lock, so the Veila watcher only locks before
+    # sleep and on the logind Lock signal.
+    enabled = false
+    lock_before_sleep = true
+
     [lock]
     # Keep the pointer visible so the user can navigate and click while locked;
     # the Wayland compositor supplies the cursor via the cursor-shape protocol.
@@ -386,18 +385,18 @@ in
 lib.mkIf (host.is.linux && host.is.workstation) {
   # Veila is a Wayland-native screen locker. The package
   # and the `veila` PAM service are provided by the NixOS module; this mixin
-  # writes the user config, runs the daemon and sleep lock monitor, and binds
-  # locking.
+  # writes the user config, runs the optional watcher, and binds locking.
   #
-  # The lock stack has three parts that depend on each other:
+  # The lock stack has two parts that depend on each other:
   # - hypridle fades the screen after 290 seconds of idle and locks at 300.
   #   It honours org.freedesktop.ScreenSaver inhibits from applications and
   #   the Inhibit portal, Wayland idle inhibitors such as the Waybar toggle,
   #   and logind idle inhibitors. Music alone does not inhibit, so the
   #   session still locks while it plays.
-  # - veila-idle only locks before sleep, and holds sleep until the lock is
-  #   visible. Its own idle timer is pushed out of the way.
-  # - veilad draws the lock screen, and also locks on the logind Lock signal.
+  # - The `veila idle` watcher locks before sleep and on the logind Lock
+  #   signal, and holds sleep until the lock is visible. Its idle lock is
+  #   off in [idle], because hypridle owns it.
+  # Each lock runs as its own `veila lock` process; there is no daemon.
   xdg.configFile."veila/config.toml".text = veilaConfig;
 
   services.hypridle = {
@@ -405,7 +404,7 @@ lib.mkIf (host.is.linux && host.is.workstation) {
     systemdTarget = sessionTarget;
     settings = {
       general = {
-        # veila-idle holds sleep until the lock is visible. hypridle can only
+        # The Veila watcher holds sleep until the lock is visible. hypridle can only
         # do that through hyprland-lock-notify-v1, which Mango and Wayfire do
         # not provide.
         inhibit_sleep = 0;
@@ -421,60 +420,28 @@ lib.mkIf (host.is.linux && host.is.workstation) {
     };
   };
 
-  # Tune the packaged sleep lock monitor without editing the unit file.
-  xdg.configFile."veila/idle.env".text = ''
-    VEILA_IDLE_LOCK_AFTER=${toString sleepGuardLockAfter}
-    VEILA_IDLE_SLEEP_FLAG=--lock-before-sleep
-  '';
-
-  # Run the locker daemon and sleep lock monitor as user services. The package ships
-  # these as templates under share/veila/systemd with Debian paths, so define
-  # them here against the Nix store binaries.
-  systemd.user.services = {
-    veilad = {
-      Unit = {
-        Description = "Veila screen locker daemon";
-        After = [ sessionTarget ];
-        PartOf = [ sessionTarget ];
-        # Hash the config so the unit file changes when config.toml changes,
-        # making sd-switch restart veilad on `home-manager switch`.
-        X-Restart-Triggers = [ (builtins.hashString "sha256" veilaConfig) ];
-      };
-      Service = {
-        Type = "simple";
-        Environment = [
-          "HOME=${config.home.homeDirectory}"
-          "XDG_CACHE_HOME=${config.home.homeDirectory}/.cache"
-        ];
-        ExecStart = veiladBin;
-        Restart = "on-failure";
-        RestartSec = 2;
-        PassEnvironment = passEnvironment;
-      };
-      Install.WantedBy = [ sessionTarget ];
+  # Run the optional watcher as a user service. Upstream's Home Manager
+  # module hardcodes graphical-session.target, so define the unit here
+  # against the compositor session target.
+  systemd.user.services.veila = {
+    Unit = {
+      Description = "Veila sleep and logind lock watcher";
+      After = [ sessionTarget ];
+      PartOf = [ sessionTarget ];
+      # Hash the config so the unit file changes when config.toml changes,
+      # making sd-switch restart the watcher on `home-manager switch`.
+      X-Restart-Triggers = [ (builtins.hashString "sha256" veilaConfig) ];
     };
-    veila-idle = {
-      Unit = {
-        Description = "Veila sleep lock monitor";
-        After = [
-          sessionTarget
-          "veilad.service"
-        ];
-        PartOf = [ sessionTarget ];
-      };
-      Service = {
-        Type = "simple";
-        Environment = [
-          "VEILA_IDLE_LOCK_AFTER=${toString sleepGuardLockAfter}"
-          "VEILA_IDLE_SLEEP_FLAG=--lock-before-sleep"
-        ];
-        EnvironmentFile = "-%h/.config/veila/idle.env";
-        ExecStart = "${veilaBin} idle --lock-after=\${VEILA_IDLE_LOCK_AFTER} $VEILA_IDLE_SLEEP_FLAG";
-        Restart = "on-failure";
-        RestartSec = 2;
-        PassEnvironment = passEnvironment;
-      };
-      Install.WantedBy = [ sessionTarget ];
+    Service = {
+      Type = "simple";
+      ExecStart = "${veilaBin} idle";
+      Restart = "on-failure";
+      RestartSec = 2;
+      # Stopping the watcher must never kill a lock that it started.
+      KillMode = "process";
+      LimitCORE = 0;
+      PassEnvironment = passEnvironment;
     };
+    Install.WantedBy = [ sessionTarget ];
   };
 }
