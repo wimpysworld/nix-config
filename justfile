@@ -591,7 +591,9 @@ push-host hostname target=("root@" + hostname):
     target={{ quote(target) }}
 
     echo "NixOS 󱄅 Pushing: ${hostname} to ${target}"
-    nixos-rebuild switch --flake ".#${hostname}" --target-host "${target}" --build-host "" --print-build-logs
+    # The target downloads paths that a binary cache holds, rather than this
+    # host uploading them, which is faster for a distant VPS.
+    nixos-rebuild switch --flake ".#${hostname}" --target-host "${target}" --build-host "" --use-substitutes --print-build-logs
 
 # Push NixOS configuration to activate on the remote host's next boot
 push-host-boot hostname target=("root@" + hostname):
@@ -602,7 +604,7 @@ push-host-boot hostname target=("root@" + hostname):
     target={{ quote(target) }}
 
     echo "NixOS ♺  Pushing: ${hostname} to ${target}"
-    nixos-rebuild boot --flake ".#${hostname}" --target-host "${target}" --build-host "" --print-build-logs
+    nixos-rebuild boot --flake ".#${hostname}" --target-host "${target}" --build-host "" --use-substitutes --print-build-logs
 
 # Push Home Manager configuration to a remote host
 push-home hostname target=("root@" + hostname):
@@ -617,7 +619,7 @@ push-home hostname target=("root@" + hostname):
     activation_path=$(nix build --no-link --print-out-paths ".#homeConfigurations.\"${username}@${hostname}\".activationPackage")
 
     echo "Home Manager  Pushing: ${username}@${hostname} to ${target}"
-    nix copy --to "ssh://${target}" "${activation_path}"
+    nix copy --substitute-on-destination --to "ssh://${target}" "${activation_path}"
 
     printf -v quoted_username '%q' "${username}"
     printf -v quoted_home_directory '%q' "${home_directory}"
