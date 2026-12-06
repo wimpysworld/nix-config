@@ -9,6 +9,23 @@ let
   inherit (config.noughty) host;
   inherit (host.display) primary;
 
+  statusDir = "/var/lib/reframe-status";
+  reframeStatus = pkgs.writeShellApplication {
+    name = "reframe-status";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.iproute2
+      pkgs.jq
+      pkgs.systemd
+      config.services.tailscale.package
+    ];
+    runtimeEnv = {
+      REFRAME_STATUS_DIR = statusDir;
+      CADDY_LOG = "/var/log/caddy/tailscale.log";
+    };
+    text = builtins.readFile ./reframe-status.sh;
+  };
+
   drmCards = {
     bane = "card1";
     ravi = "card1";
@@ -98,6 +115,26 @@ lib.mkIf (noughtyLib.hostHasTag "reframe") {
     };
   };
 
+  # Homepage reads the ReFrame state from here over the tailnet.
+  systemd.tmpfiles.rules = [ "d ${statusDir} 0755 root root" ];
+
+  systemd.timers.reframe-status = {
+    description = "Refresh the ReFrame state for Homepage";
+    wantedBy = [ "timers.target" ];
+    timerConfig.OnCalendar = "minutely";
+  };
+
+  services.caddy.virtualHosts."${host.name}.${config.noughty.network.tailNet}".extraConfig =
+    lib.mkIf config.services.tailscale.enable ''
+      handle /reframe-status {
+        @notTailscale not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+        respond @notTailscale 403
+        rewrite * /status.json
+        root * ${statusDir}
+        file_server
+      }
+    '';
+
   # This shadows the package's relative and incomplete tmpfiles rule.
   environment.etc."tmpfiles.d/reframe-tmpfiles.conf".text = ''
     d /etc/reframe 0750 root reframe - -
@@ -109,6 +146,14 @@ lib.mkIf (noughtyLib.hostHasTag "reframe") {
   users.users.${config.noughty.user.name}.extraGroups = [ "reframe" ];
 
   systemd.services = {
+    reframe-status = {
+      description = "Write the ReFrame state for Homepage";
+      serviceConfig = {
+        ExecStart = lib.getExe reframeStatus;
+        Type = "oneshot";
+      };
+    };
+
     "reframe-server@main" = {
       overrideStrategy = "asDropin";
       after = [ "sops-install-secrets.service" ];

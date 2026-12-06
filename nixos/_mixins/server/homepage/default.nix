@@ -719,6 +719,32 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                 href = "https://${node}.${tailNet}/novnc";
                 description = "Browser remote desktop on ${node}";
                 ping = "${node}.${tailNet}";
+                widget = {
+                  type = "customapi";
+                  url = "https://${node}.${tailNet}/reframe-status";
+                  mappings = [
+                    {
+                      field = "state";
+                      label = "State";
+                      format = "text";
+                    }
+                    {
+                      field = "viewers";
+                      label = "Viewers";
+                      format = "number";
+                    }
+                    {
+                      field = "last_viewer";
+                      label = "Last viewer";
+                      format = "text";
+                    }
+                    {
+                      field = "last_ended";
+                      label = "Last session";
+                      format = "relativeDate";
+                    }
+                  ];
+                };
               };
             }) reframeHosts)
             ++ [
