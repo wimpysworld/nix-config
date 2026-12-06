@@ -20,8 +20,9 @@ let
     }) beszel.agents;
   };
   # The hub refuses to create a system without an owner, so it installs the
-  # systems only after the first account exists. Until then it starts empty,
-  # and a restart after the account is made adds the systems.
+  # systems only once an account exists. The account comes from the sops
+  # credentials on first start, so this guards a hub whose first start ran
+  # without them.
   installSystemsConfig = pkgs.writeShellApplication {
     name = "beszel-install-systems";
     runtimeInputs = with pkgs; [
@@ -34,7 +35,7 @@ let
         install -D -m 0644 ${systemsConfig} beszel_data/config.yml
       else
         rm -f beszel_data/config.yml
-        echo "No Beszel account yet. Create one in the web UI, then restart beszel-hub to add the systems."
+        echo "No Beszel account yet, so the systems are not installed." >&2
       fi
     '';
   };
@@ -47,6 +48,38 @@ lib.mkMerge [
       enable = true;
       host = "0.0.0.0";
       inherit (beszel) port;
+      environmentFile = config.sops.templates."beszel-hub.env".path;
+    };
+
+    # On its first start only, the hub creates the account and the
+    # PocketBase superuser from these. Homepage signs in with the same login.
+    sops = {
+      secrets = {
+        beszel-user-email = {
+          sopsFile = ../../../../secrets/homepage.yaml;
+          key = "HOMEPAGE_VAR_BESZEL_USERNAME";
+          owner = "root";
+          group = "root";
+          mode = "0400";
+        };
+        beszel-user-password = {
+          sopsFile = ../../../../secrets/homepage.yaml;
+          key = "HOMEPAGE_VAR_BESZEL_PASSWORD";
+          owner = "root";
+          group = "root";
+          mode = "0400";
+        };
+      };
+      templates."beszel-hub.env" = {
+        content = ''
+          BESZEL_HUB_USER_EMAIL=${config.sops.placeholder.beszel-user-email}
+          BESZEL_HUB_USER_PASSWORD=${config.sops.placeholder.beszel-user-password}
+        '';
+        owner = "root";
+        group = "root";
+        mode = "0400";
+        restartUnits = [ "beszel-hub.service" ];
+      };
     };
     systemd.services.beszel-hub.serviceConfig.ExecStartPre = [
       (lib.getExe installSystemsConfig)
