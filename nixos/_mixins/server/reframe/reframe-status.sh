@@ -17,7 +17,7 @@ done
 viewers=$(ss -H -t state established '( sport = :5900 )' | wc -l)
 
 last=$(tail -n 20000 "${CADDY_LOG}" 2>/dev/null |
-  jq -c -R 'fromjson? | select(.request.uri? // "" | startswith("/novnc/websockify"))' |
+  jq -c -R 'fromjson? | select((.request.uri? // "" | startswith("/novnc/websockify")) and .status == 101)' |
   tail -n 1)
 
 last_viewer=null
