@@ -323,7 +323,7 @@ Tags are freeform `listOf str`. The canonical vocabulary is documented in a comm
 - **Host tags:**
   - `studio`, `davinci`, `gamedev`, `streamdeck`
   - `pci-hdmi-capture`, `thinkpad`, `cg`, `steamdeck`, `wsl`, `generic-linux`
-  - `iso`, `reframe`, `inference`, `scrutiny`, `dropbox`
+  - `iso`, `reframe`, `inference`, `dropbox`
   - `borgbackup`, `fprintd`, `strix-halo`, `gatus`, `irc-bouncer`, `handy`
 - **User tags:** `developer`, `admin`, `family`
 
@@ -549,7 +549,7 @@ The `noughty` command is a shell script wrapped via `writeShellApplication` that
   Desktop      mango
   GPU          amd
   Compute      amd (96GB unified) [vulkan]
-  Tags         studio, podcast, davinci, gamedev, streamdeck, pci-hdmi-capture, inference, reframe, scrutiny, dropbox, borgbackup, strix-halo, handy, lan-mouse, moltis, roamgate
+  Tags         studio, podcast, davinci, gamedev, streamdeck, pci-hdmi-capture, inference, reframe, dropbox, borgbackup, strix-halo, handy, lan-mouse, moltis, roamgate
 
   User         martin
   User tags    developer
