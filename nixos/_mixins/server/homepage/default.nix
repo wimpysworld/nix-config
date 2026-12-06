@@ -2,6 +2,7 @@
   config,
   lib,
   noughtyLib,
+  pkgs,
   ...
 }:
 let
@@ -11,6 +12,65 @@ let
   homepagePort = 8082;
 
   registry = builtins.fromTOML (builtins.readFile ../../../../lib/registry-systems.toml);
+  # Tailscale machine names of the devices that get a card. Revan reads their
+  # state from its own `tailscale status`, so no API token is needed.
+  tailnetDevices = [
+    "atrius"
+    "bane"
+    "cognus"
+    "felkor"
+    "ipad"
+    "iphone-13-pro"
+    "lenovo-tb-j706l"
+    "maul"
+    "ravi"
+    "revan"
+    "router-lodge"
+    "shaa"
+    "sidious"
+    "skrye"
+    "tanis"
+    "travel-router-ax1800"
+    "travel-router-beryl-ax"
+    "travel-router-slate-plus"
+    "traya"
+    "vader"
+    "zannah"
+  ];
+  tailnetStatusDir = "/var/lib/tailnet-status";
+  # Peers report LastSeen only while offline, so an online device shows the
+  # time of this run. Mullvad exit nodes report no OS, so they are skipped.
+  tailnetStatus = pkgs.writeShellApplication {
+    name = "tailnet-status";
+    runtimeInputs = with pkgs; [
+      coreutils
+      jq
+      tailscale
+    ];
+    text = ''
+      tailscale status --json | jq --arg now "$(date -u +%FT%TZ)" '
+        [(.Self | .local = true)] + [.Peer[]]
+        | map(select(.OS != ""))
+        | map({
+            key: (.DNSName | split(".")[0]),
+            value: {
+              online: .Online,
+              lastSeen: (if .Online then $now else .LastSeen end),
+              address: (.TailscaleIPs[0] // ""),
+              connection: (
+                if .local then "local"
+                elif (.Online | not) then "-"
+                elif (.CurAddr // "") != "" then "direct"
+                else "relay " + (.Relay // "?")
+                end
+              )
+            }
+          })
+        | from_entries
+      ' > "${tailnetStatusDir}/status.json.tmp"
+      mv "${tailnetStatusDir}/status.json.tmp" "${tailnetStatusDir}/status.json"
+    '';
+  };
   syncDefs = import ../../../../home-manager/_mixins/filesync/syncthing-devices.nix;
   syncNetwork = import ../../../../lib/syncthing-network.nix;
 
@@ -107,6 +167,13 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
     caddy.virtualHosts."${tailnetHost}".extraConfig =
       lib.mkIf (config.services.caddy.enable && config.services.tailscale.enable)
         ''
+          handle /tailnet-status {
+            @notTailscale not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+            respond @notTailscale 403
+            rewrite * /status.json
+            root * ${tailnetStatusDir}
+            file_server
+          }
           @homepage not path /syncthing /syncthing/* /socket /uploads /uploads/*
           handle @homepage {
             reverse_proxy 127.0.0.1:${toString homepagePort}
@@ -156,9 +223,13 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
             style = "row";
             columns = 3;
           };
-          "Tailnet Fleet & Remote Access" = {
+          "Remote Access" = {
             style = "row";
             columns = 3;
+          };
+          "Tailnet Devices" = {
+            style = "row";
+            columns = 4;
           };
           "Syncthing Fleet" = {
             style = "row";
@@ -600,7 +671,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           ];
         }
         {
-          "Tailnet Fleet & Remote Access" =
+          "Remote Access" =
             (map (node: {
               "ReFrame noVNC (${node})" = {
                 icon = "novnc.svg";
@@ -623,6 +694,50 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                 };
               }
             ];
+        }
+        {
+          "Tailnet Devices" = map (name: {
+            ${name} = {
+              icon = "tailscale.svg";
+              ping = "${name}.${tailNet}";
+              widget = {
+                type = "customapi";
+                url = "https://${tailnetHost}/tailnet-status";
+                mappings = [
+                  {
+                    field.${name} = "online";
+                    label = "State";
+                    format = "text";
+                    remap = [
+                      {
+                        value = true;
+                        to = "Online";
+                      }
+                      {
+                        value = false;
+                        to = "Offline";
+                      }
+                    ];
+                  }
+                  {
+                    field.${name} = "lastSeen";
+                    label = "Last seen";
+                    format = "relativeDate";
+                  }
+                  {
+                    field.${name} = "address";
+                    label = "Address";
+                    format = "text";
+                  }
+                  {
+                    field.${name} = "connection";
+                    label = "Connection";
+                    format = "text";
+                  }
+                ];
+              };
+            };
+          }) tailnetDevices;
         }
         {
           "Syncthing Fleet" = map (node: {
@@ -756,6 +871,25 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
         }
       ];
     };
+  };
+
+  systemd.tmpfiles.rules = [
+    "d ${tailnetStatusDir} 0755 root root"
+  ];
+
+  systemd.services.tailnet-status = {
+    description = "Write the tailnet device status for Homepage";
+    after = [ "tailscaled.service" ];
+    serviceConfig = {
+      ExecStart = lib.getExe tailnetStatus;
+      Type = "oneshot";
+    };
+  };
+
+  systemd.timers.tailnet-status = {
+    description = "Refresh the tailnet device status for Homepage";
+    wantedBy = [ "timers.target" ];
+    timerConfig.OnCalendar = "minutely";
   };
 
   systemd.services.homepage-dashboard = {
