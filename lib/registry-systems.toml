@@ -284,7 +284,6 @@ kind = "server"
 platform = "x86_64-linux"
 tags = [
   "scrutiny",
-  "gotosocial",
 ]
 
 [malak.gpu]
@@ -358,6 +357,7 @@ kind = "server"
 platform = "x86_64-linux"
 tags = [
   "gatus",
+  "gotosocial",
   "syncthing-discovery",
   "syncthing-relay",
 ]

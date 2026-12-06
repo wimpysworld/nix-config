@@ -6,8 +6,8 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 
 | Service | Host | Tag | Reached through | Data | Backup |
 | --- | --- | --- | --- | --- | --- |
-| GoToSocial | malak | `gotosocial` | `wimpysworld.social`, proxied by Cloudflare to Caddy | SQLite in `/var/lib/gotosocial`, media in R2 `wimpysworld-gotosocial` | Restic, plus `rclone` copies of local media |
-| Phanpy web client | malak | `gotosocial` | `app.wimpysworld.social`, proxied by Cloudflare to Caddy | None | Not needed |
+| GoToSocial | vader | `gotosocial` | `wimpysworld.social`, proxied by Cloudflare to Caddy | SQLite in `/var/lib/gotosocial`, media in R2 `wimpysworld-gotosocial` | Restic, plus `rclone` copies of local media |
+| Phanpy web client | vader | `gotosocial` | `app.wimpysworld.social`, proxied by Cloudflare to Caddy | None | Not needed |
 | Owncast | revan | `owncast` | `wimpysworld.live`, Cloudflare tunnel `librechat` | SQLite and uploads in `/var/lib/owncast`, HLS segments in R2 `wimpysworld-owncast` | Restic |
 | Private Matrix (Tuwunel) | atrius | `matrix` | `matrix.wimpys.world`, DNS only, to Caddy | RocksDB and media in `/var/lib/tuwunel` | Restic, with a short stop |
 | Syncthing discovery | atrius, vader | `syncthing-discovery` | `syncthing-atrius.wimpys.world` and `syncthing-vader.wimpys.world`, DNS only, to Caddy. Vader also answers on `syncthing.wimpys.world` for older clients | `/var/lib/syncthing-discovery` | Not needed |
@@ -38,11 +38,11 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 
 | Host | Kind | Role |
 | --- | --- | --- |
-| malak | Server | Public social. Due to be decommissioned, so its services carry tags for the move. |
+| malak | Server | No services. Due to be decommissioned. |
 | revan | Server | Home server: AI, media, notes, IRC, live streaming, PostgreSQL, MongoDB, and dashboard |
 | maul | Server | Inference |
 | atrius | Server | External VPS for Gatus 🍕, private Matrix, Syncthing discovery, and Syncthing relay |
-| vader | Server | External VPS for Gatus 🌷, Syncthing discovery, and Syncthing relay |
+| vader | Server | External VPS for GoToSocial, Gatus 🌷, Syncthing discovery, and Syncthing relay |
 | cognus | Server | Test VPS, with no services |
 | skrye, zannah | Workstations | Studio workstations with inference, ReFrame, Roamgate, Moltis, and Borg backups |
 | bane, ravi, felkor, shaa, sidious, tanis | Workstations | Laptops |

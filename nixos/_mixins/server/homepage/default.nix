@@ -499,7 +499,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               "GoToSocial" = {
                 icon = "gotosocial.svg";
                 href = "https://wimpysworld.social";
-                description = "Fediverse instance on malak";
+                description = "Fediverse instance on ${lib.concatStringsSep ", " (hostsWithTag "gotosocial")}";
                 widget = {
                   type = "customapi";
                   url = "https://wimpysworld.social/api/v1/instance";
@@ -541,7 +541,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               "Phanpy" = {
                 icon = "mdi-mastodon";
                 href = "https://app.wimpysworld.social";
-                description = "Phanpy web client for GoToSocial on malak";
+                description = "Phanpy web client for GoToSocial on ${lib.concatStringsSep ", " (hostsWithTag "gotosocial")}";
                 siteMonitor = "https://app.wimpysworld.social";
               };
             }

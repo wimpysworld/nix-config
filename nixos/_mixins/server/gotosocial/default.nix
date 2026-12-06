@@ -41,7 +41,6 @@ lib.mkMerge [
           group = "gotosocial";
           mode = "0600";
           owner = "gotosocial";
-          path = "/mnt/data/gotosocial/secrets.env";
           sopsFile = ../../../../secrets/gotosocial.yaml;
         };
       };
@@ -152,11 +151,6 @@ lib.mkMerge [
         fi
       '';
     };
-
-    systemd.tmpfiles.rules = [
-      "d /mnt/data/gotosocial           0755 gotosocial gotosocial"
-      "d /mnt/data/gotosocial/storage   0755 gotosocial gotosocial"
-    ];
   })
 
   # Daily backup of local-only persistent GoToSocial media to R2 and IDrive e2.

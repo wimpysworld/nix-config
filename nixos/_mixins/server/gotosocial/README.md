@@ -1,6 +1,6 @@
 # GoToSocial
 
-This module runs the [GoToSocial](https://gotosocial.org/) instance for `wimpysworld.social` on the host with the `gotosocial` tag, currently `malak`. To move the instance, move the tag in `lib/registry-systems.toml`.
+This module runs the [GoToSocial](https://gotosocial.org/) instance for `wimpysworld.social` on the host with the `gotosocial` tag, currently `vader`. To move the instance, move the tag in `lib/registry-systems.toml`.
 
 ## Services
 
@@ -26,7 +26,7 @@ sudo gotosocial-admin statuses prune remote
 nix shell nixpkgs#sqlite
 sudo -u gotosocial (command -v sqlite3) /var/lib/gotosocial/database.sqlite 'VACUUM;'
 set gts (systemctl show gotosocial -p ExecStart --value | string replace -r '.*argv\[\]=([^;]*);.*' '$1' | string split -n ' ')
-sudo systemd-run -u gotosocial-analyze -p User=gotosocial -p Group=gotosocial -p EnvironmentFile=/mnt/data/gotosocial/secrets.env -q -t -G --wait $gts[1] --config-path $gts[3] database sqlite analyze
+sudo systemd-run -u gotosocial-analyze -p User=gotosocial -p Group=gotosocial -p EnvironmentFile=/run/secrets/gotosocial-env -q -t -G --wait $gts[1] --config-path $gts[3] database sqlite analyze
 sudo systemctl start gotosocial
 ```
 
@@ -58,7 +58,7 @@ Run `just cloudflare-plan` to see a change, then `just cloudflare-apply` to appl
 
 ## Secrets
 
-`secrets/gotosocial.yaml` holds the S3 credentials, which sops renders to `/mnt/data/gotosocial/secrets.env`. A drop-in gives the same environment file to the transient `gotosocial-admin` unit, so the admin commands can reach R2.
+`secrets/gotosocial.yaml` holds the S3 credentials, which sops renders to `/run/secrets/gotosocial-env`. A drop-in gives the same environment file to the transient `gotosocial-admin` unit, so the admin commands can reach R2.
 
 ## Storage
 

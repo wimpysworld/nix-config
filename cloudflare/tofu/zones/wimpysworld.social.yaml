@@ -3,8 +3,8 @@ zone_id: 6af277b0f3e2a09f623a07b9a91d95d7
 ssl: strict
 email_routing: true
 records:
-  - { type: A, name: "@", content: "116.202.241.253", proxied: true }
-  - { type: AAAA, name: "@", content: "2a01:4f8:241:3f6d::1", proxied: true }
+  - { type: A, name: "@", content: "157.173.75.88", proxied: true, comment: "GoToSocial on vader" }
+  - { type: AAAA, name: "@", content: "2001:678:d64:555:45:0:69:9673", proxied: true, comment: "GoToSocial on vader" }
   - { type: TXT, name: "@", content: "\"v=spf1 include:_spf.mx.cloudflare.net ~all\"" }
   - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=none; rua=mailto:6f2c47987f6348e5baddb09264b22c50@dmarc-reports.cloudflare.net\"" }
   - { type: CNAME, name: "app", content: "wimpysworld.social", proxied: true }
