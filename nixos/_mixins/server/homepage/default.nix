@@ -40,9 +40,7 @@ let
   # maul is offline until it is rebuilt. Remove it from this list when it
   # returns.
   offlineHosts = [ "maul" ];
-  remoteInferenceHosts = lib.filter (name: name != host.name && !lib.elem name offlineHosts) (
-    hostsWithTag "inference"
-  );
+  inferenceHosts = lib.filter (name: !lib.elem name offlineHosts) (hostsWithTag "inference");
   shadowEvalModels = {
     skrye = "inkling-2-mini";
     zannah = "qwen3.8-27b";
@@ -339,34 +337,28 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                 };
               };
             }
-            {
-              "llama-swap (revan)" = {
-                icon = "ollama.svg";
-                href = "http://${tailnetHost}:8080";
-                description = "Local LLM router and embeddings on revan";
-                siteMonitor = "http://127.0.0.1:8080/health";
-                widget = {
-                  type = "customapi";
-                  url = "http://127.0.0.1:8080/running";
-                  mappings = [
-                    {
-                      field = "running";
-                      label = "Loaded Models";
-                      format = "size";
-                    }
-                  ];
-                };
-              };
-            }
           ]
+          # llama-swap listens on every interface and the firewall trusts the
+          # tailnet, so Homepage reads each host directly.
           ++ (map (node: {
             "llama-swap (${node})" = {
               icon = "ollama.svg";
               href = "http://${node}.${tailNet}:8080";
               description = "LLM inference router on ${node}";
-              ping = "${node}.${tailNet}";
+              siteMonitor = "http://${node}.${tailNet}:8080/health";
+              widget = {
+                type = "customapi";
+                url = "http://${node}.${tailNet}:8080/running";
+                mappings = [
+                  {
+                    field = "running";
+                    label = "Loaded Models";
+                    format = "size";
+                  }
+                ];
+              };
             };
-          }) remoteInferenceHosts)
+          }) inferenceHosts)
           ++ (map (node: {
             "Roamgate (${node})" = {
               icon = "terminal.svg";
