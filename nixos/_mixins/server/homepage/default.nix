@@ -250,7 +250,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           };
           "Monitoring & Infrastructure" = {
             style = "row";
-            columns = 1;
+            columns = 3;
           };
           "Websites" = {
             style = "row";
@@ -279,10 +279,6 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           "Backups" = {
             style = "row";
             columns = 3;
-          };
-          "Servers" = {
-            style = "row";
-            columns = 4;
           };
         };
       };
@@ -532,7 +528,49 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                 };
               };
             }
-          ];
+            {
+              "Beszel" = {
+                icon = "beszel.svg";
+                href = beszelUrl;
+                description = "Host metrics hub on ${beszel.hub}";
+                siteMonitor = "${beszelUrl}/api/health";
+              }
+              // beszelWidget {
+                fields = [
+                  "systems"
+                  "up"
+                ];
+              };
+            }
+          ]
+          ++ map (node: {
+            "${node}" = {
+              icon = "beszel.svg";
+              href = beszelUrl;
+              ping = "${node}.${tailNet}";
+            }
+            // beszelWidget {
+              systemId = node;
+              # The widget shows at most four fields. A virtual machine has
+              # no real temperature sensors, and a host with a GPU shows it
+              # in place of the root disk.
+              fields =
+                if lib.elem node beszel.virtualMachines then
+                  [
+                    "cpu"
+                    "memory"
+                    "disk"
+                    "network"
+                  ]
+                else
+                  [
+                    "cpu"
+                    "memory"
+                    (if (registry.${node}.gpu.vendors or [ ]) != [ ] then "gpu" else "disk")
+                    "temp"
+                  ];
+            };
+          }) beszel.agents;
         }
         {
           "Websites" = [
@@ -893,42 +931,6 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               }
             ]) syncNetwork.hostnames
           );
-        }
-        {
-          "Servers" = [
-            {
-              "Beszel" = {
-                icon = "beszel.svg";
-                href = beszelUrl;
-                description = "Host metrics hub on ${beszel.hub}";
-                siteMonitor = "${beszelUrl}/api/health";
-              }
-              // beszelWidget {
-                fields = [
-                  "systems"
-                  "up"
-                ];
-              };
-            }
-          ]
-          ++ map (node: {
-            "${node}" = {
-              icon = "beszel.svg";
-              href = beszelUrl;
-              ping = "${node}.${tailNet}";
-            }
-            // beszelWidget {
-              systemId = node;
-              # The widget shows at most four fields, so a host with a GPU
-              # shows it in place of the root disk.
-              fields = [
-                "cpu"
-                "memory"
-                (if (registry.${node}.gpu.vendors or [ ]) != [ ] then "gpu" else "disk")
-                "temp"
-              ];
-            };
-          }) beszel.agents;
         }
         {
           "Backups" =

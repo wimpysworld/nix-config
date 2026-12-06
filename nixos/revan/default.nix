@@ -176,6 +176,8 @@ in
   # show S.M.A.R.T. health for each drive. smartd still sends the alerts.
   services.beszel.agent = {
     smartmon.enable = true;
+    # Report the NVIDIA GPU only, not the idle Intel iGPU.
+    environment.GPU_COLLECTOR = "nvidia-smi";
     environment.EXTRA_FILESYSTEMS =
       lib.concatMapStringsSep ","
         (
