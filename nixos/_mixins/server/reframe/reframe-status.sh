@@ -16,7 +16,7 @@ done
 # Each viewer holds one connection from Caddy to websockify.
 viewers=$(ss -H -t state established '( sport = :5900 )' | wc -l)
 
-last=$(tail -n 20000 "${CADDY_LOG}" 2>/dev/null |
+last=$({ tail -n 20000 "${CADDY_LOG}" 2>/dev/null || true; } |
   jq -c -R 'fromjson? | select((.request.uri? // "" | startswith("/novnc/websockify")) and .status == 101)' |
   tail -n 1)
 
