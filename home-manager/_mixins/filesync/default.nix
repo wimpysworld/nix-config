@@ -141,7 +141,7 @@ lib.mkMerge [
                 "tcp://${address}:22000"
                 "quic://${address}:22000"
               ]) syncDefs.directAddresses.${name}
-              ++ [ syncNetwork.relayUrl ];
+              ++ syncNetwork.relayUrls;
             }
           ) otherDevices;
           folders = hostFolders;
@@ -152,10 +152,10 @@ lib.mkMerge [
             listenAddresses = [
               "tcp://0.0.0.0:22000"
               "quic://0.0.0.0:22000"
-              syncNetwork.relayUrl
-            ];
+            ]
+            ++ syncNetwork.relayUrls;
             globalAnnounceEnabled = true;
-            globalAnnounceServers = [ syncNetwork.discoveryUrl ];
+            globalAnnounceServers = syncNetwork.discoveryUrls;
             localAnnounceEnabled = true;
             relaysEnabled = true;
             startBrowser = false;

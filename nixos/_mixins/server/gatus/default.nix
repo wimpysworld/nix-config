@@ -40,6 +40,7 @@ let
       ];
     };
   gatusPort = 8741;
+  syncthingNetwork = import ../../../../lib/syncthing-network.nix;
   registry = builtins.fromTOML (builtins.readFile ../../../../lib/registry-systems.toml);
   # Each check name ends with the host that runs the service, so an alert
   # says where to look. Tagged services read their host from the registry,
@@ -127,6 +128,24 @@ let
     interval = "3h";
     conditions = [ "[DOMAIN_EXPIRATION] > 168h" ];
   };
+  # The discovery server answers 404 to a query without a device ID. A dead
+  # backend gives a 502 from Caddy instead.
+  syncthingDiscovery = node: {
+    name = "Syncthing Discovery (${node})";
+    about = "Global discovery server";
+    group = "Monitoring & Infrastructure";
+    url = "https://${syncthingNetwork.hostnames.${node}}/";
+    interval = "1m";
+    conditions = [ "[STATUS] == 404" ];
+  };
+  syncthingRelay = node: {
+    name = "Syncthing Relay (${node})";
+    about = "Relay server";
+    group = "Monitoring & Infrastructure";
+    url = "tcp://${syncthingNetwork.hostnames.${node}}:22067";
+    interval = "1m";
+    conditions = [ "[CONNECTED] == true" ];
+  };
   llamaSwap =
     node:
     tailnetService {
@@ -174,25 +193,9 @@ let
     }
   ]
   ++ map gatusEndpoint (builtins.attrNames instances)
+  ++ map syncthingDiscovery (builtins.attrNames syncthingNetwork.hostnames)
+  ++ map syncthingRelay (builtins.attrNames syncthingNetwork.hostnames)
   ++ [
-    # The discovery server answers 404 to a query without a device ID. A dead
-    # backend gives a 502 from Caddy instead.
-    {
-      name = "Syncthing Discovery (${hostOf "syncthing-discovery"})";
-      about = "Global discovery server";
-      group = "Monitoring & Infrastructure";
-      url = "https://syncthing.wimpys.world/";
-      interval = "1m";
-      conditions = [ "[STATUS] == 404" ];
-    }
-    {
-      name = "Syncthing Relay (${hostOf "syncthing-relay"})";
-      about = "Relay server";
-      group = "Monitoring & Infrastructure";
-      url = "tcp://syncthing.wimpys.world:22067";
-      interval = "1m";
-      conditions = [ "[CONNECTED] == true" ];
-    }
     {
       name = "GoToSocial (${hostOf "gotosocial"})";
       about = "Fediverse server at wimpysworld.social";
@@ -382,10 +385,6 @@ let
         server = hostOf "matrix";
       }
       {
-        name = "syncthing.wimpys.world";
-        server = hostOf "syncthing-discovery";
-      }
-      {
         name = "gatus-vader.wimpys.world";
         server = "vader";
       }
@@ -396,6 +395,13 @@ let
       {
         name = "video.linuxmatters.net";
         server = "external";
+      }
+    ]
+    ++ lib.mapAttrsToList (server: name: { inherit name server; }) syncthingNetwork.hostnames
+    ++ [
+      {
+        name = syncthingNetwork.legacy.hostname;
+        server = syncthingNetwork.legacy.host;
       }
     ]
     ++ map (node: { name = "${node}.${tailNet}"; }) [

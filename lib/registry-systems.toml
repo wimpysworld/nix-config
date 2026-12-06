@@ -287,8 +287,6 @@ tags = [
   "gotosocial",
   "matrix",
   "owncast",
-  "syncthing-discovery",
-  "syncthing-relay",
 ]
 
 [malak.gpu]
@@ -345,7 +343,11 @@ smart = false
 [atrius]
 kind = "server"
 platform = "x86_64-linux"
-tags = ["gatus"]
+tags = [
+  "gatus",
+  "syncthing-discovery",
+  "syncthing-relay",
+]
 
 [atrius.hardware]
 thunderbolt = false
@@ -354,7 +356,11 @@ smart = false
 [vader]
 kind = "server"
 platform = "x86_64-linux"
-tags = ["gatus"]
+tags = [
+  "gatus",
+  "syncthing-discovery",
+  "syncthing-relay",
+]
 
 [vader.hardware]
 thunderbolt = false

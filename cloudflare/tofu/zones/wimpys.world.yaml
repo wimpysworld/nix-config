@@ -35,8 +35,9 @@ records:
   - { type: CNAME, name: "quickemu", content: "quickemu-project.github.io" }
   - { type: CNAME, name: "sidra", content: "wimpysworld.github.io" }
   - { type: CNAME, name: "stream-sprout", content: "wimpysworld.github.io" }
-  - { type: A, name: "syncthing", content: "116.202.241.253" }
-  - { type: AAAA, name: "syncthing", content: "2a01:4f8:241:3f6d::1" }
+  - { type: CNAME, name: "syncthing", content: "vader.wimpys.world", comment: "Older Syncthing clients, served by vader until every client lists syncthing-vader" }
+  - { type: CNAME, name: "syncthing-vader", content: "vader.wimpys.world", comment: "Syncthing discovery and relay on vader, DNS only for the relay port and client certificates" }
+  - { type: CNAME, name: "syncthing-atrius", content: "atrius.wimpys.world", comment: "Syncthing discovery and relay on atrius, DNS only for the relay port and client certificates" }
   - { type: CNAME, name: "tailor", content: "wimpysworld.github.io" }
   - { type: A, name: "vader", content: "157.173.75.88" }
   - { type: AAAA, name: "vader", content: "2001:678:d64:555:45:0:69:9673" }

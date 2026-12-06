@@ -19,6 +19,18 @@ lib.mkIf (noughtyLib.hostHasTag "syncthing-relay") {
 
   networking.firewall.allowedTCPPorts = [ config.services.syncthing.relay.port ];
 
+  # Homepage reads the relay status over the tailnet. The public interface
+  # also accepts this hostname, so Caddy refuses callers outside the tailnet.
+  services.caddy.virtualHosts."${config.noughty.host.name}.${config.noughty.network.tailNet}".extraConfig =
+    lib.mkIf config.services.tailscale.enable ''
+      handle /relay-status {
+        @notTailscale not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+        respond @notTailscale 403
+        rewrite * /status
+        reverse_proxy 127.0.0.1:${toString config.services.syncthing.relay.statusPort}
+      }
+    '';
+
   sops.secrets = lib.genAttrs [ "relay_cert" "relay_key" ] (_: {
     sopsFile = ../../../../secrets/syncthing-relay.yaml;
     mode = "0400";

@@ -12,6 +12,7 @@ let
 
   registry = builtins.fromTOML (builtins.readFile ../../../../lib/registry-systems.toml);
   syncDefs = import ../../../../home-manager/_mixins/filesync/syncthing-devices.nix;
+  syncNetwork = import ../../../../lib/syncthing-network.nix;
 
   hostsWithTag =
     tag: lib.attrNames (lib.filterAttrs (_name: entry: lib.elem tag (entry.tags or [ ])) registry);
@@ -158,6 +159,10 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           "Syncthing Fleet" = {
             style = "row";
             columns = 4;
+          };
+          "Syncthing Servers" = {
+            style = "row";
+            columns = 2;
           };
         };
       };
@@ -618,63 +623,92 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
             ];
         }
         {
-          "Syncthing Fleet" =
-            map (node: {
-              "Syncthing (${node})" = {
-                icon = "syncthing.svg";
-                href = "https://${node}.${tailNet}/syncthing/";
-                description = "Syncthing web GUI on ${node}";
-                ping = "${node}.${tailNet}";
-              }
-              // lib.optionalAttrs (node == host.name) {
-                widget = {
-                  type = "customapi";
-                  url = "http://127.0.0.1:8384/rest/db/completion";
-                  headers = {
-                    "X-API-Key" = "{{HOMEPAGE_VAR_SYNCTHING_API_KEY}}";
-                  };
-                  mappings = [
-                    {
-                      field = "completion";
-                      label = "Completion";
-                      format = "percent";
-                    }
-                    {
-                      field = "globalItems";
-                      label = "Items";
-                      format = "number";
-                    }
-                    {
-                      field = "globalBytes";
-                      label = "Size";
-                      format = "bytes";
-                    }
-                    {
-                      field = "needItems";
-                      label = "Pending";
-                      format = "number";
-                    }
-                  ];
+          "Syncthing Fleet" = map (node: {
+            "Syncthing (${node})" = {
+              icon = "syncthing.svg";
+              href = "https://${node}.${tailNet}/syncthing/";
+              description = "Syncthing web GUI on ${node}";
+              ping = "${node}.${tailNet}";
+              # Every host shares one API key, and Caddy proxies the REST API
+              # on the tailnet, so each card shows that host's sync state.
+              widget = {
+                type = "customapi";
+                url = "https://${node}.${tailNet}/syncthing/rest/db/completion";
+                headers = {
+                  "X-API-Key" = "{{HOMEPAGE_VAR_SYNCTHING_API_KEY}}";
                 };
+                mappings = [
+                  {
+                    field = "completion";
+                    label = "Completion";
+                    format = "percent";
+                  }
+                  {
+                    field = "globalItems";
+                    label = "Items";
+                    format = "number";
+                  }
+                  {
+                    field = "globalBytes";
+                    label = "Size";
+                    format = "bytes";
+                  }
+                  {
+                    field = "needItems";
+                    label = "Pending";
+                    format = "number";
+                  }
+                ];
               };
-            }) syncthingHosts
-            ++ [
+            };
+          }) syncthingHosts;
+        }
+        {
+          "Syncthing Servers" = lib.concatLists (
+            lib.mapAttrsToList (node: hostname: [
               {
-                "Syncthing Discovery" = {
+                "Syncthing Discovery (${node})" = {
                   icon = "syncthing.svg";
-                  href = "https://syncthing.wimpys.world/";
-                  description = "Global discovery server on malak";
-                  ping = "syncthing.wimpys.world";
+                  href = "https://${hostname}/";
+                  description = "Global discovery server on ${node}";
+                  ping = hostname;
                 };
               }
               {
-                "Syncthing Relay" = {
+                "Syncthing Relay (${node})" = {
                   icon = "syncthing.svg";
-                  description = "Relay server on malak (:22067)";
-                  ping = "syncthing.wimpys.world";
+                  description = "Relay server on ${node} (:22067)";
+                  ping = hostname;
+                  widget = {
+                    type = "customapi";
+                    url = "https://${node}.${tailNet}/relay-status";
+                    mappings = [
+                      {
+                        field = "numConnections";
+                        label = "Clients";
+                        format = "number";
+                      }
+                      {
+                        field = "numActiveSessions";
+                        label = "Sessions";
+                        format = "number";
+                      }
+                      {
+                        field = "bytesProxied";
+                        label = "Proxied";
+                        format = "bytes";
+                      }
+                      {
+                        field = "uptimeSeconds";
+                        label = "Uptime";
+                        format = "duration";
+                      }
+                    ];
+                  };
                 };
               }
-            ];
+            ]) syncNetwork.hostnames
+          );
         }
       ];
     };

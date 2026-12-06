@@ -10,8 +10,8 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 | Phanpy web client | malak | `gotosocial` | `app.wimpysworld.social`, proxied by Cloudflare to Caddy | None | Not needed |
 | Owncast | malak | `owncast` | `wimpysworld.live`, proxied by Cloudflare to Caddy | SQLite and uploads in `/var/lib/owncast`, HLS segments in R2 `wimpysworld-owncast` | Restic |
 | Private Matrix (Tuwunel) | malak | `matrix` | `matrix.wimpys.world`, DNS only, to Caddy | RocksDB and media in `/var/lib/tuwunel` | Restic, with a short stop |
-| Syncthing discovery | malak | `syncthing-discovery` | `syncthing.wimpys.world`, DNS only, to Caddy | `/var/lib/syncthing-discovery` | Not needed |
-| Syncthing relay | malak | `syncthing-relay` | `syncthing.wimpys.world:22067` | Keys in sops | Not needed |
+| Syncthing discovery | atrius, vader | `syncthing-discovery` | `syncthing-atrius.wimpys.world` and `syncthing-vader.wimpys.world`, DNS only, to Caddy. Vader also answers on `syncthing.wimpys.world` for older clients | `/var/lib/syncthing-discovery` | Not needed |
+| Syncthing relay | atrius, vader | `syncthing-relay` | Port 22067 on the same hostnames, with one shared identity | Keys in sops | Not needed |
 | LibreChat | revan | `librechat` | `ai.wimpys.world`, Cloudflare tunnel `librechat` | MongoDB, uploads in `/var/lib/librechat` | Restic (`mongodump` and the data directory) |
 | Weave notes | revan | `weave` | `notes.wimpys.world`, Cloudflare tunnel `weave` | `~/Notes` | Syncthing |
 | Gatus 🌷 | vader | `gatus` | `gatus-vader.wimpys.world`, DNS only, to Caddy | SQLite history in `/var/lib/gatus` | Not needed |
@@ -38,11 +38,11 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 
 | Host | Kind | Role |
 | --- | --- | --- |
-| malak | Server | Public social, streaming, Matrix, and Syncthing infrastructure. Due to be decommissioned, so its services carry tags for the move. |
+| malak | Server | Public social, streaming, and Matrix. Due to be decommissioned, so its services carry tags for the move. |
 | revan | Server | Home server: AI, media, notes, IRC, PostgreSQL, MongoDB, and dashboard |
 | maul | Server | Inference |
-| atrius | Server | External VPS for Gatus 🍕 |
-| vader | Server | External VPS for Gatus 🌷 |
+| atrius | Server | External VPS for Gatus 🍕, Syncthing discovery, and Syncthing relay |
+| vader | Server | External VPS for Gatus 🌷, Syncthing discovery, and Syncthing relay |
 | cognus | Server | Test VPS, with no services |
 | skrye, zannah | Workstations | Studio workstations with inference, ReFrame, Roamgate, Moltis, and Borg backups |
 | bane, ravi, felkor, shaa, sidious, tanis | Workstations | Laptops |
