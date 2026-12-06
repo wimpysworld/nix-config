@@ -101,6 +101,7 @@ let
   # returns.
   offlineHosts = [ "maul" ];
   backupHosts = import ../../../../lib/backup-hosts.nix;
+  snapraidHosts = import ../../../../lib/snapraid-hosts.nix;
   beszel = import ../../../../lib/beszel.nix;
   beszelUrl = "http://${beszel.hub}.${tailNet}:${toString beszel.port}";
   # sops keeps key names in plain text. The Beszel widgets appear once the
@@ -212,6 +213,8 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
 
     homepage-dashboard = {
       enable = true;
+      # Homepage 2.x adds temperature, load and GPU to the Beszel widget.
+      package = pkgs.unstable.homepage-dashboard;
       listenPort = homepagePort;
       openFirewall = false;
       environmentFiles = [ config.sops.templates."homepage.env".path ];
@@ -886,56 +889,91 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
             }
             // beszelWidget {
               systemId = node;
+              # The widget shows at most four fields, so a host with a GPU
+              # shows it in place of the root disk.
               fields = [
                 "cpu"
                 "memory"
-                "disk"
-                "network"
+                (if (registry.${node}.gpu.vendors or [ ]) != [ ] then "gpu" else "disk")
+                "temp"
               ];
             };
           }) beszel.agents;
         }
         {
-          "Backups" = map (node: {
-            "Restic (${node})" = {
-              icon = "mdi-backup-restore";
-              description = "Nightly Restic backups on ${node}";
-              widget = {
-                type = "customapi";
-                url = "https://${node}.${tailNet}/backup-status";
-                mappings = [
-                  {
-                    field = "finished";
-                    label = "Last run";
-                    format = "relativeDate";
-                  }
-                  {
-                    field = "result";
-                    label = "Result";
-                    format = "text";
-                  }
-                  {
-                    field = {
-                      repositories = {
-                        r2 = "snapshots";
+          "Backups" =
+            map (node: {
+              "Restic (${node})" = {
+                icon = "mdi-backup-restore";
+                description = "Nightly Restic backups on ${node}";
+                widget = {
+                  type = "customapi";
+                  url = "https://${node}.${tailNet}/backup-status";
+                  mappings = [
+                    {
+                      field = "finished";
+                      label = "Last run";
+                      format = "relativeDate";
+                    }
+                    {
+                      field = "result";
+                      label = "Result";
+                      format = "text";
+                    }
+                    {
+                      field = {
+                        repositories = {
+                          r2 = "snapshots";
+                        };
                       };
-                    };
-                    label = "R2";
-                    format = "number";
-                  }
-                  {
-                    field = {
-                      repositories = {
-                        idrive = "snapshots";
+                      label = "R2";
+                      format = "number";
+                    }
+                    {
+                      field = {
+                        repositories = {
+                          idrive = "snapshots";
+                        };
                       };
-                    };
-                    label = "IDrive";
-                    format = "number";
-                  }
-                ];
+                      label = "IDrive";
+                      format = "number";
+                    }
+                  ];
+                };
               };
-            };
-          }) backupHosts;
+            }) backupHosts
+            ++ map (node: {
+              "SnapRAID (${node})" = {
+                icon = "mdi-harddisk";
+                description = "SnapRAID parity on ${node}";
+                widget = {
+                  type = "customapi";
+                  url = "https://${node}.${tailNet}/snapraid-status";
+                  mappings = [
+                    {
+                      field.sync = "finished";
+                      label = "Last sync";
+                      format = "relativeDate";
+                    }
+                    {
+                      field.sync = "result";
+                      label = "Sync";
+                      format = "text";
+                    }
+                    {
+                      field.scrub = "finished";
+                      label = "Last scrub";
+                      format = "relativeDate";
+                    }
+                    {
+                      field.scrub = "result";
+                      label = "Scrub";
+                      format = "text";
+                    }
+                  ];
+                };
+              };
+            }) snapraidHosts;
         }
       ];
     };

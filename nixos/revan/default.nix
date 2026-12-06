@@ -15,6 +15,7 @@
 {
   config,
   inputs,
+  lib,
   pkgs,
   ...
 }:
@@ -169,6 +170,29 @@ in
   noughty.backups.sqlite = {
     localPath = "/mnt/snapshot/backup/restic";
     stageDir = "/mnt/snapshot/backup/.sqlite-stage";
+  };
+
+  # Chart every SnapRAID disk, the snapshot disk and /home in Beszel, and
+  # show S.M.A.R.T. health for each drive. smartd still sends the alerts.
+  services.beszel.agent = {
+    smartmon.enable = true;
+    environment.EXTRA_FILESYSTEMS =
+      lib.concatMapStringsSep ","
+        (
+          path:
+          let
+            mount = lib.removeSuffix "/" path;
+          in
+          "${mount}__${baseNameOf mount}"
+        )
+        (
+          lib.attrValues config.services.snapraid.dataDisks
+          ++ map dirOf config.services.snapraid.parityFiles
+          ++ [
+            "/mnt/snapshot"
+            "/home"
+          ]
+        );
   };
 
   # Send a Telegram message when SnapRAID cannot sync or scrub the array.
