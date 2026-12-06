@@ -6,10 +6,10 @@
   homeConfigurations,
 }:
 let
-  inherit (nixosConfigurations) malak;
-  inherit (malak) config;
+  inherit (nixosConfigurations) atrius;
+  inherit (atrius) config;
   disabled =
-    (malak.extendModules {
+    (atrius.extendModules {
       modules = [ { services.privateMatrix.enable = lib.mkForce false; } ];
     }).config;
   service = config.systemd.services.private-matrix-bootstrap;
@@ -92,8 +92,8 @@ assert lib.hasInfix "@matrix path /_matrix/* /_tuwunel/* /.well-known/matrix/*" 
 assert lib.hasInfix "file_server" caddyExtraConfig;
 pkgs.runCommand "private-matrix"
   {
-    bootstrapTests = malak.pkgs.private-matrix-bootstrap.tests;
-    avatars = malak.pkgs.private-matrix-bootstrap.avatars;
+    bootstrapTests = atrius.pkgs.private-matrix-bootstrap.tests;
+    avatars = atrius.pkgs.private-matrix-bootstrap.avatars;
     indexHtml = ../../nixos/_mixins/server/private-matrix/index.html;
     cauldronCss = ../../nixos/_mixins/server/private-matrix/cauldron.css;
     cauldronJs = ../../nixos/_mixins/server/private-matrix/cauldron.js;

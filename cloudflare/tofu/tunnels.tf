@@ -18,9 +18,15 @@ locals {
         { hostname = "auth-zannah.wimpys.world", service = "http://127.0.0.1:8788" },
       ]
     }
+    # Owncast shares the connector on revan until PeerTube replaces it. If
+    # LibreChat or this tunnel leaves revan first, give Owncast its own tunnel.
     librechat = {
-      id      = "1efaa599-51f7-4825-b2fa-3df1233883e6"
-      ingress = [{ hostname = "ai.wimpys.world", service = "http://127.0.0.1:3080" }]
+      id = "1efaa599-51f7-4825-b2fa-3df1233883e6"
+      ingress = [
+        { hostname = "ai.wimpys.world", service = "http://127.0.0.1:3080" },
+        { hostname = "wimpysworld.live", service = "http://127.0.0.1:8383" },
+        { hostname = "www.wimpysworld.live", service = "http://127.0.0.1:8383" },
+      ]
     }
     weave = {
       id      = "49acf03b-9085-4d78-a60c-154b54d02406"

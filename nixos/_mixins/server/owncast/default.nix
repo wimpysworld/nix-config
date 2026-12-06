@@ -26,31 +26,9 @@ lib.mkIf (noughtyLib.hostHasTag "owncast") {
       done
     '';
   };
+  # The public site reaches Owncast through a Cloudflare tunnel, whose ingress
+  # rules live in cloudflare/tofu/tunnels.tf.
   services = {
-    caddy = lib.mkIf config.services.owncast.enable {
-      # Reverse proxy to the Owncast instance
-      virtualHosts."wimpysworld.live" = {
-        extraConfig = ''
-          encode zstd gzip
-          reverse_proxy ${config.services.owncast.listen}:${toString config.services.owncast.port}
-        '';
-        logFormat = lib.mkDefault ''
-          output file /var/log/caddy/owncast.log
-        '';
-        serverAliases = [
-          "origin.wimpysworld.live"
-        ];
-      };
-      # Strip the www. and redirect to the apex domain
-      virtualHosts."www.wimpysworld.live" = {
-        extraConfig = ''
-          redir https://{labels.1}.{labels.0}{uri} permanent
-        '';
-        logFormat = lib.mkDefault ''
-          output file /var/log/caddy/owncast.log
-        '';
-      };
-    };
     geoipupdate = {
       inherit (config.services.owncast) enable;
       settings = {

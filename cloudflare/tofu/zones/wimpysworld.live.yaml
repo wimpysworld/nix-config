@@ -3,8 +3,7 @@ zone_id: a0378bd5d2b19929d47b2395fed50580
 ssl: strict
 email_routing: true
 records:
-  - { type: A, name: "@", content: "116.202.241.253", proxied: true }
-  - { type: AAAA, name: "@", content: "2a01:4f8:241:3f6d::1", proxied: true }
+  - { type: CNAME, name: "@", content: "1efaa599-51f7-4825-b2fa-3df1233883e6.cfargotunnel.com", proxied: true, comment: "Owncast on revan through the librechat tunnel" }
   - { type: TXT, name: "@", content: "\"v=spf1 include:_spf.mx.cloudflare.net ~all\"" }
   - { type: TXT, name: "_dmarc", content: "\"v=DMARC1; p=none; rua=mailto:3d51ec382cd9495ab448d0bcef2f153b@dmarc-reports.cloudflare.net\"" }
   - { type: CNAME, name: "origin", content: "wimpysworld.live" }

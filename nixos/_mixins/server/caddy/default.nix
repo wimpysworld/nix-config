@@ -54,7 +54,6 @@ let
     || noughtyLib.hostHasAnyTag [
       "gotosocial"
       "matrix"
-      "owncast"
       "roamgate"
       "syncthing-discovery"
     ];

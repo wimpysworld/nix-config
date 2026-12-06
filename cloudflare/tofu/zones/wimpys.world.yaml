@@ -27,7 +27,7 @@ records:
   - { type: TXT, name: "mailjet._domainkey", content: "\"k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArLU1RMsOI/L2e9kCQF4IKOYOsZBu508LIiD1XddKB8Em8yp6gsXYAYboOf+XBorNyrAtRb8ELov0fMwSGUw6mK4NrEenRzttr+piSVRZb9gmxA4Rss74faBN0gYHR7IXnYjPu4UuKaGkRRxYYyeJR5NEJH8XNq/ONDH1s8swsv7jEo2cebjyyQ0e8jxnnn2RTuL11Lb6ph\" \"C9be2ZG+oN+p5DLVrYc3D1tPZL983nEax77M0VWquanrjJGVd65RWfbZYXq8cRrH/DDugET25eGchN09jvT/e0+cZMSGwIu1hEmTIXvow/kyHnP6MN8uuAVGfY5UKgTYNBS/g85XJd/QIDAQAB\"", comment: "Mailjet DKIM" }
   - { type: A, name: "malak", content: "116.202.241.253" }
   - { type: AAAA, name: "malak", content: "2a01:4f8:241:3f6d::1" }
-  - { type: A, name: "matrix", content: "116.202.241.253" }
+  - { type: CNAME, name: "matrix", content: "atrius.wimpys.world", comment: "Private Matrix on atrius, DNS only" }
   - { type: CNAME, name: "nix-config", content: "wimpysworld.github.io" }
   - { type: CNAME, name: "notes", content: "49acf03b-9085-4d78-a60c-154b54d02406.cfargotunnel.com", proxied: true }
   - { type: CNAME, name: "nothing-but-nix", content: "wimpysworld.github.io" }

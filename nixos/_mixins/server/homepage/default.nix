@@ -308,7 +308,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               "The Cauldron (Matrix)" = {
                 icon = "matrix.svg";
                 href = "https://matrix.wimpys.world";
-                description = "Tuwunel Matrix homeserver on malak";
+                description = "Tuwunel Matrix homeserver on ${lib.concatStringsSep ", " (hostsWithTag "matrix")}";
                 siteMonitor = "https://matrix.wimpys.world/_matrix/client/versions";
                 widget = {
                   type = "customapi";
@@ -549,7 +549,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               "Owncast Live" = {
                 icon = "owncast.svg";
                 href = "https://wimpysworld.live";
-                description = "Production live streaming server on malak";
+                description = "Production live streaming server on ${lib.concatStringsSep ", " (hostsWithTag "owncast")}";
                 siteMonitor = "https://wimpysworld.live/api/status";
                 widget = {
                   type = "customapi";

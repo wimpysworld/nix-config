@@ -285,8 +285,6 @@ platform = "x86_64-linux"
 tags = [
   "scrutiny",
   "gotosocial",
-  "matrix",
-  "owncast",
 ]
 
 [malak.gpu]
@@ -316,6 +314,7 @@ tags = [
   "librechat",
   "mongodb",
   "inference",
+  "owncast",
   "homepage",
   "irc-bouncer",
   "kmscon",
@@ -345,6 +344,7 @@ kind = "server"
 platform = "x86_64-linux"
 tags = [
   "gatus",
+  "matrix",
   "syncthing-discovery",
   "syncthing-relay",
 ]
