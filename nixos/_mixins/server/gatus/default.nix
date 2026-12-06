@@ -42,6 +42,7 @@ let
   gatusPort = 8741;
   syncthingNetwork = import ../../../../lib/syncthing-network.nix;
   backupHosts = import ../../../../lib/backup-hosts.nix;
+  snapraidHosts = import ../../../../lib/snapraid-hosts.nix;
   beszel = import ../../../../lib/beszel.nix;
   registry = builtins.fromTOML (builtins.readFile ../../../../lib/registry-systems.toml);
   # Each check name ends with the host that runs the service, so an alert
@@ -163,6 +164,22 @@ let
         "[BODY].result == ok"
         "[BODY].age_hours < 27"
         "[BODY].max_disk_percent < 90"
+      ];
+    };
+  # SnapRAID syncs daily at 01:00 and scrubs on Mondays at 02:00.
+  snapraidHealth =
+    node:
+    tailnetService {
+      name = "SnapRAID (${node})";
+      about = "SnapRAID sync or scrub failed, or is overdue";
+      group = "Backups";
+      url = "https://${node}.${tailNet}/snapraid-health";
+      conditions = [
+        "[STATUS] == 200"
+        "[BODY].sync_ok == true"
+        "[BODY].sync_age_hours < 27"
+        "[BODY].scrub_ok == true"
+        "[BODY].scrub_age_hours < 192"
       ];
     };
   llamaSwap =
@@ -380,6 +397,7 @@ let
     "zannah"
   ]
   ++ map backupHealth backupHosts
+  ++ map snapraidHealth snapraidHosts
   ++ [
     (tailnetService {
       name = "Beszel (${beszel.hub})";
