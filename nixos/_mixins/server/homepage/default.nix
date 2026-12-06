@@ -101,6 +101,25 @@ let
   # returns.
   offlineHosts = [ "maul" ];
   backupHosts = import ../../../../lib/backup-hosts.nix;
+  beszel = import ../../../../lib/beszel.nix;
+  beszelUrl = "http://${beszel.hub}.${tailNet}:${toString beszel.port}";
+  # sops keeps key names in plain text. The Beszel widgets appear once the
+  # hub's superuser login is in secrets/homepage.yaml.
+  hasBeszelLogin = lib.hasInfix "\nHOMEPAGE_VAR_BESZEL_PASSWORD:" (
+    "\n" + builtins.readFile ../../../../secrets/homepage.yaml
+  );
+  beszelWidget =
+    extra:
+    lib.optionalAttrs hasBeszelLogin {
+      widget = {
+        type = "beszel";
+        url = beszelUrl;
+        username = "{{HOMEPAGE_VAR_BESZEL_USERNAME}}";
+        password = "{{HOMEPAGE_VAR_BESZEL_PASSWORD}}";
+        version = 2;
+      }
+      // extra;
+    };
   inferenceHosts = lib.filter (name: !lib.elem name offlineHosts) (hostsWithTag "inference");
   shadowEvalModels = {
     skrye = "inkling-2-mini";
@@ -142,7 +161,19 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
         group = "root";
         mode = "0400";
       };
-    };
+    }
+    //
+      lib.genAttrs
+        (lib.optionals hasBeszelLogin [
+          "HOMEPAGE_VAR_BESZEL_USERNAME"
+          "HOMEPAGE_VAR_BESZEL_PASSWORD"
+        ])
+        (_: {
+          sopsFile = ../../../../secrets/homepage.yaml;
+          owner = "root";
+          group = "root";
+          mode = "0400";
+        });
 
     templates."homepage.env" = {
       content = ''
@@ -150,6 +181,10 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
         HOMEPAGE_VAR_SYNCTHING_API_KEY=${config.sops.placeholder.HOMEPAGE_VAR_SYNCTHING_API_KEY}
         HOMEPAGE_VAR_CLOUDFLARE_ACCOUNT_ID=${config.sops.placeholder.HOMEPAGE_VAR_CLOUDFLARE_ACCOUNT_ID}
         HOMEPAGE_VAR_CLOUDFLARE_API_TOKEN=${config.sops.placeholder.HOMEPAGE_VAR_CLOUDFLARE_API_TOKEN}
+      ''
+      + lib.optionalString hasBeszelLogin ''
+        HOMEPAGE_VAR_BESZEL_USERNAME=${config.sops.placeholder.HOMEPAGE_VAR_BESZEL_USERNAME}
+        HOMEPAGE_VAR_BESZEL_PASSWORD=${config.sops.placeholder.HOMEPAGE_VAR_BESZEL_PASSWORD}
       '';
       owner = "root";
       group = "root";
@@ -237,6 +272,10 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           "Backups" = {
             style = "row";
             columns = 3;
+          };
+          "Servers" = {
+            style = "row";
+            columns = 4;
           };
         };
       };
@@ -821,6 +860,40 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               }
             ]) syncNetwork.hostnames
           );
+        }
+        {
+          "Servers" = [
+            {
+              "Beszel" = {
+                icon = "beszel.svg";
+                href = beszelUrl;
+                description = "Host metrics hub on ${beszel.hub}";
+                siteMonitor = "${beszelUrl}/api/health";
+              }
+              // beszelWidget {
+                fields = [
+                  "systems"
+                  "up"
+                ];
+              };
+            }
+          ]
+          ++ map (node: {
+            "${node}" = {
+              icon = "beszel.svg";
+              href = beszelUrl;
+              ping = "${node}.${tailNet}";
+            }
+            // beszelWidget {
+              systemId = node;
+              fields = [
+                "cpu"
+                "memory"
+                "disk"
+                "network"
+              ];
+            };
+          }) beszel.agents;
         }
         {
           "Backups" = map (node: {

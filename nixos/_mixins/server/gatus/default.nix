@@ -42,6 +42,7 @@ let
   gatusPort = 8741;
   syncthingNetwork = import ../../../../lib/syncthing-network.nix;
   backupHosts = import ../../../../lib/backup-hosts.nix;
+  beszel = import ../../../../lib/beszel.nix;
   registry = builtins.fromTOML (builtins.readFile ../../../../lib/registry-systems.toml);
   # Each check name ends with the host that runs the service, so an alert
   # says where to look. Tagged services read their host from the registry,
@@ -379,6 +380,14 @@ let
     "zannah"
   ]
   ++ map backupHealth backupHosts
+  ++ [
+    (tailnetService {
+      name = "Beszel (${beszel.hub})";
+      about = "Host metrics hub";
+      group = "Monitoring & Infrastructure";
+      url = "http://${beszel.hub}.${tailNet}:${toString beszel.port}/api/health";
+    })
+  ]
   ++ map tailnetPing [
     "atrius"
     "cognus"
