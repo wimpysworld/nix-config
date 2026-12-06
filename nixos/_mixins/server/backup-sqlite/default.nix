@@ -13,6 +13,9 @@ let
   # Shellcheck rejects a function that nothing calls, so define stage_db only
   # when an entry has a SQLite path. Tuwunel alone on atrius has none.
   hasSqlitePaths = lib.any (db: db.path != null) (lib.attrValues cfg.databases);
+  # SnapRAID parity disks fill up by design, so the disk check leaves them out.
+  diskExcludes = builtins.toJSON (map dirOf config.services.snapraid.parityFiles);
+  backupHosts = import ../../../../lib/backup-hosts.nix;
 
   # Directories that Restic reads in place, alongside the staging directory.
   backupPaths = [ cfg.stageDir ] ++ lib.concatMap (db: db.paths) (lib.attrValues cfg.databases);
@@ -42,7 +45,40 @@ let
       set -euo pipefail
 
       STAGE_ROOT="${cfg.stageDir}"
-      trap 'rm -rf "''${STAGE_ROOT}"' EXIT
+      repositories='{}'
+
+      # Record every run, including one that fails while staging, so a stale
+      # or failed result never looks like the last good backup. The EXIT trap
+      # calls these functions, which shellcheck cannot see.
+      # shellcheck disable=SC2329
+      write_status() {
+        local rc="$1" overall=ok disks
+        if [ "''${rc}" -ne 0 ]; then
+          overall=failed
+        fi
+        if ! disks=$(df --local --output=target,pcent \
+          -x tmpfs -x devtmpfs -x efivarfs -x squashfs -x overlay -x ramfs -x fuse.mergerfs |
+          tail -n +2 |
+          jq -R -s --argjson exclude '${diskExcludes}' '
+            split("\n") | map(select(length > 0) | capture("^(?<mount>\\S+)\\s+(?<used>[0-9]+)%"))
+            | map(select(.mount as $m | $exclude | index($m) | not))
+            | map({(.mount): (.used | tonumber)}) | add // {}'); then
+          disks='{}'
+        fi
+        jq -n --arg finished "$(date -u +%FT%TZ)" --arg result "''${overall}" \
+          --argjson repositories "''${repositories}" --argjson disks "''${disks}" \
+          '{finished: $finished, result: $result, repositories: $repositories,
+            disks: $disks, max_disk_percent: ([$disks[]] | max // 0)}' > "${statusDir}/status.json.tmp"
+        mv "${statusDir}/status.json.tmp" "${statusDir}/status.json"
+      }
+
+      # shellcheck disable=SC2329
+      on_exit() {
+        local rc=$?
+        rm -rf "''${STAGE_ROOT}"
+        write_status "''${rc}" || echo "WARNING: could not write ${statusDir}/status.json" >&2
+      }
+      trap on_exit EXIT
 
       rm -rf "''${STAGE_ROOT}"
       mkdir -p "''${STAGE_ROOT}"
@@ -77,7 +113,6 @@ let
       ${stageEntries}
 
       failed=0
-      repositories='{}'
       for repo in local r2 idrive; do
         unit="restic-backups-sqlite-''${repo}.service"
         result=ok
@@ -93,14 +128,6 @@ let
         repositories=$(jq --arg repo "''${repo}" --arg result "''${result}" --argjson snapshots "''${snapshots}" \
           '. + {($repo): {result: $result, snapshots: $snapshots}}' <<< "''${repositories}")
       done
-
-      overall=ok
-      if [ "''${failed}" -ne 0 ]; then
-        overall=failed
-      fi
-      jq -n --arg finished "$(date -u +%FT%TZ)" --arg result "''${overall}" --argjson repositories "''${repositories}" \
-        '{finished: $finished, result: $result, repositories: $repositories}' > "${statusDir}/status.json.tmp"
-      mv "${statusDir}/status.json.tmp" "${statusDir}/status.json"
 
       exit "''${failed}"
     '';
@@ -189,6 +216,13 @@ in
     }
 
     (lib.mkIf (cfg.enable && hasDatabases) {
+      assertions = [
+        {
+          assertion = lib.elem host.name backupHosts;
+          message = "${host.name} runs Restic backups, so add it to lib/backup-hosts.nix for Gatus and Homepage.";
+        }
+      ];
+
       environment.systemPackages = [
         sqliteBackupRun
         sqliteBackupCheck
@@ -323,6 +357,18 @@ in
             rewrite * /status.json
             root * ${statusDir}
             file_server
+          }
+          # Gatus conditions cannot compute a time difference, so Caddy adds
+          # the age of the last run when it serves the status.
+          handle /backup-health {
+            @notTailscale not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+            respond @notTailscale 403
+            root * ${statusDir}
+            templates {
+              mime application/json
+            }
+            header Content-Type application/json
+            respond `{{ $s := readFile "status.json" | fromJson }}{{ dict "result" $s.result "age_hours" (div (sub now.Unix (toDate "2006-01-02T15:04:05Z07:00" $s.finished).Unix) 3600) "max_disk_percent" $s.max_disk_percent | toJson }}`
           }
         '';
 

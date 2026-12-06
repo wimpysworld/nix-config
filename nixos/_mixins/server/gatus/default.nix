@@ -41,6 +41,7 @@ let
     };
   gatusPort = 8741;
   syncthingNetwork = import ../../../../lib/syncthing-network.nix;
+  backupHosts = import ../../../../lib/backup-hosts.nix;
   registry = builtins.fromTOML (builtins.readFile ../../../../lib/registry-systems.toml);
   # Each check name ends with the host that runs the service, so an alert
   # says where to look. Tagged services read their host from the registry,
@@ -146,6 +147,23 @@ let
     interval = "1m";
     conditions = [ "[CONNECTED] == true" ];
   };
+  # Caddy serves the age of the last nightly run, which starts at 03:00 with
+  # up to 10 minutes of random delay. A failed condition leaves the alert's
+  # error line empty, so the description names every failure it covers.
+  backupHealth =
+    node:
+    tailnetService {
+      name = "Backups (${node})";
+      about = "Restic backup failed or is older than 27h, or a disk is over 90% full";
+      group = "Backups";
+      url = "https://${node}.${tailNet}/backup-health";
+      conditions = [
+        "[STATUS] == 200"
+        "[BODY].result == ok"
+        "[BODY].age_hours < 27"
+        "[BODY].max_disk_percent < 90"
+      ];
+    };
   llamaSwap =
     node:
     tailnetService {
@@ -360,6 +378,7 @@ let
     "skrye"
     "zannah"
   ]
+  ++ map backupHealth backupHosts
   ++ map tailnetPing [
     "atrius"
     "cognus"
