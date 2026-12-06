@@ -38,7 +38,7 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 
 | Host | Kind | Role |
 | --- | --- | --- |
-| malak | Server | No services. Due to be decommissioned. |
+| malak | Server | Hetzner server decommissioned. The name is kept for a Greybull VPS that will run PeerTube. |
 | revan | Server | Home server: AI, media, notes, IRC, live streaming, PostgreSQL, MongoDB, and dashboard |
 | maul | Server | Inference |
 | atrius | Server | External VPS for Gatus 🍕, private Matrix, Syncthing discovery, and Syncthing relay |

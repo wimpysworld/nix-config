@@ -363,7 +363,6 @@ let
   ++ map tailnetPing [
     "atrius"
     "cognus"
-    "malak"
     "revan"
     "skrye"
     "traya"
@@ -406,7 +405,6 @@ let
     ]
     ++ map (node: { name = "${node}.${tailNet}"; }) [
       "atrius"
-      "malak"
       "revan"
       "skrye"
       "vader"
