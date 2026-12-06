@@ -28,7 +28,7 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 | Meilisearch | revan | `librechat` | Local | `/var/lib/meilisearch` | Not needed, LibreChat rebuilds the index |
 | Soju IRC bouncer | revan | `irc-bouncer` | `:6667`, web at `https://revan.<tailnet>` | SQLite `/var/lib/soju/soju.db` | Restic |
 | Homepage dashboard | revan | `homepage` | `https://revan.<tailnet>` | None | Not needed |
-| Beszel host metrics | hub on vader, agents in `lib/beszel.nix` | none | Hub at `http://vader.<tailnet>:8090`, agents on `:45876` | 30 days of metrics in `/var/lib/beszel-hub` | Not needed |
+| Beszel host metrics | hub on vader, agents in `lib/beszel.nix` | none | Hub at `http://vader.<tailnet>:8090`, agents on `:45876` | 30 days of metrics and the hub's SSH key pair in `/var/lib/beszel-hub` | Not needed, but a new key pair means a new `key` in `lib/beszel.nix` for every agent |
 | llama-swap inference router | maul, revan, skrye, zannah | `inference` | `:8080` | Models in the model cache | Not needed, models download again |
 | ReFrame noVNC | skrye, zannah | `reframe` | `https://<host>.<tailnet>/novnc` | None | Not needed |
 | Moltis shadow eval | skrye, zannah | `moltis` | `https://<host>.<tailnet>/shadow-eval/` | Local | Not needed |
