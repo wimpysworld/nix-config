@@ -405,7 +405,7 @@ jobs:
             exit 1
           fi
       - name: Build packages
-        if: needs.inventory.outputs.darwin_packages != '[]'
+        if: "!cancelled() && needs.inventory.outputs.darwin_packages != '[]'"
         env:
           SYSTEM: aarch64-darwin
           PACKAGES_JSON: ${{ needs.inventory.outputs.darwin_packages }}
@@ -469,7 +469,7 @@ jobs:
             exit 1
           fi
       - name: Build Darwin configurations
-        if: needs.inventory.outputs.darwin_hosts != '[]'
+        if: "!cancelled() && needs.inventory.outputs.darwin_hosts != '[]'"
         env:
           HOSTS_JSON: ${{ needs.inventory.outputs.darwin_hosts }}
         run: |
@@ -499,7 +499,7 @@ jobs:
             exit 1
           fi
       - name: Build Home Manager configurations
-        if: needs.inventory.outputs.darwin_homes != '[]'
+        if: "!cancelled() && needs.inventory.outputs.darwin_homes != '[]'"
         env:
           HOMES_JSON: ${{ needs.inventory.outputs.darwin_homes }}
         run: |
