@@ -22,6 +22,7 @@ text="${text:0:4000}"
 # Pass the token to curl on stdin, so it never appears in the process list.
 printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "${GATUS_TELEGRAM_TOKEN}" |
   curl --fail --silent --show-error \
+    --connect-timeout 10 --max-time 30 \
     --retry 5 --retry-delay 30 --retry-all-errors \
     --config - --output /dev/null \
     --data-urlencode "chat_id=${GATUS_TELEGRAM_CHAT_ID}" \
