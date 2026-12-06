@@ -41,6 +41,9 @@ jobs:
           - id: claude-themes-catppuccin
             name: Claude Themes Catppuccin
             changelog: https://github.com/matcra587/claude-themes/commits/main/plugins/catppuccin
+          - id: go-linear
+            name: go-linear
+            changelog: https://github.com/chainguard-sandbox/go-linear/releases
           - id: handy
             name: Handy
             changelog: https://github.com/cjpais/Handy/releases

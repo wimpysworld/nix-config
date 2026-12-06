@@ -14,6 +14,6 @@ in
 lib.mkIf isWorkstationDeveloper {
   home = {
     # Nixpkgs builds the Linear desktop application for Darwin only.
-    packages = lib.optional host.is.darwin pkgs.linear;
+    packages = [ pkgs.go-linear ] ++ lib.optional host.is.darwin pkgs.linear;
   };
 }
