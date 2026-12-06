@@ -17,7 +17,6 @@ let
   ];
   backupBase = if lib.elem host.name legacyHosts then "/mnt/snapshot" else "/mnt/data";
   home = "/home/${username}";
-  domain = config.services.nullmailer.config.defaultdomain;
 
   # Derive the borg repository path for a given job name.
   repoPrefix = "${backupBase}/${username}/borg-${host.name}-";
@@ -251,7 +250,6 @@ let
   mkCheckService =
     name: verifyData:
     let
-      kind = if verifyData then "verify" else "check";
       repoPath = mkRepoPath name;
       backupUnit = "borgbackup-job-${name}.service";
       # Prevent checks from running concurrently with the backup job or with
@@ -274,10 +272,7 @@ let
       };
       after = [ backupUnit ];
       conflicts = conflictUnits;
-      unitConfig = {
-        OnFailure = "borgnotify-${kind}-${name}.service";
-        RequiresMountsFor = [ repoPath ];
-      };
+      unitConfig.RequiresMountsFor = [ repoPath ];
       serviceConfig = {
         Type = "oneshot";
         User = username;
@@ -306,27 +301,6 @@ let
       Persistent = true;
       RandomizedDelaySec = "1h";
     };
-  };
-
-  # Build a oneshot service that sends an email when a borg service fails.
-  # Triggered via OnFailure= from check, verify, and backup job services.
-  # Nullmailer delivers all mail to adminaddr, so the recipient is nominal.
-  mkFailureNotify = serviceName: {
-    description = "Failure notification for ${serviceName}";
-    serviceConfig.Type = "oneshot";
-    script = ''
-      set -euo pipefail
-      /run/wrappers/bin/sendmail -t <<EOF
-      To: ${username}@${domain}
-      From: borgbackup@${domain}
-      Subject: [${host.name}] ${serviceName} failed
-
-      The systemd service ${serviceName}.service on host ${host.name} has failed.
-
-      Review the logs:
-        journalctl -u ${serviceName}.service -n 50 --no-pager
-      EOF
-    '';
   };
 in
 lib.mkIf (noughtyLib.hostHasTag "borgbackup") {
@@ -387,16 +361,13 @@ lib.mkIf (noughtyLib.hostHasTag "borgbackup") {
   systemd.services.borgverify-media = mkCheckService "media" true;
   systemd.timers.borgverify-media = mkCheckTimer "media" "Sun *-*-1..7 05:00:00";
 
-  # Failure notification services triggered by OnFailure= when checks or
-  # backup jobs fail. Each sends an email via nullmailer's sendmail.
-  systemd.services.borgnotify-check-data = mkFailureNotify "borgcheck-data";
-  systemd.services.borgnotify-check-media = mkFailureNotify "borgcheck-media";
-  systemd.services.borgnotify-verify-data = mkFailureNotify "borgverify-data";
-  systemd.services.borgnotify-verify-media = mkFailureNotify "borgverify-media";
-
-  # Send failure notifications when backup jobs themselves fail.
-  systemd.services.borgbackup-job-data.unitConfig.OnFailure = "borgnotify-job-data.service";
-  systemd.services.borgbackup-job-media.unitConfig.OnFailure = "borgnotify-job-media.service";
-  systemd.services.borgnotify-job-data = mkFailureNotify "borgbackup-job-data";
-  systemd.services.borgnotify-job-media = mkFailureNotify "borgbackup-job-media";
+  # Send a Telegram message when a backup job or a check fails.
+  noughty.notify.telegram.units = [
+    "borgbackup-job-data"
+    "borgbackup-job-media"
+    "borgcheck-data"
+    "borgcheck-media"
+    "borgverify-data"
+    "borgverify-media"
+  ];
 }

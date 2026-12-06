@@ -228,6 +228,10 @@ in
         sqliteBackupCheck
       ];
 
+      # Gatus alerts on the nightly run through /backup-health, so only the
+      # monthly repository check sends its own failure message.
+      noughty.notify.telegram.units = [ "sqlite-backup-check" ];
+
       sops = {
         secrets = {
           restic-passphrase = {

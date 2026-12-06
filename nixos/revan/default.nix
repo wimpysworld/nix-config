@@ -170,4 +170,10 @@ in
     localPath = "/mnt/snapshot/backup/restic";
     stageDir = "/mnt/snapshot/backup/.sqlite-stage";
   };
+
+  # Send a Telegram message when SnapRAID cannot sync or scrub the array.
+  noughty.notify.telegram.units = [
+    "snapraid-scrub"
+    "snapraid-sync"
+  ];
 }
