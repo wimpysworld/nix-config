@@ -8,6 +8,9 @@ let
   cfg = config.noughty.backups.sqlite;
   inherit (config.noughty) host;
   hasDatabases = cfg.databases != { };
+  # Shellcheck rejects a function that nothing calls, so define stage_db only
+  # when an entry has a SQLite path. Tuwunel alone on atrius has none.
+  hasSqlitePaths = lib.any (db: db.path != null) (lib.attrValues cfg.databases);
 
   # Directories that Restic reads in place, alongside the staging directory.
   backupPaths = [ cfg.stageDir ] ++ lib.concatMap (db: db.paths) (lib.attrValues cfg.databases);
@@ -42,29 +45,31 @@ let
       mkdir -p "''${STAGE_ROOT}"
       chmod 0700 "''${STAGE_ROOT}"
 
-      stage_db() {
-        local name="$1"
-        local db_path="$2"
-        local dest_dir="''${STAGE_ROOT}/''${name}"
-        local dest_file="''${dest_dir}/''${name}.sqlite"
+      ${lib.optionalString hasSqlitePaths ''
+        stage_db() {
+          local name="$1"
+          local db_path="$2"
+          local dest_dir="''${STAGE_ROOT}/''${name}"
+          local dest_file="''${dest_dir}/''${name}.sqlite"
 
-        if [ ! -r "''${db_path}" ]; then
-          echo "ERROR: SQLite database not readable: ''${db_path}" >&2
-          return 1
-        fi
+          if [ ! -r "''${db_path}" ]; then
+            echo "ERROR: SQLite database not readable: ''${db_path}" >&2
+            return 1
+          fi
 
-        mkdir -p "''${dest_dir}"
-        echo "Snapshotting ''${name} (''${db_path})..."
-        sqlite3 "''${db_path}" "$(printf "VACUUM INTO '%s';" "''${dest_file}")"
+          mkdir -p "''${dest_dir}"
+          echo "Snapshotting ''${name} (''${db_path})..."
+          sqlite3 "''${db_path}" "$(printf "VACUUM INTO '%s';" "''${dest_file}")"
 
-        local check
-        check=$(sqlite3 "''${dest_file}" "PRAGMA integrity_check;")
-        if [ "''${check}" != "ok" ]; then
-          echo "ERROR: Integrity check failed for ''${name}: ''${check}" >&2
-          return 1
-        fi
-        echo "Verified ''${name}: integrity_check=ok"
-      }
+          local check
+          check=$(sqlite3 "''${dest_file}" "PRAGMA integrity_check;")
+          if [ "''${check}" != "ok" ]; then
+            echo "ERROR: Integrity check failed for ''${name}: ''${check}" >&2
+            return 1
+          fi
+          echo "Verified ''${name}: integrity_check=ok"
+        }
+      ''}
 
       ${stageEntries}
 
