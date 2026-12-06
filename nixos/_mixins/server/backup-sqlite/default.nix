@@ -7,6 +7,8 @@
 let
   cfg = config.noughty.backups.sqlite;
   inherit (config.noughty) host;
+  # Homepage reads the result of the last run from here over the tailnet.
+  statusDir = "/var/lib/sqlite-backup-status";
   hasDatabases = cfg.databases != { };
   # Shellcheck rejects a function that nothing calls, so define stage_db only
   # when an entry has a SQLite path. Tuwunel alone on atrius has none.
@@ -32,6 +34,7 @@ let
     name = "sqlite-backup-run";
     runtimeInputs = with pkgs; [
       coreutils
+      jq
       sqlite
       systemd
     ];
@@ -74,16 +77,30 @@ let
       ${stageEntries}
 
       failed=0
-      for unit in \
-        restic-backups-sqlite-local.service \
-        restic-backups-sqlite-r2.service \
-        restic-backups-sqlite-idrive.service; do
+      repositories='{}'
+      for repo in local r2 idrive; do
+        unit="restic-backups-sqlite-''${repo}.service"
+        result=ok
         echo "Starting ''${unit}..."
         if ! systemctl start "''${unit}"; then
           echo "ERROR: ''${unit} failed" >&2
+          result=failed
           failed=1
         fi
+        if ! snapshots=$("/run/current-system/sw/bin/restic-sqlite-''${repo}" snapshots --no-lock --json | jq length); then
+          snapshots=null
+        fi
+        repositories=$(jq --arg repo "''${repo}" --arg result "''${result}" --argjson snapshots "''${snapshots}" \
+          '. + {($repo): {result: $result, snapshots: $snapshots}}' <<< "''${repositories}")
       done
+
+      overall=ok
+      if [ "''${failed}" -ne 0 ]; then
+        overall=failed
+      fi
+      jq -n --arg finished "$(date -u +%FT%TZ)" --arg result "''${overall}" --argjson repositories "''${repositories}" \
+        '{finished: $finished, result: $result, repositories: $repositories}' > "${statusDir}/status.json.tmp"
+      mv "${statusDir}/status.json.tmp" "${statusDir}/status.json"
 
       exit "''${failed}"
     '';
@@ -292,7 +309,22 @@ in
 
       systemd.tmpfiles.rules = [
         "d ${cfg.localPath} 0700 root root"
+        "d ${statusDir} 0755 root root"
       ];
+
+      # The status file holds times and counts, not secrets. Caddy refuses
+      # callers outside the tailnet, because the public interface also accepts
+      # this hostname on servers.
+      services.caddy.virtualHosts."${host.name}.${config.noughty.network.tailNet}".extraConfig =
+        lib.mkIf config.services.tailscale.enable ''
+          handle /backup-status {
+            @notTailscale not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+            respond @notTailscale 403
+            rewrite * /status.json
+            root * ${statusDir}
+            file_server
+          }
+        '';
 
       # Staging, the local repository, and in-place paths can sit on separate
       # disks, so never run a backup unit before they are mounted, or it writes

@@ -40,6 +40,12 @@ let
   # maul is offline until it is rebuilt. Remove it from this list when it
   # returns.
   offlineHosts = [ "maul" ];
+  # Hosts that run the nightly Restic backups from noughty.backups.sqlite.
+  backupHosts = [
+    "atrius"
+    "revan"
+    "vader"
+  ];
   inferenceHosts = lib.filter (name: !lib.elem name offlineHosts) (hostsWithTag "inference");
   shadowEvalModels = {
     skrye = "inkling-2-mini";
@@ -161,6 +167,10 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           "Syncthing Servers" = {
             style = "row";
             columns = 2;
+          };
+          "Backups" = {
+            style = "row";
+            columns = 3;
           };
         };
       };
@@ -701,6 +711,48 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               }
             ]) syncNetwork.hostnames
           );
+        }
+        {
+          "Backups" = map (node: {
+            "Restic (${node})" = {
+              icon = "mdi-backup-restore";
+              description = "Nightly Restic backups on ${node}";
+              widget = {
+                type = "customapi";
+                url = "https://${node}.${tailNet}/backup-status";
+                mappings = [
+                  {
+                    field = "finished";
+                    label = "Last run";
+                    format = "relativeDate";
+                  }
+                  {
+                    field = "result";
+                    label = "Result";
+                    format = "text";
+                  }
+                  {
+                    field = {
+                      repositories = {
+                        r2 = "snapshots";
+                      };
+                    };
+                    label = "R2";
+                    format = "number";
+                  }
+                  {
+                    field = {
+                      repositories = {
+                        idrive = "snapshots";
+                      };
+                    };
+                    label = "IDrive";
+                    format = "number";
+                  }
+                ];
+              };
+            };
+          }) backupHosts;
         }
       ];
     };
