@@ -193,7 +193,11 @@ let
       (hasLine ''export XDG_CACHE_HOME="/var/cache/regreet"'' wrapper)
       (indexOf ''export XDG_CACHE_HOME="/var/cache/regreet"'' wrapper < indexOf "/bin/cage -d" wrapper)
       ((config.noughty.host.display.primary != null) == (primaryArgs != null))
-      (hasLine "${pkgs.cage}/bin/cage -d -m last -s -- ${command}" wrapper)
+      (hasLine "exec ${config.systemd.package}/bin/systemd-cat --identifier=regreet-cage -- \\" wrapper)
+      (hasLine "  ${pkgs.cage}/bin/cage -d -m last -s -- ${command}" wrapper)
+      (
+        indexOf "/bin/systemd-cat --identifier=regreet-cage -- \\" wrapper < indexOf "/bin/cage -d" wrapper
+      )
       (!(config.environment.etc ? "kanshi/regreet"))
       (!(lib.hasInfix "kanshi" wrapper))
       (primaryArgs != null || !(lib.hasInfix "regreet-output-setup" wrapper))
