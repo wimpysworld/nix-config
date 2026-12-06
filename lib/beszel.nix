@@ -10,7 +10,7 @@
     "revan"
     "vader"
   ];
-  # The hub creates its key pair on first start. Copy the public key from
-  # "Add System" in the hub UI. The agents stay off until it is set.
-  key = null;
+  # The hub's public key, from "Add System" in the hub UI. The hub creates
+  # its key pair on first start, so a new hub needs this value replaced.
+  key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFRUy/4oDHSs/+VV67o7vT7v5AyNWageaQL9q7EeNIZF";
 }
