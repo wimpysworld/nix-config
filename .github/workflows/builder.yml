@@ -1,6 +1,10 @@
 name: Flake Builder 🏗️
 on:
   pull_request:
+    paths-ignore:
+      - "pages/**"
+      - "README.md"
+      - ".github/workflows/tailor-social.yml"
   push:
     branches:
       - main
@@ -25,16 +29,19 @@ jobs:
       id-token: write
       contents: read
     outputs:
-      devshells: ${{ steps.inventory.outputs.devshells }}
-      packages: ${{ steps.inventory.outputs.packages }}
+      devshells: ${{ steps.split.outputs.devshells }}
+      packages: ${{ steps.split.outputs.packages }}
       nixos: ${{ steps.inventory.outputs.nixos }}
-      darwin: ${{ steps.inventory.outputs.darwin }}
-      homes: ${{ steps.inventory.outputs.homes }}
-      has_devshells: ${{ steps.inventory.outputs.has_devshells }}
-      has_packages: ${{ steps.inventory.outputs.has_packages }}
+      homes: ${{ steps.split.outputs.homes }}
+      has_devshells: ${{ steps.split.outputs.has_devshells }}
+      has_packages: ${{ steps.split.outputs.has_packages }}
       has_nixos: ${{ steps.inventory.outputs.has_nixos }}
-      has_darwin: ${{ steps.inventory.outputs.has_darwin }}
-      has_homes: ${{ steps.inventory.outputs.has_homes }}
+      has_homes: ${{ steps.split.outputs.has_homes }}
+      darwin_devshells: ${{ steps.split.outputs.darwin_devshells }}
+      darwin_packages: ${{ steps.split.outputs.darwin_packages }}
+      darwin_hosts: ${{ steps.inventory.outputs.darwin }}
+      darwin_homes: ${{ steps.split.outputs.darwin_homes }}
+      has_darwin: ${{ steps.split.outputs.has_darwin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,6 +58,43 @@ jobs:
       - name: Inventory
         id: inventory
         run: bash home-manager/_mixins/scripts/flake-inventory/flake-inventory.sh
+      - name: Split Linux and macOS targets
+        id: split
+        env:
+          DEVSHELLS: ${{ steps.inventory.outputs.devshells }}
+          PACKAGES: ${{ steps.inventory.outputs.packages }}
+          DARWIN: ${{ steps.inventory.outputs.darwin }}
+          HOMES: ${{ steps.inventory.outputs.homes }}
+        run: |
+          devshells_linux=$(echo "${DEVSHELLS}" | jq -c '[.[] | select(.system != "aarch64-darwin")]')
+          devshells_darwin=$(echo "${DEVSHELLS}" | jq -c '[.[] | select(.system == "aarch64-darwin")]')
+          packages_linux=$(echo "${PACKAGES}" | jq -c '[.[] | select(.system != "aarch64-darwin")]')
+          packages_darwin=$(echo "${PACKAGES}" | jq -c '[.[] | select(.system == "aarch64-darwin")]')
+          homes_linux=$(echo "${HOMES}" | jq -c '[.[] | select(.runner | startswith("macos-") | not)]')
+          homes_darwin=$(echo "${HOMES}" | jq -c '[.[] | select(.runner | startswith("macos-"))]')
+
+          has_devshells=$(echo "${devshells_linux}" | jq 'length > 0')
+          has_packages=$(echo "${packages_linux}" | jq 'length > 0')
+          has_homes=$(echo "${homes_linux}" | jq 'length > 0')
+          has_darwin=$(jq -n \
+            --argjson ds "${devshells_darwin}" \
+            --argjson pk "${packages_darwin}" \
+            --argjson dh "${DARWIN}" \
+            --argjson hm "${homes_darwin}" \
+            '($ds | length) + ($pk | length) + ($dh | length) + ($hm | length) > 0')
+
+          {
+            echo "devshells=${devshells_linux}"
+            echo "packages=${packages_linux}"
+            echo "homes=${homes_linux}"
+            echo "has_devshells=${has_devshells}"
+            echo "has_packages=${has_packages}"
+            echo "has_homes=${has_homes}"
+            echo "darwin_devshells=${devshells_darwin}"
+            echo "darwin_packages=${packages_darwin}"
+            echo "darwin_homes=${homes_darwin}"
+            echo "has_darwin=${has_darwin}"
+          } >> "$GITHUB_OUTPUT"
 
   # ──────────────────────────────────────────────
   # DevShells & Formatter (per-platform)
@@ -274,20 +318,16 @@ jobs:
           nix build ".#nixosConfigurations.${{ matrix.target.name }}.config.system.build.toplevel" --no-link -L
 
   # ──────────────────────────────────────────────
-  # Darwin Configurations (per-host)
+  # macOS (aarch64-darwin): sequential single-runner build
   # ──────────────────────────────────────────────
   darwin:
-    name: Darwin 🍏 ${{ matrix.target.name }}
+    name: Darwin 🍏 (aarch64-darwin)
     needs: inventory
     if: needs.inventory.outputs.has_darwin == 'true'
-    runs-on: ${{ matrix.target.runner }}
+    runs-on: macos-latest
     permissions:
       id-token: write
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJSON(needs.inventory.outputs.darwin) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -297,9 +337,197 @@ jobs:
           extra-conf: |
             eval-cores = 0
       - uses: DeterminateSystems/flakehub-cache-action@599f4b231216aed692532bc717021b9b0aafb35d # v3.24.3
-      - name: Build Darwin ${{ matrix.target.name }}
+      - name: Build checks, devShells & formatter
+        if: needs.inventory.outputs.darwin_devshells != '[]'
+        env:
+          SYSTEM: aarch64-darwin
+          DEVSHELLS_JSON: ${{ needs.inventory.outputs.darwin_devshells }}
         run: |
-          nix build ".#darwinConfigurations.${{ matrix.target.name }}.config.system.build.toplevel" --no-link -L
+          FAILED=()
+          BUILT=0
+          SKIPPED=0
+          SHELLS_JSON=$(echo "${DEVSHELLS_JSON}" | jq -c '.[0].shells // []')
+          HAS_FORMATTER=$(echo "${DEVSHELLS_JSON}" | jq -r '.[0].formatter // false')
+
+          # Build each devShell, checking evaluability first.
+          while IFS= read -r shell; do
+            [ -z "${shell}" ] && continue
+            ATTR="devShells.${SYSTEM}.${shell}"
+            if nix eval ".#${ATTR}.drvPath" --raw --no-write-lock-file >/dev/null 2>&1; then
+              echo "🔨 Building ${ATTR}"
+              if nix build ".#${ATTR}" --no-link -L; then
+                echo "✅ Built ${ATTR}"
+                BUILT=$((BUILT + 1))
+              else
+                echo "❌ Failed to build ${ATTR}" >&2
+                FAILED+=("${ATTR}")
+              fi
+            else
+              echo "⏭️  Skipping ${ATTR} (not evaluable for ${SYSTEM})"
+              SKIPPED=$((SKIPPED + 1))
+            fi
+          done < <(echo "${SHELLS_JSON}" | jq -r '.[]')
+
+          # Build formatter if present.
+          if [ "${HAS_FORMATTER}" = "true" ]; then
+            ATTR="formatter.${SYSTEM}"
+            echo "🔨 Building ${ATTR}"
+            if nix build ".#${ATTR}" --no-link -L; then
+              echo "✅ Built ${ATTR}"
+              BUILT=$((BUILT + 1))
+            else
+              echo "❌ Failed to build ${ATTR}" >&2
+              FAILED+=("${ATTR}")
+            fi
+          fi
+
+          # Build checks for this platform.
+          while IFS= read -r check; do
+            [ -z "${check}" ] && continue
+            ATTR="checks.${SYSTEM}.${check}"
+            echo "🔨 Building ${ATTR}"
+            if nix build ".#${ATTR}" --no-link -L; then
+              echo "✅ Built ${ATTR}"
+              BUILT=$((BUILT + 1))
+            else
+              echo "❌ Failed to build ${ATTR}" >&2
+              FAILED+=("${ATTR}")
+            fi
+          done < <(nix eval ".#checks.${SYSTEM}" --apply builtins.attrNames --json | jq -r '.[]')
+
+          echo ""
+          echo "Built: ${BUILT}, Skipped: ${SKIPPED}, Failed: ${#FAILED[@]}"
+          if [ "${#FAILED[@]}" -gt 0 ]; then
+            echo "Failed outputs:"
+            for f in "${FAILED[@]}"; do
+              echo "  ✗ ${f}"
+            done
+            exit 1
+          fi
+      - name: Build packages
+        if: needs.inventory.outputs.darwin_packages != '[]'
+        env:
+          SYSTEM: aarch64-darwin
+          PACKAGES_JSON: ${{ needs.inventory.outputs.darwin_packages }}
+        run: |
+          FAILED=()
+          BUILT=0
+          SKIPPED=0
+          SUMMARY_ROWS=()
+
+          while IFS= read -r name; do
+            [ -z "${name}" ] && continue
+            ATTR="packages.${SYSTEM}.${name}"
+
+            # Check whether the package evaluates for this platform.
+            if ! nix eval ".#${ATTR}.drvPath" --raw --no-write-lock-file >/dev/null 2>&1; then
+              echo "⏭️  Skipping ${ATTR} (not evaluable for ${SYSTEM})"
+              SKIPPED=$((SKIPPED + 1))
+              SUMMARY_ROWS+=("| ${name} | ⏭️ Skipped |")
+              continue
+            fi
+
+            # Check hydraPlatforms; skip if explicitly set to empty.
+            hydra_platforms=$(nix eval ".#${ATTR}.meta.hydraPlatforms" --json --no-write-lock-file 2>/dev/null || echo "null")
+            if [ "${hydra_platforms}" = "[]" ]; then
+              echo "⏭️  Skipping ${ATTR} (excluded from CI via hydraPlatforms)"
+              SKIPPED=$((SKIPPED + 1))
+              SUMMARY_ROWS+=("| ${name} | ⏭️ Skipped |")
+              continue
+            fi
+
+            echo "🔨 Building ${ATTR}"
+            if nix build ".#${ATTR}" --no-link -L; then
+              echo "✅ Built ${ATTR}"
+              BUILT=$((BUILT + 1))
+              SUMMARY_ROWS+=("| ${name} | ✅ Built |")
+            else
+              echo "❌ Failed to build ${ATTR}" >&2
+              FAILED+=("${ATTR}")
+              SUMMARY_ROWS+=("| ${name} | ❌ Failed |")
+            fi
+          done < <(echo "${PACKAGES_JSON}" | jq -r '.[0].packages[]?')
+
+          # Write Job Summary
+          {
+            printf "## Packages 📦 (%s)\n\n" "${SYSTEM}"
+            printf "| Package | Status |\n"
+            printf "|---------|--------|\n"
+            for row in "${SUMMARY_ROWS[@]}"; do
+              printf "%s\n" "${row}"
+            done
+            printf "\n**Built: %d, Skipped: %d, Failed: %d**\n" "${BUILT}" "${SKIPPED}" "${#FAILED[@]}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo ""
+          echo "Built: ${BUILT}, Skipped: ${SKIPPED}, Failed: ${#FAILED[@]}"
+          if [ "${#FAILED[@]}" -gt 0 ]; then
+            echo "Failed outputs:"
+            for f in "${FAILED[@]}"; do
+              echo "  ✗ ${f}"
+            done
+            exit 1
+          fi
+      - name: Build Darwin configurations
+        if: needs.inventory.outputs.darwin_hosts != '[]'
+        env:
+          HOSTS_JSON: ${{ needs.inventory.outputs.darwin_hosts }}
+        run: |
+          FAILED=()
+          BUILT=0
+
+          while IFS= read -r name; do
+            [ -z "${name}" ] && continue
+            ATTR="darwinConfigurations.${name}.config.system.build.toplevel"
+            echo "🔨 Building ${ATTR}"
+            if nix build ".#${ATTR}" --no-link -L; then
+              echo "✅ Built ${ATTR}"
+              BUILT=$((BUILT + 1))
+            else
+              echo "❌ Failed to build ${ATTR}" >&2
+              FAILED+=("${ATTR}")
+            fi
+          done < <(echo "${HOSTS_JSON}" | jq -r '.[].name')
+
+          echo ""
+          echo "Built: ${BUILT}, Failed: ${#FAILED[@]}"
+          if [ "${#FAILED[@]}" -gt 0 ]; then
+            echo "Failed outputs:"
+            for f in "${FAILED[@]}"; do
+              echo "  ✗ ${f}"
+            done
+            exit 1
+          fi
+      - name: Build Home Manager configurations
+        if: needs.inventory.outputs.darwin_homes != '[]'
+        env:
+          HOMES_JSON: ${{ needs.inventory.outputs.darwin_homes }}
+        run: |
+          FAILED=()
+          BUILT=0
+
+          while IFS= read -r name; do
+            [ -z "${name}" ] && continue
+            ATTR="homeConfigurations.\"${name}\".activationPackage"
+            echo "🔨 Building ${ATTR}"
+            if nix build ".#${ATTR}" --no-link -L; then
+              echo "✅ Built ${ATTR}"
+              BUILT=$((BUILT + 1))
+            else
+              echo "❌ Failed to build ${ATTR}" >&2
+              FAILED+=("${ATTR}")
+            fi
+          done < <(echo "${HOMES_JSON}" | jq -r '.[].name')
+
+          echo ""
+          echo "Built: ${BUILT}, Failed: ${#FAILED[@]}"
+          if [ "${#FAILED[@]}" -gt 0 ]; then
+            echo "Failed outputs:"
+            for f in "${FAILED[@]}"; do
+              echo "  ✗ ${f}"
+            done
+            exit 1
+          fi
 
   # ──────────────────────────────────────────────
   # Home Manager Configurations (per-profile)
