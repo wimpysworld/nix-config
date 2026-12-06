@@ -1,6 +1,6 @@
 # Moltis projection
 
-The assistants consumer projects agents, skills, and global instructions into `~/.moltis` for Moltis (tag 20261023.01). The shared gate requires user `martin`, Linux or Darwin, and host tag `moltis`: `skrye`, `zannah`, and `traya`. Traya replaces Malak as a Moltis host. Malak hosts the [private Matrix server](../../../../nixos/_mixins/server/private-matrix/README.md).
+The assistants consumer projects agents, skills, and global instructions into `~/.moltis` for Moltis (tag 20261023.01). The shared gate requires user `martin`, Linux or Darwin, and host tag `moltis`: `skrye`, `zannah`, and `traya`. Traya replaces Malak as a Moltis host. Atrius hosts the [private Matrix server](../../../../nixos/_mixins/server/private-matrix/README.md).
 
 The owned-files deployer tracks `~/.moltis` as an ownership root. Personal, command-derived, sops-rendered secret, and Chainguard skills deploy there as regular files.
 
@@ -93,7 +93,7 @@ Keep configuration and instructions in their Nix-managed sources, not installed 
 
 ## Shared Matrix room
 
-Normal deployment enables Matrix on `skrye`, `zannah`, and `traya`. Malak automatically provisions the accounts and `the-cauldron`. All three agents use the fixed room ID `!the-cauldron:matrix.wimpys.world`, so deployment needs no room-ID handoff. Setting `agentic.moltis.matrix.enable = false` removes the channel, its runtime secret, the companion, and the council hook. Keep Telegram direct messages for operator work and voice.
+Normal deployment enables Matrix on `skrye`, `zannah`, and `traya`. Atrius automatically provisions the accounts and `the-cauldron`. All three agents use the fixed room ID `!the-cauldron:matrix.wimpys.world`, so deployment needs no room-ID handoff. Setting `agentic.moltis.matrix.enable = false` removes the channel, its runtime secret, the companion, and the council hook. Keep Telegram direct messages for operator work and voice.
 
 Each agent reads its password from `secrets/matrix.yaml`: `MATRIX_PASSWORD_SKRYE`, `MATRIX_PASSWORD_ZANNAH`, or `MATRIX_PASSWORD_TRAYA`. SOPS renders the agent's `MATRIX_PASSWORD` placeholder at runtime. Never put plaintext passwords in Nix values, command arguments, or logs.
 
@@ -406,4 +406,4 @@ Preparation does not authorise `just switch-home`. After separate deployment app
 
 Validate composed tool instructions for Skrye, Zannah, and Traya. Test deployment and migration with a temporary `HOME`, never the real home directory. These checks need neither activation nor a Rust build. See the [owned-files tests](../assistants/owned-files/README.md) for the safe deployment procedure.
 
-Matrix provisioning runs automatically on Malak. Human login and live messaging checks follow normal deployment.
+Matrix provisioning runs automatically on Atrius. Human login and live messaging checks follow normal deployment.
