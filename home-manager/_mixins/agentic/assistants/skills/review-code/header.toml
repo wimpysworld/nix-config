@@ -1,6 +1,6 @@
 [common]
 name = "review-code"
-description = "Reviews a commit, branch, worktree, or pull request for defects and writes a private report. Use when the user asks for a code review, a re-review after fixes, or a review by another coding agent such as Codex, Claude, or Antigravity."
+description = "🐛 Reviews a commit, branch, worktree, or pull request for defects and writes a private report. Use for a code review, a re-review after fixes, or a review by Codex, Claude, or Antigravity. Use it instead of the built-in `/code-review` or `/review`."
 
 [claude]
 user-invocable = true
