@@ -19,6 +19,25 @@ let
       port = beszel.agentPort;
     }) beszel.agents;
   };
+  # The hub refuses to create a system without an owner, so it installs the
+  # systems only after the first account exists. Until then it starts empty,
+  # and a restart after the account is made adds the systems.
+  installSystemsConfig = pkgs.writeShellApplication {
+    name = "beszel-install-systems";
+    runtimeInputs = with pkgs; [
+      coreutils
+      sqlite
+    ];
+    text = ''
+      db=beszel_data/data.db
+      if [ -s "$db" ] && [ "$(sqlite3 "$db" 'SELECT COUNT(*) FROM users;')" -gt 0 ]; then
+        install -D -m 0644 ${systemsConfig} beszel_data/config.yml
+      else
+        rm -f beszel_data/config.yml
+        echo "No Beszel account yet. Create one in the web UI, then restart beszel-hub to add the systems."
+      fi
+    '';
+  };
 in
 lib.mkMerge [
   # The firewall trusts the tailnet interface and keeps both ports closed on
@@ -30,7 +49,7 @@ lib.mkMerge [
       inherit (beszel) port;
     };
     systemd.services.beszel-hub.serviceConfig.ExecStartPre = [
-      "${pkgs.coreutils}/bin/install -D -m 0644 ${systemsConfig} beszel_data/config.yml"
+      (lib.getExe installSystemsConfig)
     ];
   })
 
