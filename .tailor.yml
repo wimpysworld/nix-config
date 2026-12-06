@@ -70,6 +70,7 @@ actions:
     - "robherley/go-test-action@*"
     - "softprops/action-gh-release@*"
     - "srz-zumix/post-run-action@*"
+    - "wimpysworld/.github/.github/workflows/rerun-unacquired.yml@*"
     - "wimpysworld/nothing-but-nix@*"
   fork_pr_contributor_approval:
     approval_policy: all_external_contributors
