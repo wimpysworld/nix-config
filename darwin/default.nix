@@ -23,6 +23,7 @@ in
     inputs.determinate.darwinModules.default
     inputs.mac-app-util.darwinModules.default
     inputs.nix-homebrew.darwinModules.nix-homebrew
+    ./_mixins/beszel
     ./_mixins/desktop
     ./_mixins/features
     ./_mixins/rosetta

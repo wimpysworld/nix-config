@@ -8,6 +8,15 @@
   agents = [
     "atrius"
     "revan"
+    "skrye"
+    "traya"
+    "vader"
+    "zannah"
+  ];
+  # Virtual machines have no real temperature sensors, so their agents
+  # collect none and their cards show disk and network instead.
+  virtualMachines = [
+    "atrius"
     "vader"
   ];
   # The hub's public key, from "Add System" in the hub UI. The hub creates

@@ -92,6 +92,9 @@ lib.mkMerge [
       environment = {
         KEY = beszel.key;
         LISTEN = toString beszel.agentPort;
+      }
+      // lib.optionalAttrs (lib.elem host.name beszel.virtualMachines) {
+        SENSORS = "";
       };
     };
   })
