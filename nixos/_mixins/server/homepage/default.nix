@@ -100,12 +100,7 @@ let
   # maul is offline until it is rebuilt. Remove it from this list when it
   # returns.
   offlineHosts = [ "maul" ];
-  # Hosts that run the nightly Restic backups from noughty.backups.sqlite.
-  backupHosts = [
-    "atrius"
-    "revan"
-    "vader"
-  ];
+  backupHosts = import ../../../../lib/backup-hosts.nix;
   inferenceHosts = lib.filter (name: !lib.elem name offlineHosts) (hostsWithTag "inference");
   shadowEvalModels = {
     skrye = "inkling-2-mini";
