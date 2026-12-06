@@ -5,8 +5,9 @@
 
 set -euo pipefail
 
+# The streamer starts only while a viewer is connected, so it is not checked.
 state=running
-for unit in reframe-server@main.service reframe-streamer@main.service reframe-websockify.service; do
+for unit in reframe-server@main.service reframe@main.socket reframe-websockify.service; do
   if ! systemctl is-active --quiet "${unit}"; then
     state=stopped
   fi
