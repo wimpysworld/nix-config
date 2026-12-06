@@ -36,10 +36,9 @@ The file is only written when at least one fragment is present (`lspServers != {
 ```
 claude binary (from claudePackage)
   └── claudePackageWithLsp   [this module, when lspServers != {}]
-        --set ENABLE_LSP_TOOL 1
         --add-flags "--plugin-dir ~/.claude/plugins/nix-lsp"
-          └── HM claude-code module wrapper
-                --mcp-config ~/.config/claude/claude_desktop_config.json
+          └── claudePackageWithCredentials / claudePackageWithMcp
+                --mcp-config=~/.config/mcp/mcp.json
 ```
 
 The LSP wrapper is built as a `symlinkJoin` derivation wrapping `claudePackage`. The HM module then wraps `programs.claude-code.package` (which receives `claudePackageWithLsp`) for MCP. Both wrappers use `wrapProgram`; stacked invocations compose cleanly.

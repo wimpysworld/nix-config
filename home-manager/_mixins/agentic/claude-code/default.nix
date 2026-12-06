@@ -64,9 +64,11 @@ let
   # llm-agents flake input so the version is pinned alongside claude-code.
   claudeAgentAcpPackage = inputs.llm-agents.packages.${system}.claude-agent-acp;
   ccstatuslinePackage = inputs.llm-agents.packages.${system}.ccstatusline;
-  claudeStatusLinePackage = import ./claude-statusline {
-    inherit ccstatuslinePackage pkgs;
-  };
+  # Print remaining subscription quota for a rate-limit bucket ("five_hour" or
+  # "seven_day"). Prefers Claude Code's native status-line JSON on stdin (no
+  # network calls during active sessions), caches readings locally, and falls
+  # back to `/api/oauth/usage` only before the first turn when the cache is
+  # missing, stale, or expired.
   usageRemainingPackage = pkgs.writeTextFile {
     name = "ccstatusline-usage-remaining";
     destination = "/bin/ccstatusline-usage-remaining";
@@ -89,20 +91,8 @@ let
       const cacheDir = process.env.XDG_CACHE_HOME
         ? path.join(process.env.XDG_CACHE_HOME, "ccstatusline")
         : path.join(home, ".cache", "ccstatusline");
-      const cacheFile = path.join(cacheDir, "usage-api.json");
-
-      function printRemaining(data) {
-        const bucket = data && Object.prototype.hasOwnProperty.call(data, bucketName)
-          ? data[bucketName]
-          : undefined;
-        const used = bucket === null ? 0 : bucket && bucket.utilization;
-        if (typeof used !== "number" || !Number.isFinite(used)) {
-          return false;
-        }
-        const remaining = Math.max(0, Math.min(100, 100 - used));
-        process.stdout.write(Math.round(remaining).toString() + "%\n");
-        return true;
-      }
+      const cacheFile = path.join(cacheDir, "rate-limits.json");
+      const legacyCacheFile = path.join(cacheDir, "usage-api.json");
 
       function readJson(file) {
         try {
@@ -112,20 +102,98 @@ let
         }
       }
 
+      function readStdinJson() {
+        try {
+          return JSON.parse(fs.readFileSync(0, "utf8"));
+        } catch {
+          return null;
+        }
+      }
+
+      function parseResetMs(value) {
+        if (typeof value === "number" && Number.isFinite(value)) {
+          return value > 1e12 ? value : value * 1000;
+        }
+        if (typeof value === "string" && value.length > 0) {
+          const parsed = Date.parse(value);
+          return Number.isFinite(parsed) ? parsed : null;
+        }
+        return null;
+      }
+
+      function normaliseBucket(bucket) {
+        if (bucket === null) {
+          return { used_percentage: 0, resets_at_ms: null };
+        }
+        if (!bucket || typeof bucket !== "object") {
+          return null;
+        }
+        const used = typeof bucket.used_percentage === "number"
+          ? bucket.used_percentage
+          : bucket.utilization;
+        if (typeof used !== "number" || !Number.isFinite(used)) {
+          return null;
+        }
+        const resetsAtMs = bucket.resets_at_ms !== undefined
+          ? parseResetMs(bucket.resets_at_ms)
+          : parseResetMs(bucket.resets_at);
+        return { used_percentage: used, resets_at_ms: resetsAtMs };
+      }
+
+      function isActiveBucket(bucket) {
+        if (!bucket) {
+          return false;
+        }
+        return bucket.resets_at_ms === null || bucket.resets_at_ms > Date.now();
+      }
+
+      function writeCache(source) {
+        try {
+          const existing = readJson(cacheFile) || {};
+          const merged = { ...existing };
+          for (const key of ["five_hour", "seven_day"]) {
+            if (Object.prototype.hasOwnProperty.call(source, key)) {
+              const bucket = normaliseBucket(source[key]);
+              if (bucket && isActiveBucket(bucket)) {
+                merged[key] = bucket;
+              }
+            }
+          }
+          fs.mkdirSync(cacheDir, { recursive: true });
+          const tmp = cacheFile + "." + process.pid + ".tmp";
+          fs.writeFileSync(tmp, JSON.stringify(merged));
+          fs.renameSync(tmp, cacheFile);
+        } catch {
+          // Best-effort cache update; never fail status-line rendering.
+        }
+      }
+
+      function printRemaining(rawBucket) {
+        const bucket = normaliseBucket(rawBucket);
+        if (!isActiveBucket(bucket)) {
+          return false;
+        }
+        const remaining = Math.max(0, Math.min(100, 100 - bucket.used_percentage));
+        process.stdout.write(Math.round(remaining).toString() + "%\n");
+        return true;
+      }
+
       function tryFreshCache() {
         try {
           const stat = fs.statSync(cacheFile);
           if (Date.now() - stat.mtimeMs > cacheMaxAgeMs) {
             return false;
           }
-          return printRemaining(readJson(cacheFile));
+          const cached = readJson(cacheFile);
+          return Boolean(cached && printRemaining(cached[bucketName]));
         } catch {
           return false;
         }
       }
 
       function tryStaleCache() {
-        return printRemaining(readJson(cacheFile));
+        const cached = readJson(cacheFile) || readJson(legacyCacheFile);
+        return Boolean(cached && printRemaining(cached[bucketName]));
       }
 
       function readToken() {
@@ -154,10 +222,15 @@ let
               tryStaleCache();
               return;
             }
-            const data = JSON.parse(body);
-            fs.mkdirSync(cacheDir, { recursive: true });
-            fs.writeFileSync(cacheFile, JSON.stringify(data));
-            printRemaining(data);
+            try {
+              const payload = JSON.parse(body);
+              writeCache(payload);
+              if (!Object.prototype.hasOwnProperty.call(payload, bucketName) || !printRemaining(payload[bucketName])) {
+                tryStaleCache();
+              }
+            } catch {
+              tryStaleCache();
+            }
           });
         });
 
@@ -167,6 +240,18 @@ let
           tryStaleCache();
         });
         request.end();
+      }
+
+      const data = readStdinJson();
+      const liveLimits = data && data.rate_limits && typeof data.rate_limits === "object"
+        ? data.rate_limits
+        : null;
+
+      if (liveLimits) {
+        writeCache(liveLimits);
+        if (printRemaining(liveLimits[bucketName])) {
+          process.exit(0);
+        }
       }
 
       if (!tryFreshCache()) {
@@ -286,10 +371,10 @@ let
   renderedMcpConfigPath = "${config.xdg.configHome}/sops-nix/secrets/rendered/mcp-config.json";
   claudeEnvironment = {
     CLAUDE_CODE_HIDE_CWD = "1";
+    # Stop Claude Code fetching claude.ai MCP connectors. Paired with
+    # `disableClaudeAiConnectors = true` in settings.json so both terminal and
+    # Zed ACP launches apply the opt-out.
     ENABLE_CLAUDEAI_MCP_SERVERS = "false";
-    # Enable the experimental agent-teams feature, which exposes the
-    # SendMessage tool for resuming subagents and messaging teammates.
-    CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = "1";
     CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH = "1";
     CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS = "12";
     # Disable first-party telemetry, analytics, and error reporting. The
@@ -300,13 +385,21 @@ let
     DISABLE_ERROR_REPORTING = "1";
     DISABLE_FEEDBACK_COMMAND = "1";
     CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY = "1";
+    # `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` skips the fast-mode
+    # availability check, which blocks `/fast` when no check is cached. Allow
+    # per-session `/fast` opt-in (`fastModePerSessionOptIn = true`) to proceed.
+    CLAUDE_CODE_SKIP_FAST_MODE_NETWORK_ERRORS = "1";
     # Stop auto-installing the official plugin marketplace on first run.
     # The CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC umbrella does not cover
     # this, so it is set on its own.
     CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL = "1";
-    # Never run the self-updater. Claude Code is installed through Nix, so
-    # the in-app updater must stay off.
+    # Never run the self-updater or auto-update plugins. Claude Code is
+    # installed through Nix, so both background and manual updates stay off,
+    # and `FORCE_AUTOUPDATE_PLUGINS = "0"` overrides the upstream Nix wrapper's
+    # default of `1`.
     DISABLE_AUTOUPDATER = "1";
+    DISABLE_UPDATES = "1";
+    FORCE_AUTOUPDATE_PLUGINS = "0";
     # Disable the advisor tool, which emits real-time code suggestions
     # during edits. The suggestions are noise for this workflow.
     CLAUDE_CODE_DISABLE_ADVISOR_TOOL = "1";
@@ -316,12 +409,6 @@ let
     # `autoMemoryEnabled = false` is set too so the opt-out holds across
     # versions.
     CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1";
-    # Hide the account/email banner for recordings without suppressing the
-    # workspace-trust dialog. `IS_DEMO=1` also silently skipped the trust
-    # prompt without granting trust, leaving newly-opened projects stuck at
-    # `hasTrustDialogAccepted: false`, which disables the statusline, the
-    # `fileSuggestion` finder, and `@` mentions. See upstream #37780.
-    CLAUDE_CODE_HIDE_ACCOUNT_INFO = "1";
     # Keep the real terminal cursor visible instead of Claude Code's own
     # virtual cursor. Accessibility mode moves the hardware cursor normally,
     # which lets wezterm's cursor trail and smear effect (PR 7737) animate it.
@@ -429,9 +516,9 @@ let
   inherit (config.claude-code) lspServers;
 
   # Wrap Claude Code with LSP plugin support when language modules contribute
-  # LSP server configurations. Sets ENABLE_LSP_TOOL=1 and passes --plugin-dir
-  # pointing to the generated .lsp.json location. When no LSP servers are
-  # configured, the unwrapped package is used unchanged.
+  # LSP server configurations. Passes --plugin-dir pointing to the generated
+  # .lsp.json location, which enables the LSP tool automatically. When no LSP
+  # servers are configured, the unwrapped package is used unchanged.
   claudePackageWithLsp =
     if lspServers != { } then
       pkgs.symlinkJoin {
@@ -440,7 +527,6 @@ let
         nativeBuildInputs = [ pkgs.makeWrapper ];
         postBuild = ''
           wrapProgram $out/bin/claude \
-            --set ENABLE_LSP_TOOL 1 \
             --add-flags "--plugin-dir ${config.home.homeDirectory}/.claude/plugins/nix-lsp"
         '';
       }
@@ -574,25 +660,25 @@ let
 
     claude_defaults=(--model claude-opus-5-5 --effort high)
     case "''${1:-}" in
-      -h | --help | -v | --version | -p | --print | agents | auth | auto-mode | config | doctor | install | mcp | migrate-installer | plugin | plugins | project | setup-token | ultrareview | update | upgrade)
+      -h | --help | -v | --version | -p | --print | agents | attach | auth | auto-mode | doctor | gateway | import | install | kill | logs | mcp | plugin | plugins | purge | respawn | rm | setup-token | stop | ultrareview | update | upgrade)
         claude_defaults=()
         ;;
       *)
         resume_session="$claude_resume"
-        print_mode=0
+        skip_defaults=0
         for arg in "$@"; do
           case "$arg" in
-            -p | --print)
-              print_mode=1
+            -p | --print | --bare | --safe-mode)
+              skip_defaults=1
               resume_session=0
               break
               ;;
-            -c | --continue | -r | --resume | --resume=* | --session-id | --session-id=* | --from-pr | --from-pr=*)
+            -c | --continue | -r | --resume | --resume=* | --session-id | --session-id=* | --from-pr | --from-pr=* | --cloud | --cloud=* | --teleport | --teleport=* | --bg | --background | -w | --worktree | --worktree=*)
               resume_session=0
               ;;
           esac
         done
-        if [[ "$print_mode" == 1 ]]; then
+        if [[ "$skip_defaults" == 1 ]]; then
           claude_defaults=()
         elif [[ "$resume_session" == 1 ]]; then
           claude_config_dir="''${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
@@ -1175,8 +1261,10 @@ in
             switchModelsOnFlag = false;
 
             # MCP servers are selected by the shared MCP mixin. Project
-            # MCP servers remain opt-in instead of being silently trusted.
+            # MCP servers remain opt-in instead of being silently trusted, and
+            # claude.ai connectors stay off in both terminal and Zed ACP runs.
             enableAllProjectMcpServers = false;
+            disableClaudeAiConnectors = true;
 
             # Approve named servers from a project `.mcp.json` without
             # trusting every project server. `nixos` is the mcp-nixos
@@ -1219,11 +1307,14 @@ in
             # compaction is needed.
             idleCompaction = false;
 
-            # Disable Claude Code's bundled skills and workflows. This repository
-            # provides its own skills and commands, so the bundled set is removed
-            # to cut noise. Note this also removes bundled slash commands such as
-            # /review and /simplify.
+            # Disable Claude Code's bundled skills and workflows and stop
+            # syncing plugins or skills from the claude.ai account. This
+            # repository provides its own skills, commands, and plugins through
+            # Nix, so external sets stay off to cut noise. Note this also
+            # removes bundled slash commands such as /review and /simplify.
             disableBundledSkills = true;
+            syncClaudeAiPlugins = false;
+            syncClaudeAiSkills = false;
 
             # Pin the house-style output style. It carries the Communication
             # Rules in the system prompt beside Claude Code's own prompt.
@@ -1253,11 +1344,11 @@ in
               pr = "";
             };
 
-            # Send Claude Code's status-line data to Agent Usage before
-            # ccstatusline formats the visible status bar.
+            # Render the status bar with ccstatusline from Claude Code's
+            # status-line JSON payload.
             statusLine = {
               type = "command";
-              command = lib.getExe claudeStatusLinePackage;
+              command = lib.getExe ccstatuslinePackage;
               padding = 0;
             };
 
@@ -1283,7 +1374,6 @@ in
           }
           {
             hooks = claudeLeafHooks;
-            teammateMode = "in-process";
           }
           (lib.optionalAttrs host.is.linux {
             skipDangerousModePermissionPrompt = true;

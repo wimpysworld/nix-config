@@ -901,11 +901,8 @@ reasoningEffort = "high"
             "claude-code",
             """{
           environment = claudeEnvironment;
-          teammateMode = (lib.evalModules {
-            modules = [{ options.teammateMode = lib.mkOption { type = lib.types.str; }; }]
-              ++ map (settings: lib.filterAttrs (name: _: name == "teammateMode") settings)
-                runtimeModule.config.content.programs.claude-code.settings.contents;
-          }).config.teammateMode;
+          hasTeammateMode = lib.any (settings: settings ? teammateMode)
+            runtimeModule.config.content.programs.claude-code.settings.contents;
         }""",
         )
         self.assertEqual(
@@ -914,10 +911,10 @@ reasoningEffort = "high"
         self.assertEqual(
             claude["environment"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"], "12"
         )
-        self.assertEqual(
-            claude["environment"]["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"], "1"
+        self.assertNotIn(
+            "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", claude["environment"]
         )
-        self.assertEqual(claude["teammateMode"], "in-process")
+        self.assertFalse(claude["hasTeammateMode"])
 
     def test_pi_uses_native_subagent_settings(self):
         result = self.project_runtime(
