@@ -195,21 +195,25 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
   };
 
   services = {
+    # Caddy does not sort a path route past the catch-all @homepage route, so
+    # this block goes last, after the status routes from other modules.
     caddy.virtualHosts."${tailnetHost}".extraConfig =
       lib.mkIf (config.services.caddy.enable && config.services.tailscale.enable)
-        ''
-          handle /tailnet-status {
-            @notTailscale not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
-            respond @notTailscale 403
-            rewrite * /status.json
-            root * ${tailnetStatusDir}
-            file_server
-          }
-          @homepage not path /syncthing /syncthing/* /socket /uploads /uploads/*
-          handle @homepage {
-            reverse_proxy 127.0.0.1:${toString homepagePort}
-          }
-        '';
+        (
+          lib.mkAfter ''
+            handle /tailnet-status {
+              @notTailscale not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+              respond @notTailscale 403
+              rewrite * /status.json
+              root * ${tailnetStatusDir}
+              file_server
+            }
+            @homepage not path /syncthing /syncthing/* /socket /uploads /uploads/*
+            handle @homepage {
+              reverse_proxy 127.0.0.1:${toString homepagePort}
+            }
+          ''
+        );
 
     homepage-dashboard = {
       enable = true;
