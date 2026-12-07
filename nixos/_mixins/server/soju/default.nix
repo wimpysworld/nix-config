@@ -11,6 +11,24 @@ let
   sojuAdminSocket = "/run/soju/admin";
   tailnetHost = "${host.name}.${config.noughty.network.tailNet}";
   sojuPort = 7667;
+  # Soju serves Prometheus metrics here, on localhost only. No Prometheus
+  # server scrapes it: a timer turns the values into JSON for Homepage.
+  sojuMetricsPort = 7668;
+  sojuStatusDir = "/var/lib/soju-status";
+  sojuStatus = pkgs.writeShellApplication {
+    name = "soju-status";
+    runtimeInputs = with pkgs; [
+      coreutils
+      curl
+      gawk
+      jq
+    ];
+    runtimeEnv = {
+      SOJU_METRICS_URL = "http://localhost:${toString sojuMetricsPort}/metrics";
+      SOJU_STATUS_DIR = sojuStatusDir;
+    };
+    text = builtins.readFile ./soju-status.sh;
+  };
   sojuSopsFile = ../../../../secrets + "/halloy.yaml";
   sojuBootstrap = pkgs.writeShellApplication {
     name = "soju-bootstrap";
@@ -196,6 +214,14 @@ lib.mkIf (noughtyLib.hostHasTag "irc-bouncer") {
 
           @sojuUploads path /uploads /uploads/*
           reverse_proxy @sojuUploads localhost:${toString sojuPort}
+
+          handle /soju-status {
+            @notTailscale not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+            respond @notTailscale 403
+            rewrite * /status.json
+            root * ${sojuStatusDir}
+            file_server
+          }
         '';
 
     soju = {
@@ -203,6 +229,7 @@ lib.mkIf (noughtyLib.hostHasTag "irc-bouncer") {
       hostName = lib.mkDefault tailnetHost;
       listen = lib.mkDefault [
         "http://localhost:${toString sojuPort}"
+        "http+prometheus://localhost:${toString sojuMetricsPort}"
         "irc+insecure://${tailnetHost}:6667"
       ];
       adminSocket.enable = lib.mkDefault true;
@@ -212,6 +239,23 @@ lib.mkIf (noughtyLib.hostHasTag "irc-bouncer") {
       extraConfig = ''
         message-store db
       '';
+    };
+  };
+
+  systemd.tmpfiles.rules = [ "d ${sojuStatusDir} 0755 root root" ];
+
+  systemd.timers.soju-status = {
+    description = "Refresh the Soju state for Homepage";
+    wantedBy = [ "timers.target" ];
+    timerConfig.OnCalendar = "minutely";
+  };
+
+  systemd.services.soju-status = {
+    description = "Write the Soju state for Homepage";
+    after = [ "soju.service" ];
+    serviceConfig = {
+      ExecStart = lib.getExe sojuStatus;
+      Type = "oneshot";
     };
   };
 

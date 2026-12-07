@@ -745,6 +745,33 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                 href = "https://${tailnetHost}";
                 description = "Multi-network IRC bouncer on revan (:6667)";
                 ping = "127.0.0.1";
+                # Soju's own metrics, turned into JSON every minute on revan.
+                widget = {
+                  type = "customapi";
+                  url = "https://${tailnetHost}/soju-status";
+                  mappings = [
+                    {
+                      field = "clients";
+                      label = "Clients";
+                      format = "number";
+                    }
+                    {
+                      field = "networks";
+                      label = "Networks";
+                      format = "number";
+                    }
+                    {
+                      field = "messages";
+                      label = "Messages";
+                      format = "number";
+                    }
+                    {
+                      field = "connect_errors";
+                      label = "Connect errors";
+                      format = "number";
+                    }
+                  ];
+                };
               };
             }
           ];
