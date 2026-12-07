@@ -21,6 +21,24 @@
 }:
 let
   username = config.noughty.user.name;
+  # SATA ports on the Sedna M.2 adapters: two Marvell 88SE9230 quad cards
+  # (ata5-8, ata13-16) and two ASMedia ASM1061 dual cards (ata21-24). The
+  # onboard Intel ports, ata1-4, carry the HDDs and keep their defaults.
+  # Moving a card to another slot changes these numbers.
+  sednaPorts = [
+    5
+    6
+    7
+    8
+    13
+    14
+    15
+    16
+    21
+    22
+    23
+    24
+  ];
 in
 {
   imports = [
@@ -37,6 +55,14 @@ in
 
   boot = {
     initrd.availableKernelModules = [ "thunderbolt" ];
+    # The adapters logged CRC errors and queued-write timeouts. Half-speed
+    # links tolerate the weaker signal path, and without NCQ the controllers
+    # no longer time out on deep write queues.
+    kernelParams = [
+      "libata.force=${
+        lib.concatMapStringsSep "," (port: "${toString port}:3.0Gbps,${toString port}.00:noncq") sednaPorts
+      }"
+    ];
     kernelModules = [
       "kvm-intel"
       "nvidia"
@@ -197,7 +223,9 @@ in
         );
   };
 
-  # Send a Telegram message when SnapRAID cannot sync or scrub the array.
+  # Send a Telegram message when SnapRAID cannot sync or scrub the array,
+  # and when a SATA link times out or resets.
+  noughty.notify.telegram.ataErrors = true;
   noughty.notify.telegram.units = [
     "snapraid-scrub"
     "snapraid-sync"
