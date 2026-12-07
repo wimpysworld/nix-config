@@ -7,11 +7,12 @@ set -euo pipefail
 
 dir="${SMART_STATUS_DIR}"
 
-# smartctl sets bits in its exit status for drive conditions, so read the
-# JSON instead of the exit status.
-smartctl --json --scan | jq -r '.devices[] | "\(.name) \(.type)"' |
-  while read -r name type; do
-    smartctl --json --all --nocheck=standby,0 --device="${type}" "${name}" || true
+# The scan does not open the drives, so it reports SATA drives as SCSI. Let
+# smartctl detect each type when it opens the drive. smartctl sets bits in its
+# exit status for drive conditions, so read the JSON instead.
+smartctl --json --scan | jq -r '.devices[].name' |
+  while read -r name; do
+    smartctl --json --all --nocheck=standby,0 "${name}" || true
   done |
   jq -s --arg updated "$(date -u +%FT%TZ)" '
     def raw($id): ([.ata_smart_attributes.table[]? | select(.id == $id) | .raw.value] | first) // 0;
