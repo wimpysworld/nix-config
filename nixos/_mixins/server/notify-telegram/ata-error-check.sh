@@ -6,13 +6,21 @@
 set -euo pipefail
 
 cursor="${STATE_DIRECTORY}/cursor"
+# journalctl advances this copy, and it replaces the cursor only after the
+# alert is sent, so a failed alert is retried on the next run.
+next="${cursor}.next"
+rm -f "${next}"
+if [ -f "${cursor}" ]; then
+  cp "${cursor}" "${next}"
+fi
 
 # Empty ports log "SATA link down" at every boot, so link loss is not matched
 # on its own. A failing link on a used port also logs these errors.
-errors=$(journalctl -k --no-pager -o cat --cursor-file="${cursor}" |
+errors=$(journalctl -k --no-pager -o cat --cursor-file="${next}" |
   grep -E 'ata[0-9]+(\.[0-9]+)?: (failed command|exception Emask|hard resetting link|COMRESET failed)' || true)
 
 if [ -z "${errors}" ]; then
+  mv "${next}" "${cursor}"
   exit 0
 fi
 
@@ -32,3 +40,4 @@ done < <(grep -oE 'ata[0-9]+' <<< "${errors}" | sort -uV)
 
 notify-telegram "⚠️ SATA link errors on $(hostname)
 ${summary}Check: journalctl -k | grep ata"
+mv "${next}" "${cursor}"
