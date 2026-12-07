@@ -703,6 +703,24 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                 href = "https://app.wimpysworld.social";
                 description = "Phanpy web client for GoToSocial on ${lib.concatStringsSep ", " (hostsWithTag "gotosocial")}";
                 siteMonitor = "https://app.wimpysworld.social";
+                # Phanpy runs in the browser, so its build record is the only
+                # data it serves. It shows whether the freshener keeps it current.
+                widget = {
+                  type = "customapi";
+                  url = "https://app.wimpysworld.social/version.json";
+                  mappings = [
+                    {
+                      field = "buildTime";
+                      label = "Built";
+                      format = "relativeDate";
+                    }
+                    {
+                      field = "commitHash";
+                      label = "Commit";
+                      format = "text";
+                    }
+                  ];
+                };
               };
             }
             {
