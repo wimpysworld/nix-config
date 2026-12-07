@@ -7,8 +7,10 @@ set -euo pipefail
 
 cursor="${STATE_DIRECTORY}/cursor"
 
+# Empty ports log "SATA link down" at every boot, so link loss is not matched
+# on its own. A failing link on a used port also logs these errors.
 errors=$(journalctl -k --no-pager -o cat --cursor-file="${cursor}" |
-  grep -E 'ata[0-9]+(\.[0-9]+)?: (failed command|exception Emask|hard resetting link|SATA link down|COMRESET failed)' || true)
+  grep -E 'ata[0-9]+(\.[0-9]+)?: (failed command|exception Emask|hard resetting link|COMRESET failed)' || true)
 
 if [ -z "${errors}" ]; then
   exit 0
