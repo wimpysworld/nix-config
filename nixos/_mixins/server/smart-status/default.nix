@@ -36,8 +36,8 @@ lib.mkIf (lib.elem host.name smartHosts) {
     "f ${statusDir}/status.json 0644 root root - {}"
   ];
 
-  # The boot delay has passed on a running host, so a deploy runs the check
-  # at once.
+  # The boot delay has passed on a running host, so the first deploy runs the
+  # check at once. A later deploy waits for the next 10-minute run.
   systemd.timers.smart-status = {
     description = "Refresh the S.M.A.R.T. summary for Homepage and Gatus";
     wantedBy = [ "timers.target" ];
