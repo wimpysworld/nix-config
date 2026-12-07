@@ -134,12 +134,22 @@ All systems live in `lib/registry-systems.toml` (schema `lib/registry-systems-sc
 - Back up persistent S3/R2 media with `rclone copy` directly from the live bucket to matching private backup buckets on Cloudflare R2 and IDrive e2, rather than pulling media back onto the host.
 - Keep shared backup credentials in `secrets/cloudflare.yaml`, `secrets/idrive.yaml`, and `secrets/restic.yaml`, and render per-service repository and environment files with `sops.templates` at mode `0400`.
 
-## Cloudflare and the services table
+## Observability
+
+Gatus on vader and atrius sends the alerts, Homepage on revan is the at-a-glance view, and Beszel, with its hub on vader, holds host metrics. Change them together, because each one silently misses a service that the others know about.
+
+- When a service or host is added, moved, or removed, update its Gatus endpoint in `nixos/_mixins/server/gatus/default.nix`, its Homepage card in `nixos/_mixins/server/homepage/default.nix`, and the services table in `nixos/README.md` in the same change. Add a server or workstation to `agents` in `lib/beszel.nix`, and a VPS also to `virtualMachines`, because a virtual machine reports no real temperatures.
+- Edit the shared host lists, not their consumers. `lib/backup-hosts.nix`, `lib/snapraid-hosts.nix`, `lib/beszel.nix`, and `lib/syncthing-network.nix` drive Gatus and Homepage together, and the backup and SnapRAID modules assert that every host they run on is listed.
+- Serve status data as JSON on the host's tailnet name with a Caddy `handle /<name>-status` route behind the `@notTailscale` 403 guard, because the public interface also accepts that name. Gatus conditions cannot compute a time difference, so a `/<name>-health` route adds the age with a Caddy template.
+- Keep the Homepage catch-all route last with `lib.mkAfter`, because Caddy never sorts a path route past it and a later status route then returns Homepage's 404.
+- Send every alert to the one Telegram chat, through the Gatus `alerting.custom` provider or `noughty.notify.telegram` (`units` and `ataErrors`). Keep Beszel alerts off, because they live in its database, not in Nix.
+- Prove an observability change by evaluating the `toplevel.drvPath` of revan for Homepage, vader and atrius for Gatus, and vader for the Beszel hub.
+
+## Cloudflare
 
 - Make every Cloudflare change in code, never in the dashboard. `cloudflare/tofu/` (OpenTofu) holds the zones, DNS, SSL mode, Email Routing, tunnels, and fleet R2 buckets. `cloudflare/ip-wimpys-world/` (Wrangler) holds the `ip.wimpys.world` Worker. Run `just cloudflare-plan`, check that it shows only the intended change, then `just cloudflare-apply`.
 - Add a DNS record to `cloudflare/tofu/zones/<zone>.yaml`. Records that Cloudflare marks read-only (Email Routing, Worker, and R2 custom domains) belong to the service that created them; do not add them.
 - Read `cloudflare/README.md` before a change: other repositories own some Workers, Pages projects, buckets, and redirect rules, and the provider cannot import R2 custom domains.
-- When a service is added, moved, or removed, update the services table in `nixos/README.md` and the Homepage entries in `nixos/_mixins/server/homepage/default.nix` in the same change.
 
 ## Catppuccin and overlays
 
