@@ -102,6 +102,7 @@ let
   offlineHosts = [ "maul" ];
   backupHosts = import ../../../../lib/backup-hosts.nix;
   snapraidHosts = import ../../../../lib/snapraid-hosts.nix;
+  smartHosts = import ../../../../lib/smart-hosts.nix;
   beszel = import ../../../../lib/beszel.nix;
   beszelUrl = "http://${beszel.hub}.${tailNet}:${toString beszel.port}";
   # sops keeps key names in plain text. The Beszel widgets appear once the
@@ -276,7 +277,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
             style = "row";
             columns = 2;
           };
-          "Backups" = {
+          "Storage" = {
             style = "row";
             columns = 3;
           };
@@ -978,7 +979,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           );
         }
         {
-          "Backups" =
+          "Storage" =
             map (node: {
               "Restic (${node})" = {
                 icon = "mdi-backup-restore";
@@ -1050,7 +1051,43 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                   ];
                 };
               };
-            }) snapraidHosts;
+            }) snapraidHosts
+            # The dot turns red while a drive fails its health check. Drives
+            # in standby are not counted.
+            ++ map (node: {
+              "Disks (${node})" = {
+                icon = "mdi-harddisk-plus";
+                description = "S.M.A.R.T. health on ${node}";
+                siteMonitor = "https://${node}.${tailNet}/smart-health";
+                widget = {
+                  type = "customapi";
+                  url = "https://${node}.${tailNet}/smart-status";
+                  mappings = [
+                    {
+                      field = "health";
+                      label = "Healthy";
+                      format = "text";
+                    }
+                    {
+                      field = "max_temp";
+                      label = "Hottest";
+                      format = "number";
+                      suffix = "°C";
+                    }
+                    {
+                      field = "bad_sectors";
+                      label = "Bad sectors";
+                      format = "number";
+                    }
+                    {
+                      field = "crc_errors";
+                      label = "CRC errors";
+                      format = "number";
+                    }
+                  ];
+                };
+              };
+            }) smartHosts;
         }
       ];
     };

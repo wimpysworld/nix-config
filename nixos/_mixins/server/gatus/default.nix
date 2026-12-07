@@ -43,6 +43,7 @@ let
   syncthingNetwork = import ../../../../lib/syncthing-network.nix;
   backupHosts = import ../../../../lib/backup-hosts.nix;
   snapraidHosts = import ../../../../lib/snapraid-hosts.nix;
+  smartHosts = import ../../../../lib/smart-hosts.nix;
   beszel = import ../../../../lib/beszel.nix;
   registry = builtins.fromTOML (builtins.readFile ../../../../lib/registry-systems.toml);
   # Each check name ends with the host that runs the service, so an alert
@@ -180,6 +181,21 @@ let
         "[BODY].sync_age_hours < 27"
         "[BODY].scrub_ok == true"
         "[BODY].scrub_age_hours < 192"
+      ];
+    };
+  # The summary refreshes every 10 minutes. The route answers 503 while a
+  # drive fails its health check.
+  smartHealth =
+    node:
+    tailnetService {
+      name = "Disks (${node})";
+      about = "A drive failed its S.M.A.R.T. health check, or the summary is older than 30m";
+      group = "Storage";
+      url = "https://${node}.${tailNet}/smart-health";
+      conditions = [
+        "[STATUS] == 200"
+        "[BODY].ok == true"
+        "[BODY].age_minutes < 30"
       ];
     };
   llamaSwap =
@@ -398,6 +414,7 @@ let
   ]
   ++ map backupHealth backupHosts
   ++ map snapraidHealth snapraidHosts
+  ++ map smartHealth smartHosts
   ++ [
     (tailnetService {
       name = "Beszel (${beszel.hub})";
