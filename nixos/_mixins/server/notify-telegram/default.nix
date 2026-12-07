@@ -14,6 +14,18 @@ let
     runtimeEnv.NOTIFY_TELEGRAM_ENV = config.sops.secrets.notify-telegram-env.path;
     text = builtins.readFile ./notify-telegram.sh;
   };
+  ataErrorCheck = pkgs.writeShellApplication {
+    name = "ata-error-check";
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+      nettools
+      systemd
+      util-linux
+      notifyTelegram
+    ];
+    text = builtins.readFile ./ata-error-check.sh;
+  };
   # smartd runs its mailer as `mailer -i <recipient>` with an email on stdin,
   # and sets SMARTD_SUBJECT and SMARTD_FULLMESSAGE, so the message comes from
   # those variables.
@@ -32,6 +44,9 @@ let
   };
 in
 {
+  options.noughty.notify.telegram.ataErrors =
+    lib.mkEnableOption "a Telegram message when the kernel logs SATA link timeouts or resets";
+
   options.noughty.notify.telegram.units = lib.mkOption {
     type = lib.types.listOf lib.types.str;
     default = [ ];
@@ -42,7 +57,7 @@ in
     '';
   };
 
-  config = lib.mkIf (cfg.units != [ ] || hasSmartd) {
+  config = lib.mkIf (cfg.units != [ ] || hasSmartd || cfg.ataErrors) {
     environment.systemPackages = [ notifyTelegram ];
 
     # The Gatus environment file already holds the bot token and chat ID.
@@ -60,7 +75,27 @@ in
       mailer = lib.getExe smartdTelegram;
     };
 
+    # Check the kernel log every 10 minutes, so a flapping link sends at most
+    # one message in each interval.
+    systemd.timers.ata-error-check = lib.mkIf cfg.ataErrors {
+      description = "Check the kernel log for SATA link errors";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "*:0/10";
+        Persistent = true;
+      };
+    };
+
     systemd.services = {
+      ata-error-check = lib.mkIf cfg.ataErrors {
+        description = "Report SATA link errors to Telegram";
+        serviceConfig = {
+          ExecStart = lib.getExe ataErrorCheck;
+          StateDirectory = "ata-error-check";
+          Type = "oneshot";
+        };
+      };
+
       "notify-telegram@" = {
         description = "Send a Telegram message that %i failed";
         serviceConfig = {
