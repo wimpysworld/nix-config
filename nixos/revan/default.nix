@@ -21,11 +21,11 @@
 }:
 let
   username = config.noughty.user.name;
-  # SATA ports on the Sedna M.2 adapters: two Marvell 88SE9230 quad cards
-  # (ata5-8, ata13-16) and two ASMedia ASM1061 dual cards (ata21-24). The
-  # onboard Intel ports, ata1-4, carry the HDDs and keep their defaults.
-  # Moving a card to another slot changes these numbers.
-  sednaPorts = [
+  # SATA ports on the Sedna M.2 adapters. The onboard Intel ports, ata1-4,
+  # carry the HDDs and keep their defaults. Moving a card to another slot
+  # changes these numbers.
+  # Two Marvell 88SE9230 quad cards. They ignore a link speed limit.
+  marvellPorts = [
     5
     6
     7
@@ -34,6 +34,9 @@ let
     14
     15
     16
+  ];
+  # Two ASMedia ASM1061 dual cards.
+  asmediaPorts = [
     21
     22
     23
@@ -55,12 +58,16 @@ in
 
   boot = {
     initrd.availableKernelModules = [ "thunderbolt" ];
-    # The adapters logged CRC errors and queued-write timeouts. Half-speed
-    # links tolerate the weaker signal path, and without NCQ the controllers
-    # no longer time out on deep write queues.
+    # The adapters logged CRC errors and queued-write timeouts. Without NCQ
+    # the controllers no longer time out on deep write queues, and a
+    # half-speed link tolerates a weaker signal path where the controller
+    # honours the limit.
     kernelParams = [
       "libata.force=${
-        lib.concatMapStringsSep "," (port: "${toString port}:3.0Gbps,${toString port}.00:noncq") sednaPorts
+        lib.concatStringsSep "," (
+          map (port: "${toString port}.00:noncq") (marvellPorts ++ asmediaPorts)
+          ++ map (port: "${toString port}:3.0Gbps") asmediaPorts
+        )
       }"
     ];
     kernelModules = [
