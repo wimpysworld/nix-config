@@ -40,6 +40,7 @@ in
     ./contour.nix
     ./foot.nix
     ./ghostty.nix
+    ./iterm2.nix
     ./kitty.nix
     ./konsole.nix
     ./mlterm.nix
