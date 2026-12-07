@@ -20,6 +20,10 @@ in
       "thunderbolt"
     ];
     initrd.systemd.enable = true;
+    # The Sedna dual M.2 card (ASMedia ASM1061) holds the /mnt/snapshot SSDs
+    # on ata1 and ata2, and both logged CRC errors. Without NCQ and at
+    # 3.0 Gbps, the link no longer times out on queued writes, as on revan.
+    kernelParams = [ "libata.force=1.00:noncq,2.00:noncq,1:3.0Gbps,2:3.0Gbps" ];
     kernelModules = [
       "amdgpu"
       "kvm-amd"
@@ -50,5 +54,8 @@ in
     "d /home/${username}/Development 0755 ${username} users -"
     "d /home/${username}/Volatile 0755 ${username} users -"
   ];
+
+  # Send a Telegram message when a SATA link times out or resets.
+  noughty.notify.telegram.ataErrors = true;
 
 }
