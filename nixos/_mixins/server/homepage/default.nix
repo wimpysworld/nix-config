@@ -256,7 +256,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
             style = "row";
             columns = 2;
           };
-          "Social & Streaming" = {
+          "Social" = {
             style = "row";
             columns = 3;
           };
@@ -419,39 +419,6 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                   accountid = "{{HOMEPAGE_VAR_CLOUDFLARE_ACCOUNT_ID}}";
                   tunnelid = "1efaa599-51f7-4825-b2fa-3df1233883e6";
                   key = "{{HOMEPAGE_VAR_CLOUDFLARE_API_TOKEN}}";
-                };
-              };
-            }
-            {
-              "The Cauldron (Matrix)" = {
-                icon = "matrix.svg";
-                href = "https://matrix.wimpys.world";
-                description = "Tuwunel Matrix homeserver on ${lib.concatStringsSep ", " (hostsWithTag "matrix")}";
-                siteMonitor = "https://matrix.wimpys.world/_matrix/client/versions";
-                widget = {
-                  type = "customapi";
-                  url = "https://matrix.wimpys.world/_matrix/client/versions";
-                  mappings = [
-                    {
-                      field = {
-                        "net.zemos.msc4383.server" = "name";
-                      };
-                      label = "Server";
-                      format = "text";
-                    }
-                    {
-                      field = {
-                        "net.zemos.msc4383.server" = "version";
-                      };
-                      label = "Version";
-                      format = "text";
-                    }
-                    {
-                      field = "versions";
-                      label = "Specs";
-                      format = "size";
-                    }
-                  ];
                 };
               };
             }
@@ -654,7 +621,40 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           ];
         }
         {
-          "Social & Streaming" = [
+          "Social" = [
+            {
+              "The Cauldron (Matrix)" = {
+                icon = "matrix.svg";
+                href = "https://matrix.wimpys.world";
+                description = "Tuwunel Matrix homeserver on ${lib.concatStringsSep ", " (hostsWithTag "matrix")}";
+                siteMonitor = "https://matrix.wimpys.world/_matrix/client/versions";
+                widget = {
+                  type = "customapi";
+                  url = "https://matrix.wimpys.world/_matrix/client/versions";
+                  mappings = [
+                    {
+                      field = {
+                        "net.zemos.msc4383.server" = "name";
+                      };
+                      label = "Server";
+                      format = "text";
+                    }
+                    {
+                      field = {
+                        "net.zemos.msc4383.server" = "version";
+                      };
+                      label = "Version";
+                      format = "text";
+                    }
+                    {
+                      field = "versions";
+                      label = "Specs";
+                      format = "size";
+                    }
+                  ];
+                };
+              };
+            }
             {
               "GoToSocial" = {
                 icon = "gotosocial.svg";
