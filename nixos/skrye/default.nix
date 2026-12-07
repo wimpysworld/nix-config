@@ -58,4 +58,7 @@ in
   # Send a Telegram message when a SATA link times out or resets.
   noughty.notify.telegram.ataErrors = true;
 
+  # Show S.M.A.R.T. health for each drive in Beszel. smartd sends the alerts.
+  services.beszel.agent.smartmon.enable = true;
+
 }
