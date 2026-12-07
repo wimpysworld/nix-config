@@ -16,8 +16,8 @@ fi
 
 # Empty ports log "SATA link down" at every boot, so link loss is not matched
 # on its own. A failing link on a used port also logs these errors.
-errors=$(journalctl -k --no-pager -o cat --cursor-file="${next}" |
-  grep -E 'ata[0-9]+(\.[0-9]+)?: (failed command|exception Emask|hard resetting link|COMRESET failed)' || true)
+journal=$(journalctl -k --no-pager -o cat --cursor-file="${next}")
+errors=$(grep -E 'ata[0-9]+(\.[0-9]+)?: (failed command|exception Emask|hard resetting link|COMRESET failed)' <<< "${journal}" || true)
 
 if [ -z "${errors}" ]; then
   mv "${next}" "${cursor}"
