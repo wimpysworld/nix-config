@@ -17,10 +17,13 @@ in
 lib.mkIf
   (
     host.is.workstation
-    && noughtyLib.isHost [
-      "skrye"
-      "zannah"
-    ]
+    && (
+      host.is.darwin
+      || noughtyLib.isHost [
+        "skrye"
+        "zannah"
+      ]
+    )
   )
   {
     catppuccin.alacritty.enable = config.programs.alacritty.enable;
