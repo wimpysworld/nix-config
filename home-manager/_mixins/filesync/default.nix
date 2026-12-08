@@ -196,6 +196,15 @@ lib.mkMerge [
           };
         };
 
+        # Syncthing reads its certificate and key from sops-nix secrets, so it
+        # must start after sops-nix has written them.
+        syncthing = lib.mkIf isSyncthingHost {
+          Unit = {
+            After = [ "sops-nix.service" ];
+            Wants = [ "sops-nix.service" ];
+          };
+        };
+
         syncthing-init = lib.mkIf isSyncthingHost {
           Service.ExecStartPost =
             let
