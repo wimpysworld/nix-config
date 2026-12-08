@@ -19,6 +19,9 @@ lib.mkMerge [
     virtualisation.docker = {
       enable = true;
       enableOnBoot = false;
+      # Publish container ports on loopback unless `-p` names an address,
+      # because Docker's own iptables rules bypass the NixOS firewall.
+      daemon.settings.ip = "127.0.0.1";
     };
     # `bootc install to-filesystem` in a privileged container compares its
     # /var/lib/containers with the host's and fails when the host lacks it.

@@ -70,7 +70,7 @@ let
       config = {
         allowUnfree = true;
         permittedInsecurePackages = [
-          "keybase-gui-6.5.1"
+          "keybase-gui-6.6.3"
         ];
       };
       overlays = builtins.attrValues overlays;

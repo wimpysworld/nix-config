@@ -36,33 +36,34 @@ let
   # kmscon sizes its font in device pixels and has no scale option, so
   # follow the Wayland scale of the primary display from the registry.
   kmsconFontSize = builtins.floor (20 * host.display.primaryScale + 0.5);
-  kmsconExtraConfig = ''
-    font-size=${toString kmsconFontSize}
-    no-drm
-    no-switchvt
-    grab-scroll-up=
-    grab-scroll-down=
-    palette=custom
-    palette-black=${rgbToKmscon "surface1"}
-    palette-red=${rgbToKmscon "red"}
-    palette-green=${rgbToKmscon "green"}
-    palette-yellow=${rgbToKmscon "yellow"}
-    palette-blue=${rgbToKmscon "blue"}
-    palette-magenta=${rgbToKmscon "pink"}
-    palette-cyan=${rgbToKmscon "teal"}
-    palette-light-grey=${rgbToKmscon "subtext0"}
-    palette-dark-grey=${rgbToKmscon "surface2"}
-    palette-light-red=${rgbToKmscon "red"}
-    palette-light-green=${rgbToKmscon "green"}
-    palette-light-yellow=${rgbToKmscon "yellow"}
-    palette-light-blue=${rgbToKmscon "blue"}
-    palette-light-magenta=${rgbToKmscon "pink"}
-    palette-light-cyan=${rgbToKmscon "teal"}
-    palette-white=${rgbToKmscon "text"}
-    palette-foreground=${rgbToKmscon "subtext1"}
-    palette-background=${rgbToKmscon "base"}
-    sb-size=16384
-  '';
+  kmsconConfig = {
+    font-name = "FiraCode Nerd Font Mono";
+    font-size = kmsconFontSize;
+    drm = false;
+    switchvt = false;
+    grab-scroll-up = "";
+    grab-scroll-down = "";
+    palette = "custom";
+    palette-black = rgbToKmscon "surface1";
+    palette-red = rgbToKmscon "red";
+    palette-green = rgbToKmscon "green";
+    palette-yellow = rgbToKmscon "yellow";
+    palette-blue = rgbToKmscon "blue";
+    palette-magenta = rgbToKmscon "pink";
+    palette-cyan = rgbToKmscon "teal";
+    palette-light-grey = rgbToKmscon "subtext0";
+    palette-dark-grey = rgbToKmscon "surface2";
+    palette-light-red = rgbToKmscon "red";
+    palette-light-green = rgbToKmscon "green";
+    palette-light-yellow = rgbToKmscon "yellow";
+    palette-light-blue = rgbToKmscon "blue";
+    palette-light-magenta = rgbToKmscon "pink";
+    palette-light-cyan = rgbToKmscon "teal";
+    palette-white = rgbToKmscon "text";
+    palette-foreground = rgbToKmscon "subtext1";
+    palette-background = rgbToKmscon "base";
+    sb-size = 16384;
+  };
   useGeoclue = !host.is.server && !host.is.iso;
 in
 {
@@ -82,7 +83,9 @@ in
         fira-code
         nerd-fonts.fira-code
         work-sans
-      ];
+      ]
+      # kmscon reads its font through fontconfig.
+      ++ lib.optionals useKmscon [ nerd-fonts.fira-code ];
     fontconfig = lib.mkMerge [
       { enable = lib.mkDefault (host.is.workstation || useKmscon); }
       (lib.mkIf host.is.workstation {
@@ -135,14 +138,7 @@ in
 
     kmscon = lib.mkIf useKmscon {
       enable = true;
-      hwRender = false;
-      fonts = [
-        {
-          name = "FiraCode Nerd Font Mono";
-          package = pkgs.nerd-fonts.fira-mono;
-        }
-      ];
-      extraConfig = kmsconExtraConfig;
+      config = kmsconConfig;
       useXkbConfig = true;
     };
     xserver.xkb.layout = host.keyboard.layout;

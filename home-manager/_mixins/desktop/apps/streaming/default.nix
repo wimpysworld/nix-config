@@ -22,11 +22,11 @@ lib.mkIf (host.is.workstation && noughtyLib.hostHasTag "studio") {
       [
         advanced-scene-switcher
         obs-3d-effect
-        obs-advanced-masks
+        # obs-advanced-masks # fails to build with GCC 16 (-Wdiscarded-qualifiers) on nixos-26.11.
         obs-aitum-multistream
         obs-command-source
         obs-composite-blur
-        obs-dvd-screensaver
+        # obs-dvd-screensaver # fails to build: obs_properties_add_button is deprecated on nixos-26.11.
         obs-gradient-source
         obs-gstreamer
         obs-markdown
@@ -39,7 +39,7 @@ lib.mkIf (host.is.workstation && noughtyLib.hostHasTag "studio") {
         obs-source-clone
         obs-source-record
         obs-source-switcher
-        obs-stroke-glow-shadow
+        # obs-stroke-glow-shadow # fails to build with GCC 16 (-Wdiscarded-qualifiers) on nixos-26.11.
         obs-teleport
         obs-transition-table
         obs-text-pthread

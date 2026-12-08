@@ -16,7 +16,6 @@
     initrd.availableKernelModules = [
       "rtsx_pci_sdmmc"
     ];
-    initrd.systemd.enable = true;
     kernelModules = [
       "amdgpu"
       "kvm-amd"

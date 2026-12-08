@@ -180,6 +180,7 @@ in
           pkgs.wtype
         ];
         pointerCursor = {
+          enable = true;
           dotIcons.enable = true;
           gtk.enable = true;
           size = cursorSize;

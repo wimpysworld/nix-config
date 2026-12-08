@@ -77,7 +77,7 @@ lib.mkIf host.is.workstation {
       regreetCage
     ];
   };
-  programs = {
+  services.displayManager = {
     regreet = {
       enable = true;
       cursorTheme = {

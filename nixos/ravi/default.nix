@@ -12,7 +12,6 @@
     initrd.availableKernelModules = [
       "thunderbolt"
     ];
-    initrd.systemd.enable = true;
     kernelModules = [
       "amdgpu"
       "kvm-amd"

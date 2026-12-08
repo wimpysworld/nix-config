@@ -9,6 +9,7 @@
   libadwaita,
   libspelling,
   glib-networking,
+  oniguruma,
 }:
 
 rustPlatform.buildRustPackage (finalAttrs: {
@@ -35,6 +36,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
     libadwaita
     libspelling
     glib-networking
+    # The nixpkgs Cargo setup hook makes onig_sys link the system library.
+    oniguruma
   ];
 
   postInstall = ''

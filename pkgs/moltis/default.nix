@@ -11,6 +11,12 @@
   perl,
   pkg-config,
   makeWrapper,
+  aws-lc,
+  openssl,
+  rust-jemalloc-sys,
+  sqlite,
+  zlib,
+  zstd,
 }:
 
 let
@@ -122,6 +128,18 @@ rustPlatform.buildRustPackage {
     perl
     pkg-config
     makeWrapper
+  ];
+
+  # The nixpkgs Cargo setup hook makes these -sys crates link system
+  # libraries instead of their vendored copies.
+  buildInputs = [
+    aws-lc
+    openssl
+    # Sets JEMALLOC_OVERRIDE for tikv-jemalloc-sys.
+    rust-jemalloc-sys
+    sqlite
+    zlib
+    zstd
   ];
 
   env.MOLTIS_VERSION = version;

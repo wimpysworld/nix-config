@@ -12,6 +12,10 @@ let
   hasReframe = noughtyLib.hostHasTag "reframe";
   hasShadowEval = noughtyLib.hostHasTag "moltis";
   needsTailscaleRoute = hasReframe || hasShadowEval;
+  # Home Manager runs Syncthing only on hosts listed here, so Caddy proxies its
+  # web UI only on those hosts.
+  syncDefs = import ../../../../home-manager/_mixins/filesync/syncthing-devices.nix;
+  isSyncthingHost = builtins.hasAttr host.name syncDefs.devices;
   syncthingConfig = ''
     redir ${basePath} ${basePath}/
     handle_path ${basePath}/* {
@@ -48,9 +52,10 @@ let
       reverse_proxy 127.0.0.1:8085
     }
   '';
-  # Only enable caddy if tailscale is enabled or the host runs a public web service.
+  # Enable Caddy for tailnet routes (Syncthing, ReFrame or the shadow
+  # evaluation dashboard) or for a public web service.
   useCaddy =
-    config.services.tailscale.enable
+    (config.services.tailscale.enable && (isSyncthingHost || needsTailscaleRoute))
     || noughtyLib.hostHasAnyTag [
       "gotosocial"
       "matrix"
@@ -78,7 +83,7 @@ lib.mkIf useCaddy {
       plugins = [
         "github.com/WeidiDeng/caddy-cloudflare-ip@v0.0.0-20231130002422-f53b62aa13cb"
       ];
-      hash = "sha256-fZMorC0HyxM4pLZX1xSsTZtDPNr35MQHdMiHI3OuZHc=";
+      hash = "sha256-Rc8nr4AJ2RuKOpEaLZLhroCgJh/bpt8F4QXHL/RTP54=";
     };
     virtualHosts."${host.name}.${config.noughty.network.tailNet}" = lib.mkMerge [
       # Caddy picks the Tailscale certificate manager by itself only when no
@@ -94,7 +99,7 @@ lib.mkIf useCaddy {
       })
       # Reverse proxy syncthing; which is configured/enabled via Home Manager.
       (lib.mkIf config.services.tailscale.enable {
-        extraConfig = lib.mkIf (!needsTailscaleRoute) syncthingConfig;
+        extraConfig = lib.mkIf (!needsTailscaleRoute && isSyncthingHost) syncthingConfig;
         logFormat = lib.mkDefault ''
           output file /var/log/caddy/tailscale.log
         '';
@@ -110,7 +115,7 @@ lib.mkIf useCaddy {
 
             ${lib.optionalString hasReframe reframeConfig}
             ${lib.optionalString hasShadowEval shadowEvalConfig}
-            ${syncthingConfig}
+            ${lib.optionalString isSyncthingHost syncthingConfig}
           }
         '';
       })

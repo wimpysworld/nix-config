@@ -233,12 +233,9 @@ lib.mkIf (noughtyLib.hostHasTag "irc-bouncer") {
         "irc+insecure://${tailnetHost}:6667"
       ];
       adminSocket.enable = lib.mkDefault true;
-      enableMessageLogging = lib.mkDefault false;
+      messageStoreDriver = lib.mkDefault "db";
       httpOrigins = lib.mkDefault [ "https://${tailnetHost}" ];
       acceptProxyIP = lib.mkDefault [ "localhost" ];
-      extraConfig = ''
-        message-store db
-      '';
     };
   };
 

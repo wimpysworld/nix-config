@@ -13,6 +13,11 @@ let
     zannah = "10.10.30.193";
   };
   isLanMouseHost = noughtyLib.hostHasTag "lan-mouse";
+  # Work machines do not announce themselves over mDNS on the local network.
+  isWorkHost = noughtyLib.hostHasTag "cg";
+  # Home Manager runs Syncthing only on hosts listed here.
+  syncDefs = import ../../../home-manager/_mixins/filesync/syncthing-devices.nix;
+  isSyncthingServer = host.is.server && builtins.hasAttr host.name syncDefs.devices;
   lanMousePeers = {
     ravi = "zannah";
     zannah = "ravi";
@@ -151,11 +156,11 @@ in
     '';
     firewall = {
       enable = true;
-      # Syncthing ports are opened globally on servers so LAN devices (phones,
-      # tablets) can sync without Tailscale active. On workstations, Tailscale
-      # covers Syncthing access via trustedInterfaces.
-      allowedTCPPorts = lib.optionals host.is.server [ 22000 ];
-      allowedUDPPorts = lib.optionals host.is.server [
+      # Syncthing ports are opened globally on servers that run Syncthing, so
+      # LAN devices (phones, tablets) can sync without Tailscale active. On
+      # workstations, Tailscale covers Syncthing access via trustedInterfaces.
+      allowedTCPPorts = lib.optionals isSyncthingServer [ 22000 ];
+      allowedUDPPorts = lib.optionals isSyncthingServer [
         22000
         21027
       ];
@@ -201,13 +206,13 @@ in
     # supplicant and therefore no Wi-Fi.
   };
   services = {
-    avahi = lib.mkIf host.is.workstation {
+    avahi = lib.mkIf (host.is.workstation && !isWorkHost) {
       enable = true;
       nssmdns4 = true;
-      publish = {
-        addresses = true;
-        enable = true;
-        inherit (host.is) workstation;
+      settings.publish = {
+        disable-publishing = false;
+        publish-addresses = true;
+        publish-workstation = host.is.workstation;
       };
     };
     # Use resolved for DNS resolution; tailscale MagicDNS requires it
@@ -217,6 +222,8 @@ in
         Domains = [ "~." ];
         DNSOverTLS = useDoT;
         DNSSEC = "false";
+        # Resolution uses DNS-over-TLS and MagicDNS, so no host needs LLMNR.
+        LLMNR = "false";
         FallbackDNS = fallbackDns;
       };
     };

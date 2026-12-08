@@ -21,7 +21,6 @@ in
     ../common
     ../lib/noughty
     # Use modules this flake exports; from modules/nixos
-    outputs.nixosModules.brave
     outputs.nixosModules.falcon-sensor
     # Use modules from other flakes
     inputs.catppuccin.nixosModules.catppuccin
@@ -91,7 +90,6 @@ in
     # usbhid, hid_generic, ahci, and others). This is the NixOS default but
     # declared here to make the dependency visible rather than implicit.
     initrd.includeDefaultModules = true;
-    initrd.verbose = false;
     kernelModules = lib.optionals host.is.workstation [ "vhost_vsock" ];
     # Central kernel policy for installed systems. Servers, VMs, and cg-tagged
     # hosts use 6.18, and everything else tracks the latest packaged kernel.
@@ -116,6 +114,10 @@ in
   };
 
   catppuccin = {
+    # Catppuccin 26.11 gates every port on the global switch. Keep each
+    # port opt-in, as before, instead of enrolling them all.
+    enable = true;
+    autoEnable = false;
     inherit (catppuccinPalette) accent;
     inherit (catppuccinPalette) flavor;
   };
@@ -165,7 +167,10 @@ in
     # are hardlinked too, reclaiming file overlap the live dedupe missed.
     optimise.automatic = lib.mkDefault true;
     settings = {
-      experimental-features = "nix-command flakes";
+      experimental-features = [
+        "nix-command"
+        "flakes"
+      ];
       # Hardlink identical files as new store paths are added, reclaiming the
       # file overlap that accumulates across generations instead of waiting for
       # a manual optimise.
@@ -221,14 +226,14 @@ in
   services = {
     # Cap journald disk usage so an unattended host cannot let the journal
     # grow without bound (revan hit ~4G before this was added). NixOS exposes
-    # these as raw `[Journal]` ini keys via `extraConfig`. mkDefault keeps a
+    # these as `[Journal]` keys via `settings.Journal`. mkDefault keeps a
     # host free to widen the cap (e.g. a log-heavy server) without conflict.
-    journald.extraConfig = lib.mkDefault ''
-      SystemMaxUse=2G
-      SystemKeepFree=1G
-      MaxRetentionSec=1month
-      MaxFileSec=1week
-    '';
+    journald.settings.Journal = lib.mapAttrs (_: lib.mkDefault) {
+      SystemMaxUse = "2G";
+      SystemKeepFree = "1G";
+      MaxRetentionSec = "1month";
+      MaxFileSec = "1week";
+    };
   };
 
   # Only enable sudo-rs on installs, not live media (.ISO images)

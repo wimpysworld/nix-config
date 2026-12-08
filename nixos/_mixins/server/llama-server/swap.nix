@@ -193,7 +193,6 @@ in
       environment = {
         HOME = "%S/llama-swap";
         TMPDIR = "%t/llama-swap";
-        XDG_CACHE_HOME = "%C/llama-swap";
         XDG_CONFIG_HOME = "%S/llama-swap";
         XDG_DATA_HOME = "%S/llama-swap";
       }

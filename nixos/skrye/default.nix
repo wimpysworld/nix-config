@@ -19,7 +19,6 @@ in
     initrd.availableKernelModules = [
       "thunderbolt"
     ];
-    initrd.systemd.enable = true;
     # The Sedna dual M.2 card (ASMedia ASM1061) holds the /mnt/snapshot SSDs
     # on ata1 and ata2, and both logged CRC errors. Without NCQ and at
     # 3.0 Gbps, the link no longer times out on queued writes, as on revan.

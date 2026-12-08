@@ -12,6 +12,8 @@ lib.mkIf (noughtyLib.isUser [ "martin" ] && host.is.workstation) {
   catppuccin.atuin.enable = true;
 
   programs = {
+    # Atuin owns Ctrl-R in fish, so fzf must not bind it as well.
+    fzf.historyWidget.fish.command = "";
     atuin = {
       enable = true;
       enableBashIntegration = config.programs.bash.enable;

@@ -46,6 +46,9 @@ in
       catppuccinPalette = builtins.fromJSON (builtins.readFile ../lib/catppuccin-palette.json);
       handyAttrs = prev.lib.optionalAttrs prev.stdenv.hostPlatform.isLinux {
         handy = handyPackages.${prev.stdenv.hostPlatform.system}.handy.overrideAttrs (oldAttrs: {
+          # The nixpkgs Cargo setup hook makes libsqlite3-sys link the system
+          # library instead of its bundled copy.
+          buildInputs = (oldAttrs.buildInputs or [ ]) ++ [ prev.sqlite ];
           postPatch = (oldAttrs.postPatch or "") + ''
             patch -p1 < ${
               prev.runCommand "handy-scale-and-catppuccin.patch"
@@ -86,14 +89,17 @@ in
         patches = (oldAttrs.patches or [ ]) ++ [ ./patches/cage/teardown-order.patch ];
       });
 
-      fresh = final.unstable.fresh-editor.overrideAttrs (oldAttrs: {
-        buildInputs = (oldAttrs.buildInputs or [ ]) ++ [ final.unstable.oniguruma ];
+      fresh = prev.fresh-editor.overrideAttrs (oldAttrs: {
+        buildInputs = (oldAttrs.buildInputs or [ ]) ++ [ prev.oniguruma ];
       });
 
       herdr = inputs.llm-agents.packages.${final.stdenv.hostPlatform.system}.herdr;
       herdr-app = inputs.llm-agents.packages.${final.stdenv.hostPlatform.system}.herdr-app;
 
-      inherit (final.unstable) gotosocial;
+      # Always track unstable to keep the Chainguard tooling current, even
+      # when the stable release ships the same version.
+      inherit (final.unstable) apko cosign melange;
+
       inherit (final.unstable) ollama;
       inherit (final.unstable) ollama-cuda;
       inherit (final.unstable) ollama-rocm;
@@ -153,22 +159,6 @@ in
       llama-cpp-rocm = llama-cpp.override { rocmSupport = true; };
       llama-cpp-vulkan = llama-cpp.override { vulkanSupport = true; };
 
-      inherit (final.unstable) huggingface-cli llama-swap;
-
-      # Packages tracking the unstable channel ahead of their stable releases.
-      inherit (final.unstable) apko;
-      inherit (final.unstable) bun;
-      inherit (final.unstable) cosign;
-      inherit (final.unstable) framework-tool;
-      # The Cargo setup hook sets LIBGIT2_NO_VENDOR, so libgit2-sys needs the
-      # system libgit2. Remove this override once nixos-unstable contains
-      # https://github.com/NixOS/nixpkgs/pull/585577.
-      framework-tool-tui = final.unstable.framework-tool-tui.overrideAttrs (oldAttrs: {
-        buildInputs = (oldAttrs.buildInputs or [ ]) ++ [ final.unstable.libgit2 ];
-      });
-      # Reverse Engineer Anything (`rea`) requires Ghidra 12.2+ with JDK 25 and Unblob 26.6.x.
-      inherit (final.unstable) ghidra ghidra-bin unblob;
-
       # REA 6.10.1 strictly matches `sigrok-cli 0.7.2` with libsigrokdecode,
       # whereas nixpkgs tracks a 0.8.0-unstable snapshot.
       sigrok-cli = prev.sigrok-cli.overrideAttrs (_oldAttrs: {
@@ -190,15 +180,8 @@ in
           hash = "sha256-p2zaPBdKQwl4Y6B/wLDCAvdw9T4hgG6iY28WfR/7HjA=";
         };
       });
+      # Mango 0.19 renamed configuration keys, and nixos-26.11 ships 0.18.
       inherit (final.unstable) mango;
-      inherit (final.unstable) zed-editor;
-      inherit (final.unstable) markless;
-      inherit (final.unstable) mas;
-      inherit (final.unstable) melange;
-      inherit (final.unstable) reaper;
-      inherit (final.unstable) swayosd;
-      inherit (final.unstable) tmux;
-      inherit (final.unstable) wezterm;
 
       # Claude Code tracks the llm-agents flake on Linux (pinned alongside the
       # other agent tooling there) and unstable nixpkgs elsewhere.
@@ -208,9 +191,6 @@ in
           inputs.llm-agents.packages.${final.stdenv.hostPlatform.system}.claude-code
         else
           final.unstable.claude-code;
-      inherit (final.unstable) cliproxyapi;
-      inherit (final.unstable) librechat;
-      inherit (final.unstable) playwright-driver;
 
       # The Claude desktop client comes from the llm-agents flake for its numtide
       # cache, so it tracks that pin alongside the rest of the agent tooling.
@@ -221,99 +201,22 @@ in
         else
           throw "claude-desktop is only available on Linux";
 
-      linuxPackages_6_12 = prev.linuxPackages_6_12.extend (
-        _lpself: lpsuper: {
-          mwprocapture = lpsuper.mwprocapture.overrideAttrs (_old: rec {
-            pname = "mwprocapture";
-            subVersion = "4420";
-            version = "1.3.${subVersion}";
-            src = prev.fetchurl {
-              url = "http://www.magewell.com/files/support/ProCaptureForLinux_${version}.tar.gz";
-              sha256 = "sha256-aX8vhousQQ48QPgfLjESGbBw26egDB46AmSkruUaM5g=";
-            };
+      # nixpkgs 26.11 signs out-of-tree kernel modules with kmodigest through
+      # kernelModuleMakeFlags, and aggregateModules needs the .ko.cer file
+      # that the signing step writes. The mwprocapture package does not pass
+      # those flags yet, so add them for every kernel package set.
+      kernelPackagesExtensions = (prev.kernelPackagesExtensions or [ ]) ++ [
+        (_lpself: lpsuper: {
+          mwprocapture = lpsuper.mwprocapture.overrideAttrs (oldAttrs: {
+            makeFlags = (oldAttrs.makeFlags or [ ]) ++ lpsuper.kernelModuleMakeFlags;
           });
-        }
-      );
+        })
+      ];
 
-      linuxPackages_6_18 = prev.linuxPackages_6_18.extend (
-        _lpself: lpsuper: {
-          mwprocapture = lpsuper.mwprocapture.overrideAttrs (old: rec {
-            pname = "mwprocapture";
-            subVersion = "4429";
-            version = "1.3.${subVersion}";
-            src = prev.fetchurl {
-              url = "https://www.magewell.com/files/drivers/ProCaptureForLinux_${version}.tar.gz";
-              sha256 = "sha256-sYwMVEAvYMKCn4DKQiCtnTxd1chMUd0atgswpC+CZ5g=";
-            };
-            meta = old.meta // {
-              broken = false;
-            };
-          });
-        }
-      );
-
-      linuxPackages = prev.linuxPackages.extend (
-        _lpself: lpsuper: {
-          mwprocapture = lpsuper.mwprocapture.overrideAttrs (old: rec {
-            pname = "mwprocapture";
-            subVersion = "4429";
-            version = "1.3.${subVersion}";
-            src = prev.fetchurl {
-              url = "https://www.magewell.com/files/drivers/ProCaptureForLinux_${version}.tar.gz";
-              sha256 = "sha256-sYwMVEAvYMKCn4DKQiCtnTxd1chMUd0atgswpC+CZ5g=";
-            };
-            meta = old.meta // {
-              broken = false;
-            };
-          });
-        }
-      );
-
-      linuxPackages_latest = prev.linuxPackages_latest.extend (
-        _lpself: lpsuper: {
-          mwprocapture = lpsuper.mwprocapture.overrideAttrs (old: rec {
-            pname = "mwprocapture";
-            subVersion = "4429";
-            version = "1.3.${subVersion}";
-            src = prev.fetchurl {
-              url = "https://www.magewell.com/files/drivers/ProCaptureForLinux_${version}.tar.gz";
-              sha256 = "sha256-sYwMVEAvYMKCn4DKQiCtnTxd1chMUd0atgswpC+CZ5g=";
-            };
-            meta = old.meta // {
-              broken = false;
-            };
-          });
-        }
-      );
-
-      # Prowler 5.12.3 in nixos-26.05 fails to build because python3.13-imageio
-      # 2.37.2 fails two tests against pillow 13.0.0. mcp-nixos in nixos-26.05
-      # fails to build python3.13-fastmcp 3.2.3 from source. Use the cached
-      # unstable builds until nixos-26.05 caches the fixes.
-      inherit (final.unstable) mcp-nixos;
-      prowler = final.unstable.prowler.override {
-        kingfisher = final.unstable.kingfisher.overrideAttrs (oldAttrs: {
-          buildInputs = (oldAttrs.buildInputs or [ ]) ++ [ final.unstable.aws-lc ];
-        });
-      };
-
-      # Determinate Nix 3.23 emits unknown activity and result types, which nom
-      # 2.2.0 rejects with a ParseNixJSONMessageError. Apply the upstream fix
-      # that handles unknown activity and result types gracefully. Remove this
-      # override once a nom release that includes the fix reaches nixpkgs.
-      # https://github.com/maralorn/nix-output-monitor/issues/320
-      # https://github.com/maralorn/nix-output-monitor/pull/321
-      nix-output-monitor = prev.nix-output-monitor.override {
-        extraComposeFunctions = [
-          (prev.haskell.lib.compose.appendPatch (
-            prev.fetchpatch2 {
-              url = "https://github.com/maralorn/nix-output-monitor/commit/d48ff7935da72a5a5764ee8c5358d38417b0f337.patch";
-              relative = "nix-output-monitor";
-              hash = "sha256-OVem8p/Q2MAo+fZk2MmqO8cBANDFRJQdtpd6ypUIdP0=";
-            }
-          ))
-        ];
-      };
+      # ConnectionTests::testConnection fails in the nixos-26.11 build sandbox
+      # ("Unable to load certificate used by Syncthing"), even with a 20 second
+      # timeout. nixpkgs has no cached build, so skip the tests until it does.
+      syncthingtray = prev.syncthingtray.overrideAttrs { doCheck = false; };
 
       # Override rofi-unwrapped to remove desktop entries (this is where they come from!)
       rofi-unwrapped = prev.rofi-unwrapped.overrideAttrs (oldAttrs: {

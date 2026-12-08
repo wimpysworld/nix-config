@@ -15,7 +15,8 @@ python3Packages.buildPythonApplication (finalAttrs: {
   };
 
   build-system = [ python3Packages.hatchling ];
-  dependencies = [ python3Packages.mcp ];
+  # Upstream requires mcp<2.0, and nixpkgs 26.11 defaults to mcp 2.
+  dependencies = [ python3Packages.mcp_1 ];
 
   postInstall = ''
     install -Dm644 reaper_mcp_bridge.lua \

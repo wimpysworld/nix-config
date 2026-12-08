@@ -37,11 +37,13 @@ lib.mkIf (noughtyLib.isUser [ "martin" ] && host.is.workstation && host.is.linux
     cpu-x
     gnome-firmware
     usbimager
-    vaults
   ];
 
   programs.lan-mouse = lib.mkIf isLanMouseHost {
     enable = true;
+    # nixpkgs ships the same release, cached, so the flake input provides only
+    # the Home Manager module.
+    package = pkgs.lan-mouse;
     settings = lib.mkIf (lanMousePeer != null) {
       port = 4242;
       cert_path = config.sops.secrets.lan_mouse_identity.path;

@@ -7,7 +7,7 @@
   makeBinaryWrapper,
   nodejs_24,
   pkg-config,
-  pnpm_10_latest,
+  pnpm_10,
   pnpmConfigHook,
   stdenvNoCC,
   unstable,
@@ -31,7 +31,7 @@ buildGoModule (finalAttrs: {
     pnpmRoot = "web";
     pnpmDeps = fetchPnpmDeps {
       inherit (webAttrs) pname version src;
-      pnpm = pnpm_10_latest;
+      pnpm = pnpm_10;
       fetcherVersion = 4;
       sourceRoot = "${finalAttrs.src.name}/web";
       hash = "sha256-ZL2JE7VwQ2Ey5TMGKLUR4LB7yAnuZjpDgADL2+NngRI=";
@@ -39,7 +39,7 @@ buildGoModule (finalAttrs: {
 
     nativeBuildInputs = [
       nodejs_24
-      pnpm_10_latest
+      pnpm_10
       pnpmConfigHook
     ];
 

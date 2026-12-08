@@ -36,7 +36,6 @@ in
     (lib.mkIf (host.is.workstation && !host.is.iso) {
       boot = {
         consoleLogLevel = 0;
-        initrd.verbose = false;
         # Hold Space from power-on to show the menu, for example to boot an
         # older generation. The menu clears the screen and changes the mode.
         loader.timeout = 0;

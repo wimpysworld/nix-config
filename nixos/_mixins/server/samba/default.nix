@@ -26,8 +26,11 @@ lib.mkIf (noughtyLib.isHost [ "none" ]) {
     };
     avahi = {
       # Allow samba to automatically register mDNS records (without the need for an `extraServiceFile`
-      publish.enable = true;
-      publish.userServices = true;
+      settings.publish = {
+        disable-publishing = false;
+        disable-user-service-publishing = false;
+        publish-addresses = true;
+      };
       openFirewall = true;
     };
     samba-wsdd = {

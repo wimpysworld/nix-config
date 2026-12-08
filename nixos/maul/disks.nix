@@ -126,15 +126,9 @@ in
             "token-timeout=30"
           ];
         };
-        # This is counter-intuitive but REQUIRED.
-        # The native systemd-cryptenroll support replaces this older module.
-        fido2Support = false;
       };
       # Enable support for the Btrfs filesystem.
       supportedFilesystems = [ "btrfs" ];
-      # Use the systemd-based initrd, which is required for modern
-      # LUKS unlocking features like FIDO2.
-      systemd.enable = true;
     };
   };
 

@@ -9,7 +9,6 @@ let
 in
 lib.mkIf host.is.workstation {
   home.packages = with pkgs; [
-    glas
     gleam
   ];
 
@@ -20,14 +19,16 @@ lib.mkIf host.is.workstation {
   };
 
   claude-code.lspServers.gleam = {
-    command = lib.getExe pkgs.glas;
+    command = lib.getExe pkgs.gleam;
+    args = [ "lsp" ];
     extensionToLanguage = {
       ".gleam" = "gleam";
     };
   };
 
   programs.fresh-editor.settings.lsp.gleam = {
-    command = lib.getExe pkgs.glas;
+    command = lib.getExe pkgs.gleam;
+    args = [ "lsp" ];
     enabled = true;
     auto_start = true;
   };

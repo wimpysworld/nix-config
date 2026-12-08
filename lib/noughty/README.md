@@ -325,6 +325,7 @@ Tags are freeform `listOf str`. The canonical vocabulary is documented in a comm
   - `pci-hdmi-capture`, `thinkpad`, `cg`, `steamdeck`, `wsl`, `generic-linux`
   - `iso`, `reframe`, `inference`, `dropbox`
   - `borgbackup`, `fprintd`, `strix-halo`, `gatus`, `irc-bouncer`, `handy`
+  - `vps` marks an internet-facing virtual private server, which accepts SSH only over the tailnet
 - **User tags:** `developer`, `admin`, `family`
 
 The `wsl`, `steamdeck` and `generic-linux` tags mark home-only Linux entries: they get a Home Manager configuration but no NixOS configuration, and `host.is.nixos` is `false`. Use `generic-linux` for a distribution such as Ubuntu with a Home Manager desktop.

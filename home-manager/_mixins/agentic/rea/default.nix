@@ -31,7 +31,7 @@ let
   ghidraPackage = if pkgs.stdenv.hostPlatform.isx86_64 then pkgs.ghidra-bin else pkgs.ghidra;
   # Reuse the exact JDK 25 derivation that Ghidra 12.2 wraps so `rea doctor`
   # validates a host-native 64-bit JDK without altering the global JAVA_HOME.
-  openjdkPackage = pkgs.unstable.openjdk25;
+  openjdkPackage = pkgs.openjdk25;
   # Audited jadx-headless-mcp 0.7.1 release JAR verified by REA 6.10.1.
   jadxHeadlessMcpJar = pkgs.fetchurl {
     url = "https://github.com/1013503897/jadx-headless-mcp/releases/download/v0.7.1/jadx-headless-mcp-0.7.1-all.jar";

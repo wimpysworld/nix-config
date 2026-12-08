@@ -3,12 +3,9 @@
 pkgs: {
   # Local packages
   blender-agent-bridge = pkgs.callPackage ./blender-agent-bridge { };
-  brave = pkgs.callPackage ./brave { };
   cg-mcp-proxy = pkgs.callPackage ./cg-mcp-proxy { };
   chainctl = pkgs.callPackage ./chainctl { };
   claude-themes-catppuccin = pkgs.callPackage ./claude-themes-catppuccin { };
-  davinci-resolve = pkgs.callPackage ./davinci-resolve { };
-  davinci-resolve-studio = pkgs.callPackage ./davinci-resolve { studioVariant = true; };
   export-agentic-dots = pkgs.callPackage ./export-agentic-dots { };
   freepats-synthesizer-percussion = pkgs.callPackage ./freepats-synthesizer-percussion { };
   fuzzel-emoji-data = pkgs.callPackage ./fuzzel-emoji-data { };

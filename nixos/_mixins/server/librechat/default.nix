@@ -141,7 +141,7 @@ let
     pkgs.ruff
     pkgs.rustc
     sandboxPython
-    pkgs.unstable.semgrep
+    pkgs.semgrep
     pkgs.shellcheck
     pkgs.sqlite
     pkgs.statix
@@ -149,7 +149,7 @@ let
     pkgs.typst
     pkgs.unzip
     pkgs.uv
-    pkgs.unstable.wrangler
+    pkgs.wrangler
     pkgs.yq-go
     pkgs.zip
   ];
@@ -1008,10 +1008,6 @@ let
   };
 in
 {
-  imports = [
-    "${inputs.nixpkgs-unstable}/nixos/modules/services/misc/cliproxyapi.nix"
-  ];
-
   config = lib.mkIf (noughtyLib.hostHasTag "librechat") {
     fonts.packages = [
       pkgs.dejavu_fonts

@@ -28,7 +28,8 @@ lib.mkIf
       enable = true;
       home = "/srv/transmission";
       openFirewall = false;
-      openRPCPort = true;
+      # The tailnet reaches the RPC through the trusted tailscale0 interface.
+      openRPCPort = false;
       openPeerPorts = false;
       package = pkgs.transmission_4;
       performanceNetParameters = true;
@@ -60,7 +61,7 @@ lib.mkIf
         rpc-host-whitelist-enabled = true;
         rpc-bind-address = "0.0.0.0";
         rpc-port = 9091;
-        rpc-whitelist = "127.0.0.*,10.10.10.*,100.*.*.*";
+        rpc-whitelist = "127.0.0.*,100.*.*.*";
         rpc-whitelist-enabled = true;
         speed-limit-down = 100;
         speed-limit-down-enabled = false;

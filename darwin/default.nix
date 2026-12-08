@@ -69,7 +69,10 @@ in
     # customSettings is blocked by the module (disallowedOptions).
     determinateNixd.builder.state = "enabled";
     customSettings = {
-      experimental-features = "nix-command flakes";
+      experimental-features = [
+        "nix-command"
+        "flakes"
+      ];
       # Disable global registry
       flake-registry = "";
       # Use Numtide's cache for llm-agents.nix packages such as Codex.

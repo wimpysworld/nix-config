@@ -40,6 +40,10 @@ in
 
   # Enable the Catppuccin theme
   catppuccin = {
+    # Catppuccin 26.11 gates every port on the global switch. Keep each
+    # port opt-in, as before, instead of enrolling them all.
+    enable = true;
+    autoEnable = false;
     inherit (catppuccinPalette) accent;
     inherit (catppuccinPalette) flavor;
     cursors.accent = catppuccinPalette.cursorAccent;
@@ -223,7 +227,7 @@ in
     config = {
       allowUnfree = true;
       permittedInsecurePackages = [
-        "keybase-gui-6.5.1"
+        "keybase-gui-6.6.3"
       ];
     };
   };

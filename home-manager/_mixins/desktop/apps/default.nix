@@ -234,7 +234,7 @@ let
     dconf-editor # dconf GUI editor
     decibels # audio player
     file-roller # archive manager
-    gcr # pinentry-gnome3 may not work on non-GNOME systems, without gcr registered on D-Bus
+    gcr_3 # pinentry-gnome3 may not work on non-GNOME systems, without gcr registered on D-Bus
     gnome-calculator # calculator
     gnome-disk-utility # disk utility
     gnome-font-viewer # font viewer

@@ -218,8 +218,6 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
 
     homepage-dashboard = {
       enable = true;
-      # Homepage 2.x adds temperature, load and GPU to the Beszel widget.
-      package = pkgs.unstable.homepage-dashboard;
       listenPort = homepagePort;
       openFirewall = false;
       environmentFiles = [ config.sops.templates."homepage.env".path ];

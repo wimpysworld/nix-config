@@ -1,13 +1,18 @@
 {
   config,
   lib,
+  noughtyLib,
   pkgs,
   ...
 }:
 let
   inherit (config.noughty) host;
-  # Don't open the firewall for SSH on laptops; Tailscale will handle it.
-  openSSHFirewall = if (!host.is.iso && host.is.laptop) then false else true;
+  # Work machines accept no remote SSH logins. Work policy also blocks SSH
+  # between Tailscale hosts.
+  isWorkHost = noughtyLib.hostHasTag "cg";
+  # Laptops and internet-facing VPSs accept SSH only over the tailnet, so the
+  # firewall stays closed for SSH on their other interfaces.
+  openSSHFirewall = host.is.iso || !(host.is.laptop || noughtyLib.hostHasTag "vps");
 in
 {
   environment = lib.mkIf (!host.is.iso) {
@@ -45,7 +50,7 @@ in
   };
   services = {
     openssh = {
-      enable = true;
+      enable = !isWorkHost;
       openFirewall = openSSHFirewall;
       settings = {
         PasswordAuthentication = false;
@@ -53,7 +58,7 @@ in
       };
     };
     sshguard = {
-      enable = !host.is.iso;
+      enable = !host.is.iso && config.services.openssh.enable;
       whitelist = [
         "10.10.10.0/24"
         "10.10.30.0/24"
