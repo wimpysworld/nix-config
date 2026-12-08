@@ -1,6 +1,6 @@
 # RustDesk remote access
 
-The Mac runs the Homebrew RustDesk app with system launchd services. Linux workstations receive the RustDesk Flutter client through Home Manager.
+The Mac runs the Homebrew RustDesk app with system launchd services. Linux workstations receive the RustDesk Flutter client through Home Manager. Hosts tagged `cg` get neither, because work machines carry no remote-access tools.
 
 The system agent supports both `LoginWindow` and `Aqua`. The root service preserves configuration across login sessions. Settings remain in writable RustDesk files, outside the Nix store.
 

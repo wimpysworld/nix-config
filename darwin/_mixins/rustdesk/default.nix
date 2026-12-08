@@ -2,6 +2,7 @@
   config,
   inputs,
   lib,
+  noughtyLib,
   pkgs,
   ...
 }:
@@ -22,7 +23,8 @@ in
 {
   imports = [ inputs.sops-nix.darwinModules.sops ];
 
-  config = lib.mkIf config.noughty.host.is.workstation {
+  # Work machines carry no remote-access tools.
+  config = lib.mkIf (config.noughty.host.is.workstation && !noughtyLib.hostHasTag "cg") {
     homebrew.casks = [ "rustdesk" ];
 
     sops = {
