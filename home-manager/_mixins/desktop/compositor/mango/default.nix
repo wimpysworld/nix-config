@@ -60,8 +60,8 @@ in
   config = lib.mkIf (host.desktop == "mango") {
     assertions = [
       {
-        assertion = lib.versions.majorMinor cfg.package.version == "0.18";
-        message = "Mango ${cfg.package.version} is not 0.18. Review the renamed configuration keys in home-manager/_mixins/desktop/compositor/mango before you accept this version, then update this assertion.";
+        assertion = lib.versions.majorMinor cfg.package.version == "0.19";
+        message = "Mango ${cfg.package.version} is not 0.19. Review the renamed configuration keys in home-manager/_mixins/desktop/compositor/mango before you accept this version, then update this assertion.";
       }
     ];
 

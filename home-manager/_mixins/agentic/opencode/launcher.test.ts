@@ -211,11 +211,11 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
         const resolved = models.find((model: any) => model.providerID === "google" && model.id === id);
         assert.ok(resolved, `The offline catalogue must retain configured model ${id}`);
         assert.deepEqual(resolved.limit, configured.limit);
-        assert.equal(resolved.settings.thinkingConfig.thinkingLevel, configured.settings.thinkingConfig.thinkingLevel,
+        assert.equal(resolved.settings.thinkingLevel, configured.settings.thinkingLevel,
           "Per-model thinking must override the provider default");
         assert.deepEqual(resolved.variants.map((variant: any) => variant.id).sort(), configured.capabilities.reasoning.effort.toSorted());
         for (const variant of resolved.variants) {
-          assert.equal(variant.settings.thinkingConfig.thinkingLevel, variant.id,
+          assert.equal(variant.settings.thinkingLevel, variant.id,
             "Explicit variants must override per-model thinking defaults");
         }
       }

@@ -321,15 +321,15 @@ in
           );
           providers = {
             google = {
-              settings.thinkingConfig = {
-                includeThoughts = true;
+              settings = {
                 thinkingLevel = "medium";
+                thinkingSummaries = "auto";
               };
               models =
                 lib.mapAttrs
                   (_: model: {
                     inherit (model) name cost;
-                    settings.thinkingConfig.thinkingLevel = model.thinkingLevel;
+                    settings.thinkingLevel = model.thinkingLevel;
                     capabilities = {
                       tools = true;
                       input = [
