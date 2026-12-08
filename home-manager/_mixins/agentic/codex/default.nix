@@ -231,14 +231,6 @@ let
       exec ${lib.getExe codexFencedPackage} "$@"
     '';
   };
-  codexShellAliases = lib.optionalAttrs fencedEnabled (
-    {
-      codex-fenced = lib.getExe codexFencedPackage;
-    }
-    // lib.optionalAttrs reaMcpEnabled {
-      codex-fenced-rea = lib.getExe codexFencedReaPackage;
-    }
-  );
   # Codex writes one rollout transcript per session under
   # $CODEX_HOME/sessions/<year>/<month>/<day>/ and never prunes them. There is
   # no retention setting in config.toml, and `codex delete` removes a single
@@ -928,15 +920,12 @@ lib.mkMerge [
     };
 
     programs = {
-      bash.shellAliases = codexShellAliases;
       codex = {
         enable = true;
         package = codexLauncherPackage;
         # The assistants mixin writes AGENTS.md from the canonical global prompt.
         context = "";
       };
-      fish.shellAliases = codexShellAliases;
-      zsh.shellAliases = codexShellAliases;
     };
   })
 ]

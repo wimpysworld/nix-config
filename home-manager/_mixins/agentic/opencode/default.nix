@@ -222,14 +222,6 @@ let
       exec ${lib.getExe opencodeFencedPackage} "$@"
     '';
   };
-  opencodeShellAliases = lib.optionalAttrs (config.programs.opencode.enable && fencedEnabled) (
-    {
-      opencode-fenced = lib.getExe opencodeFencedPackage;
-    }
-    // lib.optionalAttrs reaMcpEnabled {
-      opencode-fenced-rea = lib.getExe opencodeFencedReaPackage;
-    }
-  );
 in
 {
   sops.secrets.GEMINI_API_KEY = lib.mkIf config.programs.opencode.enable {
@@ -281,9 +273,6 @@ in
     }
   ];
   programs = {
-    bash.shellAliases = opencodeShellAliases;
-    fish.shellAliases = opencodeShellAliases;
-    zsh.shellAliases = opencodeShellAliases;
     opencode = lib.mkMerge [
       { enable = lib.mkDefault defaultOpenCodeEnabled; }
       (lib.mkIf config.programs.opencode.enable {

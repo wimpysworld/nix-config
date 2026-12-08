@@ -423,16 +423,16 @@ let
     fi
   '';
 
+  # Each alias names a command on PATH, not a store path, so a shell started
+  # before an activation still runs the current launcher.
   shellAliases = {
-    antigravity = lib.getExe cfg.package;
+    antigravity = baseNameOf (lib.getExe cfg.package);
   }
   // lib.optionalAttrs fencedEnabled {
-    agy-fenced = lib.getExe agyFencedPackage;
-    antigravity-fenced = lib.getExe agyFencedPackage;
+    antigravity-fenced = baseNameOf (lib.getExe agyFencedPackage);
   }
   // lib.optionalAttrs (fencedEnabled && reaMcpEnabled) {
-    agy-fenced-rea = lib.getExe agyFencedReaPackage;
-    antigravity-fenced-rea = lib.getExe agyFencedReaPackage;
+    antigravity-fenced-rea = baseNameOf (lib.getExe agyFencedReaPackage);
   };
 in
 {

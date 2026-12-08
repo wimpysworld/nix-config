@@ -909,14 +909,6 @@ let
       exec ${lib.getExe claudeFencedPackage} "$@"
     '';
   };
-  claudeShellAliases = lib.optionalAttrs fencedEnabled (
-    {
-      claude-fenced = lib.getExe claudeFencedPackage;
-    }
-    // lib.optionalAttrs reaMcpEnabled {
-      claude-fenced-rea = lib.getExe claudeFencedReaPackage;
-    }
-  );
 in
 {
   options.claude-code.lspServers = lib.mkOption {
@@ -1250,7 +1242,6 @@ in
     };
 
     programs = {
-      bash.shellAliases = claudeShellAliases;
       claude-code = {
         enable = true;
         package = claudePackageWithMcp;
@@ -1380,8 +1371,6 @@ in
           })
         ];
       };
-      fish.shellAliases = claudeShellAliases;
-      zsh.shellAliases = claudeShellAliases;
     };
   };
 }

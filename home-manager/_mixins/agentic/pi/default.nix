@@ -440,14 +440,6 @@ let
       exec ${lib.getExe piFencedPackage} "$@"
     '';
   };
-  piShellAliases = lib.optionalAttrs fencedEnabled (
-    {
-      pi-fenced = lib.getExe piFencedPackage;
-    }
-    // lib.optionalAttrs reaMcpEnabled {
-      pi-fenced-rea = lib.getExe piFencedReaPackage;
-    }
-  );
 
   piSettings = {
     defaultProvider = "google";
@@ -1028,11 +1020,5 @@ lib.mkIf (noughtyLib.userHasTag "developer") {
     // piHerdrFiles
     // piAssistant.homeFiles;
 
-  };
-
-  programs = lib.mkIf fencedEnabled {
-    bash.shellAliases = piShellAliases;
-    fish.shellAliases = piShellAliases;
-    zsh.shellAliases = piShellAliases;
   };
 }
