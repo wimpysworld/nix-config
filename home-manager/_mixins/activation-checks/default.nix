@@ -17,7 +17,9 @@
 { config, lib, ... }:
 let
   # Names of activation entries that exit early on purpose.
-  allowedExits = [ ];
+  # Upstream setupLaunchAgents exits only with a non-zero status, after it
+  # processes every agent, so the switch fails visibly.
+  allowedExits = [ "setupLaunchAgents" ];
 
   count = pattern: line: (lib.length (builtins.split pattern line) - 1) / 2;
   matches = pattern: line: builtins.match pattern line != null;
