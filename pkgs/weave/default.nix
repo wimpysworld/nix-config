@@ -1,7 +1,10 @@
 {
   lib,
   fetchFromGitHub,
+  oniguruma,
+  pkg-config,
   rustPlatform,
+  zstd,
 }:
 
 rustPlatform.buildRustPackage (finalAttrs: {
@@ -16,6 +19,14 @@ rustPlatform.buildRustPackage (finalAttrs: {
   };
 
   cargoHash = "sha256-qOckaRhd2vYwuEfyFaq9FiyzNjp61LE6+hKekLraEEg=";
+
+  # The nixpkgs cargo setup hook makes onig_sys and zstd-sys link the system
+  # libraries through pkg-config.
+  nativeBuildInputs = [ pkg-config ];
+  buildInputs = [
+    oniguruma
+    zstd
+  ];
 
   meta = {
     description = "Self-hosted web frontend to view and edit zk notes";
