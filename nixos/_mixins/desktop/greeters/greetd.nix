@@ -117,8 +117,9 @@ lib.mkIf host.is.workstation {
     "d /var/cache/regreet 0700 greeter greeter - -"
   ];
   # Unlock the Home Manager keyring daemon with the login password, so that no
-  # keyring prompt appears after login.
-  security.pam.services.greetd.enableGnomeKeyring = true;
+  # keyring prompt appears after login. Since NixOS 26.11 the greetd PAM
+  # service only includes the login service, so the keyring module belongs there.
+  security.pam.services.login.enableGnomeKeyring = true;
   services.greetd = {
     enable = true;
     settings = {
