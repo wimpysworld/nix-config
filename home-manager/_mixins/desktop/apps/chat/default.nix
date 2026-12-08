@@ -10,6 +10,10 @@ let
   inherit (config.noughty) host;
 
   # Catppuccin Halloy themes from the catppuccin flake
+  # Personal messaging clients, and Halloy's connection to the personal IRC
+  # bouncer, stay off work machines.
+  isWorkHost = noughtyLib.hostHasTag "cg";
+  useHalloy = noughtyLib.isUser [ "martin" ] && config.noughty.host.is.linux && !isWorkHost;
   catppuccinHalloy = inputs.catppuccin.packages.${pkgs.stdenv.hostPlatform.system}.halloy;
 
   # Halloy configuration as TOML with secret placeholders
@@ -83,21 +87,17 @@ lib.mkIf host.is.workstation {
   home = {
     packages =
       with pkgs;
-      [
-        telegram-desktop
-      ]
+      lib.optionals (!isWorkHost) [ telegram-desktop ]
       ++ lib.optionals host.is.linux [ zoom-us ]
-      ++ lib.optionals (noughtyLib.isUser [ "martin" ]) [
+      ++ lib.optionals (noughtyLib.isUser [ "martin" ] && !isWorkHost) [
         (discord.override { withOpenASAR = true; })
       ]
-      ++ lib.optionals (noughtyLib.isUser [ "martin" ] && host.is.linux) [
-        halloy
-        fractal
-      ]
-      ++ lib.optionals (noughtyLib.isUser [ "martin" ] && host.is.nixos) [ fluffychat ];
+      ++ lib.optionals (noughtyLib.isUser [ "martin" ] && host.is.linux && !isWorkHost) [ fractal ]
+      ++ lib.optionals useHalloy [ halloy ]
+      ++ lib.optionals (noughtyLib.isUser [ "martin" ] && host.is.nixos && !isWorkHost) [ fluffychat ];
   };
 
-  sops = lib.mkIf (noughtyLib.isUser [ "martin" ] && host.is.linux) {
+  sops = lib.mkIf useHalloy {
     secrets = {
       SOJU_PASSWORD.sopsFile = ../../../../../secrets/halloy.yaml;
     };
@@ -108,9 +108,7 @@ lib.mkIf host.is.workstation {
   };
 
   # Install Catppuccin Mocha theme for Halloy
-  xdg.configFile."halloy/themes/catppuccin-mocha.toml" =
-    lib.mkIf (noughtyLib.isUser [ "martin" ] && host.is.linux)
-      {
-        source = catppuccinHalloy + "/catppuccin-mocha.toml";
-      };
+  xdg.configFile."halloy/themes/catppuccin-mocha.toml" = lib.mkIf useHalloy {
+    source = catppuccinHalloy + "/catppuccin-mocha.toml";
+  };
 }

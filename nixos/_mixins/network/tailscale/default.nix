@@ -44,7 +44,9 @@ lib.mkIf (host.is.workstation || host.is.server) {
     useRoutingFeatures = if noughtyLib.isHost tsExitNodes then "both" else "client";
   };
 
-  sops = lib.mkIf (!host.is.iso) {
+  # Hosts with the cg tag enrol by hand, so they never receive the personal
+  # tailnet's enrolment credentials.
+  sops = lib.mkIf (!host.is.iso && !(noughtyLib.hostHasTag "cg")) {
     secrets = {
       # Legacy pre-auth key, retained for rollback
       tailscale-auth-key = {

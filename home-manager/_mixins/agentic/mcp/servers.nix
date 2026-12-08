@@ -43,9 +43,11 @@ let
   };
 in
 rec {
+  # The personal Cloudflare token stays off work machines.
   cloudflareApiEnabled =
     (config.noughty.user.name or "") == "martin"
-    && lib.elem "developer" (config.noughty.user.tags or [ ]);
+    && lib.elem "developer" (config.noughty.user.tags or [ ])
+    && !(lib.elem "cg" (config.noughty.host.tags or [ ]));
 
   # Canonical MCP server definitions.
   #

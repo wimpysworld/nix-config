@@ -8,8 +8,10 @@
 let
   username = config.noughty.user.name;
   inherit (config.noughty) host;
+  # Personal publishing and home automation credentials stay off work machines.
+  isWorkHost = noughtyLib.hostHasTag "cg";
   haberdasherSopsFile = ../../../../secrets/haberdasher.yaml;
-  haberdasherSecrets = [
+  haberdasherSecrets = lib.optionals (!isWorkHost) [
     "HD_CLOUDFLARE_S3_API_ENDPOINT"
     "HD_CLOUDFLARE_ACCESS_KEY_ID"
     "HD_CLOUDFLARE_SECRET_ACCESS_KEY"
@@ -42,15 +44,17 @@ in
   config = lib.mkIf (noughtyLib.isUser [ "martin" ]) {
     # User-specific sops secrets
     sops.secrets = {
+      asciinema.path = "${config.xdg.configHome}/asciinema/config";
+      transifex.path = "${config.home.homeDirectory}/.transifexrc";
+    }
+    // lib.optionalAttrs (!isWorkHost) {
       HD_SIGNING_KEY = {
         sopsFile = haberdasherSopsFile;
         key = "HD_SIGNING_KEY";
         format = "yaml";
         mode = "0400";
       };
-      asciinema.path = "${config.xdg.configHome}/asciinema/config";
       hueadm.path = "${config.home.homeDirectory}/.hueadm.json";
-      transifex.path = "${config.home.homeDirectory}/.transifexrc";
     }
     // lib.genAttrs haberdasherSecrets (_: {
       sopsFile = haberdasherSopsFile;
@@ -67,7 +71,7 @@ in
         pkgs.gocryptfs # Terminal encrypted filesystem
       ];
       sessionVariables = {
-        HD_SIGNING_KEY_FILE = config.sops.secrets.HD_SIGNING_KEY.path;
+        HD_SIGNING_KEY_FILE = lib.mkIf (!isWorkHost) config.sops.secrets.HD_SIGNING_KEY.path;
         DEBFULLNAME = "Martin Wimpress";
         DEBEMAIL = "code@wimpress.io";
         DEBSIGN_KEYID = "8F04688C17006782143279DA61DF940515E06DA3";

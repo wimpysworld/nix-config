@@ -9,7 +9,12 @@ let
   inherit (config.noughty) host;
 in
 lib.mkIf
-  (host.is.workstation && noughtyLib.userHasTag "developer" && noughtyLib.isUser [ "martin" ])
+  (
+    host.is.workstation
+    && noughtyLib.userHasTag "developer"
+    && noughtyLib.isUser [ "martin" ]
+    && !(noughtyLib.hostHasTag "cg")
+  )
   {
     # The greybull CLI for Greybull compute, DNS, and domains. The wrapper reads
     # the scoped API key from sops, so neither shell nor agent exports it.

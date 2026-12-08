@@ -36,7 +36,12 @@ let
   secretName = key: "OVAL_TUTU_${key}";
 in
 lib.mkIf
-  (host.is.workstation && noughtyLib.userHasTag "developer" && noughtyLib.isUser [ "martin" ])
+  (
+    host.is.workstation
+    && noughtyLib.userHasTag "developer"
+    && noughtyLib.isUser [ "martin" ]
+    && !(noughtyLib.hostHasTag "cg")
+  )
   {
     sops.secrets = {
       telegram_bot = {

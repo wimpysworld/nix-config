@@ -9,7 +9,10 @@
   config =
     lib.mkIf
       (
-        noughtyLib.isUser [ "martin" ] && config.noughty.host.is.linux && config.noughty.host.is.workstation
+        noughtyLib.isUser [ "martin" ]
+        && config.noughty.host.is.linux
+        && config.noughty.host.is.workstation
+        && !(noughtyLib.hostHasTag "cg")
       )
       {
         sops.secrets.SOJU_PASSWORD.sopsFile = ../../../secrets/halloy.yaml;
