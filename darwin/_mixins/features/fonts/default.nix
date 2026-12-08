@@ -14,8 +14,15 @@
       nerd-fonts.symbols-only
       noto-fonts-color-emoji
       noto-fonts-monochrome-emoji
+      # Symbol and maths fallback; replaces Symbola with maintained fonts.
+      (noto-fonts.override {
+        variants = [
+          "NotoSansSymbols"
+          "NotoSansSymbols2"
+          "NotoSansMath"
+        ];
+      })
       source-serif
-      symbola
       work-sans
       bebas-neue-2014-font
       bebas-neue-pro-font

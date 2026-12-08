@@ -147,7 +147,14 @@ in
         font-awesome
         noto-fonts-color-emoji
         noto-fonts-monochrome-emoji
-        symbola
+        # Symbol and maths fallback; replaces Symbola with maintained fonts.
+        (noto-fonts.override {
+          variants = [
+            "NotoSansSymbols"
+            "NotoSansSymbols2"
+            "NotoSansMath"
+          ];
+        })
         work-sans
         bebas-neue-2014-font
         bebas-neue-pro-font
@@ -176,6 +183,11 @@ in
         ubuntu-classic
         unscii
         zx-spectrum-7-font
+      ]
+      # NixOS installs Noto CJK through fonts.enableDefaultPackages. Other
+      # Linux hosts need it for the monospace CJK fallback below.
+      ++ lib.optionals (host.is.workstation && host.is.linux && !host.is.nixos) [
+        noto-fonts-cjk-sans
       ];
     sessionVariables = {
       COLORTERM = "truecolor";
@@ -200,9 +212,13 @@ in
         ];
         monospace = [
           "FiraCode Nerd Font Mono"
-          "Font Awesome 6 Free"
-          "Font Awesome 6 Brands"
-          "Symbola"
+          "Font Awesome 7 Free"
+          "Font Awesome 7 Brands"
+          # CJK compatibility units such as ㎑ and ㏈, ahead of the symbol fonts.
+          "Noto Sans Mono CJK JP"
+          "Noto Sans Symbols 2"
+          "Noto Sans Symbols"
+          "Noto Sans Math"
           "Noto Emoji"
         ];
         emoji = [
