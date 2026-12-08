@@ -99,7 +99,7 @@ Four unconditional servers, one conditional Cloudflare server, and six condition
 | `linear`     | HTTP      | bearer | On          | On    | On       | On      | On        | Linear issues, projects, and comments        |
 | `cg-*`, `agent-trace-mcp*` | stdio | chainctl | Omitted | On | On | On | On | Conditional Chainguard servers through `cg-mcp-proxy` |
 
-The unconditional servers use remote HTTP. The Chainguard servers are conditional additions: `cg-apk`, `cg-oci`, `cg-versions`, `cg-build-logs`, `agent-trace-mcp`, and `agent-trace-mcp-stage`. Each runs `cg-mcp-proxy <url>`, which gets the token from chainctl. Claude Code omits them because Chainguard repositories define them at project scope.
+The unconditional servers use remote HTTP. The Chainguard servers are conditional additions: `cg-apk`, `cg-oci`, `cg-versions`, `cg-build-logs`, `agent-trace-mcp`, and `agent-trace-mcp-stage`. Each runs `cg-mcp-proxy --endpoints <file> <name>`, which reads the server URL from a map that sops-nix renders from `secrets/chainguard.yaml`, and gets the token from chainctl. Claude Code omits them because Chainguard repositories define them at project scope.
 
 Workspace Slack access uses the `agent-slack` CLI installed by `home-manager/_mixins/development/slack` rather than an MCP server.
 

@@ -10,6 +10,11 @@ let
   enabled =
     noughtyLib.isUser [ "martin" ] && noughtyLib.userHasTag "developer" && noughtyLib.hostHasTag "cg";
 
+  chainguardPaths = import ../../../development/chainguard/paths.nix { inherit config; };
+  inherit (config.sops) placeholder;
+
+  # Public audiences stay here. The internal ones come from secrets/chainguard.yaml
+  # through the placeholders, so they never appear in this public repository.
   productionAudiences = [
     "https://console-api.enforce.dev"
     "apk.cgr.dev"
@@ -20,33 +25,20 @@ let
     "https://apk.cgr.dev/mcp"
     "https://cgr.dev/mcp"
     "https://versions.cgr.dev/mcp"
-    "https://build-mcp.enforce.dev/mcp"
-    "https://agent-trace-mcp.enforce.dev/mcp"
+    placeholder.build_mcp_url
+    placeholder.agent_trace_mcp_url
   ];
-  stageEnvironment = "chainops.dev";
-  stageMcpAudiences = [ "https://agent-trace-mcp.${stageEnvironment}/mcp" ];
-  stageAudiences = [ "https://console-api.${stageEnvironment}" ] ++ stageMcpAudiences;
+  stageMcpAudiences = [ placeholder.agent_trace_mcp_stage_url ];
+  stageAudiences = [ "https://console-api.${placeholder.stage_environment}" ] ++ stageMcpAudiences;
+  joinAudiences = lib.concatStringsSep " ";
 
-  flagsFor = audiences: lib.concatMapStringsSep " " (audience: "--audience=${audience}") audiences;
-  productionFlags = flagsFor (productionAudiences ++ mcpAudiences);
-  stageFlags = flagsFor stageAudiences;
-  mcpFlags = flagsFor (mcpAudiences ++ stageMcpAudiences);
-
-  mkEnvironmentConfig =
-    environment:
-    pkgs.writeText "chainctl-${environment}.yaml" ''
-      default:
-          skip-version-check: true
-          social-login: google-oauth2
-          use-refresh-token: true
-      platform:
-          api: https://console-api.${environment}
-          audience: https://console-api.${environment}
-          console: https://console.${environment}
-          issuer: https://issuer.${environment}
-    '';
-  stageConfigFile = mkEnvironmentConfig stageEnvironment;
-  stageConfig = "${config.xdg.configHome}/chainctl/stage-${stageEnvironment}.yaml";
+  # Every command below sources this file and exports its variables.
+  loadTokensEnv = ''
+    set -a
+    # shellcheck source=/dev/null
+    . ${lib.escapeShellArg chainguardPaths.tokensEnv}
+    set +a
+  '';
 
   githubCredentialSync = import ../../../development/github/credential-sync.nix {
     inherit config lib pkgs;
@@ -58,9 +50,10 @@ let
       pkgs.chainctl
       pkgs.python3
     ];
-    text = ''
+    text = loadTokensEnv + ''
       export CHAINGUARD_DEFAULT_SKIP_AUTO_LOGIN=true
-      exec python3 "${./mcp-tokens.py}" ${mcpFlags} "$@"
+      read -r -a audiences <<<"$MINT_MCP_AUDIENCES"
+      exec python3 "${./mcp-tokens.py}" "''${audiences[@]/#/--audience=}" "$@"
     '';
   };
 
@@ -95,13 +88,8 @@ let
       pkgs.jq
     ]
     ++ lib.optional (host.is.linux && host.is.workstation) sessionEnv;
-    text = ''
-      export MINT_PROD_AUDIENCES=${
-        lib.escapeShellArg (lib.concatStringsSep " " (productionAudiences ++ mcpAudiences))
-      }
-      export MINT_STAGE_AUDIENCES=${lib.escapeShellArg (lib.concatStringsSep " " stageAudiences)}
+    text = loadTokensEnv + ''
       export MINT_MCP_TOKENS=${lib.escapeShellArg (lib.getExe mcpTokens)}
-      export MINT_STAGE_ENV=${lib.escapeShellArg stageEnvironment}
       export MINT_LOGIN_BROWSER=${lib.escapeShellArg (lib.getExe loginBrowser)}
       export MINT_GH_CREDENTIAL_SYNC=${lib.escapeShellArg (lib.getExe githubCredentialSync.package)}
       export MINT_GH_MISSING_SCOPES=${lib.escapeShellArg githubCredentialSync.missingScopesFile}
@@ -114,42 +102,51 @@ let
   productionRefresh = pkgs.writeShellApplication {
     name = "chainctl-auth-refresh-private";
     runtimeInputs = [ pkgs.chainctl ];
-    text = ''
+    text = loadTokensEnv + ''
       export CHAINGUARD_DEFAULT_SKIP_AUTO_LOGIN=true
-      exec chainctl auth login --refresh-only ${productionFlags} </dev/null
+      read -r -a audiences <<<"$MINT_PROD_AUDIENCES"
+      exec chainctl auth login --refresh-only "''${audiences[@]/#/--audience=}" </dev/null
     '';
   };
-  mkEnvironmentRefresh =
-    {
-      name,
-      configPath,
-      configFile,
-      audienceFlags,
-    }:
-    pkgs.writeShellApplication {
-      inherit name;
-      runtimeInputs = [
-        pkgs.chainctl
-        pkgs.coreutils
-      ];
-      text = ''
-        install -Dm600 ${configFile} ${configPath}
-        export CHAINGUARD_DEFAULT_SKIP_AUTO_LOGIN=true
-        exec chainctl --config ${configPath} auth login --refresh-only ${audienceFlags} </dev/null
-      '';
-    };
-  stageRefresh = mkEnvironmentRefresh {
+  # The staging config names the staging environment, so it is written at
+  # runtime from the sops-rendered environment, like mint-tokens does.
+  stageRefresh = pkgs.writeShellApplication {
     name = "chainctl-auth-refresh-stage-private";
-    configPath = stageConfig;
-    configFile = stageConfigFile;
-    audienceFlags = stageFlags;
+    runtimeInputs = [
+      pkgs.chainctl
+      pkgs.coreutils
+    ];
+    text = loadTokensEnv + ''
+      config_dir=${lib.escapeShellArg "${config.xdg.configHome}/chainctl"}
+      stage_config="$config_dir/stage-$MINT_STAGE_ENV.yaml"
+      install -d -m700 "$config_dir"
+      umask 077
+      cat >"$stage_config" <<EOF
+      default:
+          skip-version-check: true
+          social-login: google-oauth2
+          use-refresh-token: true
+      platform:
+          api: https://console-api.$MINT_STAGE_ENV
+          audience: https://console-api.$MINT_STAGE_ENV
+          console: https://console.$MINT_STAGE_ENV
+          issuer: https://issuer.$MINT_STAGE_ENV
+      EOF
+      export CHAINGUARD_DEFAULT_SKIP_AUTO_LOGIN=true
+      read -r -a audiences <<<"$MINT_STAGE_AUDIENCES"
+      exec chainctl --config "$stage_config" auth login --refresh-only "''${audiences[@]/#/--audience=}" </dev/null
+    '';
   };
   refreshServices = [
     "chainctl-auth-refresh.service"
     "chainctl-auth-refresh-stage.service"
   ];
   mkRefreshService = description: package: {
-    Unit.Description = description;
+    Unit = {
+      Description = description;
+      Wants = [ "sops-nix.service" ];
+      After = [ "sops-nix.service" ];
+    };
     Service = {
       Type = "simple";
       ExecStart = lib.getExe package;
@@ -162,14 +159,24 @@ in
 lib.mkIf enabled {
   home.packages = [ mintTokens ];
 
+  sops.templates."chainguard-tokens.env" = {
+    path = chainguardPaths.tokensEnv;
+    content = ''
+      MINT_STAGE_ENV=${placeholder.stage_environment}
+      MINT_PROD_AUDIENCES="${joinAudiences (productionAudiences ++ mcpAudiences)}"
+      MINT_STAGE_AUDIENCES="${joinAudiences stageAudiences}"
+      MINT_MCP_AUDIENCES="${joinAudiences (mcpAudiences ++ stageMcpAudiences)}"
+    '';
+  };
+
   systemd.user.services = lib.mkIf host.is.linux {
     chainctl-auth-refresh = mkRefreshService "Refresh production chainctl auth tokens" productionRefresh;
     chainctl-auth-refresh-stage = mkRefreshService "Refresh staging chainctl auth tokens" stageRefresh;
     mcp-tokens = {
       Unit = {
         Description = "Copy Chainguard MCP tokens into Claude Code";
-        Wants = refreshServices;
-        After = refreshServices;
+        Wants = refreshServices ++ [ "sops-nix.service" ];
+        After = refreshServices ++ [ "sops-nix.service" ];
       };
       Service = {
         Type = "oneshot";

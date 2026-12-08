@@ -27,10 +27,18 @@ let
   # that already defines these six at project scope, and a second definition at
   # user scope would collide on the same names. Claude Code keeps the project
   # entries, and mcp-tokens keeps their tokens fresh.
-  chainguardServer = url: {
+  #
+  # Each entry names its server, and the proxy reads the URL from a map that
+  # sops-nix renders, so internal endpoints stay out of this public repository.
+  chainguardPaths = import ../../development/chainguard/paths.nix { inherit config; };
+  chainguardServer = name: {
     transport = "stdio";
     command = "${pkgs.cg-mcp-proxy}/bin/cg-mcp-proxy";
-    args = [ url ];
+    args = [
+      "--endpoints"
+      chainguardPaths.mcpEndpoints
+      name
+    ];
     consumers = {
       claudeCode.enabled = false;
       # pi-mcp-adapter defaults every server to a lazy lifecycle and only
@@ -226,14 +234,14 @@ rec {
         };
       }
   // lib.optionalAttrs isWorkHost (
-    lib.mapAttrs (_: chainguardServer) {
-      cg-apk = "https://apk.cgr.dev/mcp";
-      cg-oci = "https://cgr.dev/mcp";
-      cg-versions = "https://versions.cgr.dev/mcp";
-      cg-build-logs = "https://build-mcp.enforce.dev/mcp";
-      agent-trace-mcp = "https://agent-trace-mcp.enforce.dev/mcp";
-      agent-trace-mcp-stage = "https://agent-trace-mcp.chainops.dev/mcp";
-    }
+    lib.genAttrs [
+      "cg-apk"
+      "cg-oci"
+      "cg-versions"
+      "cg-build-logs"
+      "agent-trace-mcp"
+      "agent-trace-mcp-stage"
+    ] chainguardServer
   );
 
   # ---------------------------------------------------------------------------

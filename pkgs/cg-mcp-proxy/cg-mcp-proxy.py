@@ -231,7 +231,16 @@ def handle(raw: str, forwarder: Forwarder, writer: Writer) -> None:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    _ = parser.add_argument("url", help="MCP endpoint, for example https://cgr.dev/mcp")
+    _ = parser.add_argument(
+        "server",
+        help="MCP endpoint URL, or a server name when --endpoints is given",
+    )
+    _ = parser.add_argument(
+        "--endpoints",
+        default=None,
+        metavar="FILE",
+        help="JSON map of server names to MCP endpoint URLs",
+    )
     _ = parser.add_argument(
         "--audience",
         default=None,
@@ -239,7 +248,18 @@ def main(argv: list[str]) -> int:
         help="token audience, defaulting to the endpoint URL",
     )
     arguments = parser.parse_args(argv)
-    url = cast(str, arguments.url)
+    server = cast(str, arguments.server)
+    endpoints = cast("str | None", arguments.endpoints)
+    url = server
+    if endpoints is not None:
+        # The map keeps endpoint URLs out of every client configuration.
+        try:
+            with open(endpoints) as stream:
+                urls = cast(dict[str, str], json.load(stream))
+            url = urls[server]
+        except (OSError, ValueError, KeyError) as error:
+            print(f"cg-mcp-proxy: no URL for {server} in {endpoints}: {error}", file=sys.stderr)
+            return 2
     audience = cast("str | None", arguments.audience) or url
 
     minter = Minter(audience)
