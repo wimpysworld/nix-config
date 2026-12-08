@@ -6,8 +6,8 @@ The local adaptation uses the same licence. `provenance.json` records the origin
 ## Pinned source
 
 - Repository: [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance).
-- Release: v1.0.3, commit `9eb7c28`, dated 2026-11-30.
-- Skill version: `2026_11_26-0b45137d`.
+- Release: v1.0.4, commit `583b65a`, dated 2026-12-07.
+- Skill version: `2026_12_03-43a3eefc`.
 
 ## Source map
 

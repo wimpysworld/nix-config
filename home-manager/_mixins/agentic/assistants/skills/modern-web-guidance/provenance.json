@@ -1,11 +1,11 @@
 [
   {
     "repository": "GoogleChrome/modern-web-guidance",
-    "release": "v1.0.3",
-    "commit": "9eb7c28",
+    "release": "v1.0.4",
+    "commit": "583b65a",
     "source_path": "skills/modern-web-guidance/SKILL.md",
-    "sha256": "5c22f24b1d786f49f335606f7fcaa8dbb1fad73b15cc8f919e050601709ad1f9",
-    "bytes": 8890,
+    "sha256": "a7d4ef83cd43097ba2f79da609c1c608602802b1a9d53ac49d7f656e09d42b91",
+    "bytes": 8956,
     "local_destinations": [
       "SKILL.md",
       "header.toml"
@@ -14,8 +14,8 @@
   },
   {
     "repository": "GoogleChrome/modern-web-guidance",
-    "release": "v1.0.3",
-    "commit": "9eb7c28",
+    "release": "v1.0.4",
+    "commit": "583b65a",
     "source_path": "LICENSE",
     "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "bytes": 11358,

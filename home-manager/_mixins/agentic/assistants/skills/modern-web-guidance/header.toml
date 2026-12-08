@@ -5,8 +5,8 @@ license = "Apache-2.0"
 
 [common.metadata]
 upstream = "https://github.com/GoogleChrome/modern-web-guidance"
-version = "1.0.3"
-revision = "9eb7c28"
+version = "1.0.4"
+revision = "583b65a"
 source = "skills/modern-web-guidance/SKILL.md"
 provenance = "references/provenance.md and provenance.json"
 local-changes = "Calls the packaged modern-web-guidance binary instead of npx. Removed the npx, pnpx, offline and permission section, the telemetry-only --skill-version flag, and the attribution instruction. Added precedence with the project design system and web-interface-guidelines."

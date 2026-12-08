@@ -4,7 +4,7 @@ Search and retrieve standardized modern web best practices at the **start** of i
 
 The project's framework and design system come first. This skill supplies platform implementation patterns, and `web-interface-guidelines` remains the review standard.
 
-Adapted from Google's `modern-web-guidance` skill, release 1.0.3. See [provenance and local changes](references/provenance.md) for the source and the licence.
+Adapted from Google's `modern-web-guidance` skill, release 1.0.4. See [provenance and local changes](references/provenance.md) for the source and the licence.
 
 ## Primary Workflow
 
@@ -21,7 +21,7 @@ modern-web-guidance search "<query>"
 
 > **Note**: Returns `[{ "id", "description" }, ...]`. Judge results by their `description` fields:
 > - **Match found**: Call `retrieve` directly—do not also run `list`.
-> - **Weak or empty results**: If `search` returns `[]` or unrelated descriptions, **rephrase `search` once** using the concrete HTML/CSS/UI component noun or synonym (e.g., `dialog`, `modal`, `popover`, `table`, `form`) before falling back to `list` (or use `list` once for broad UI audits).
+> - **Weak or empty results**: If `search` returns `[]` or unrelated descriptions, **rephrase `search` once** using the concrete HTML/CSS/UI component noun or synonym (e.g., `dialog`, `modal`, `popover`, `table`, `form`) before falling back to `list --categories` to see categories, then `list -c <name>` for a slice (or use `list` once for broad UI audits).
 > - **Topic not covered**: If no `description` matches after rephrasing, proceed without retrieving unrelated guides.
 
 ### Step 2. Retrieve Best Practices
