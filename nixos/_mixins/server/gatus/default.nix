@@ -184,19 +184,26 @@ let
       ];
     };
   # The summary refreshes every 10 minutes. The route answers 503 while a
-  # drive fails its health check.
+  # drive fails its health check. The backup check already alerts on disk
+  # space, so only hosts without one check it here.
   smartHealth =
     node:
+    let
+      checkSpace = !lib.elem node backupHosts;
+    in
     tailnetService {
       name = "Disks (${node})";
-      about = "A drive failed its S.M.A.R.T. health check, or the summary is older than 30m";
+      about =
+        "A drive failed its S.M.A.R.T. health check, or the summary is older than 30m"
+        + lib.optionalString checkSpace ", or a disk is over 90% full";
       group = "Storage";
       url = "https://${node}.${tailNet}/smart-health";
       conditions = [
         "[STATUS] == 200"
         "[BODY].ok == true"
         "[BODY].age_minutes < 30"
-      ];
+      ]
+      ++ lib.optional checkSpace "[BODY].max_disk_percent < 90";
     };
   llamaSwap =
     node:
