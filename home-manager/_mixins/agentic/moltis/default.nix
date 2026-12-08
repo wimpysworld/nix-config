@@ -1400,14 +1400,16 @@ in
     };
 
     githubCompanion = {
+      # The GitHub companion is paused on every host. While it is off, these
+      # stop: Dependabot and bot pull request handling, the 6-hour and weekly
+      # sweeps, Linear sync and `@mention` wake-ups, release tagging, community
+      # pull request automation, and the operator digest. Moltis chat and the
+      # Matrix companion keep working. To resume, restore the previous default:
+      #   moltisEnabled && noughtyLib.isHost [ "skrye" "zannah" "traya" ]
+      # Then review the `heartbeat.enabled` comment in this file and the
+      # companion assertions in `lib/tests/moltis-tools.nix`.
       enable = lib.mkEnableOption "the Moltis GitHub notification and security companion" // {
-        default =
-          moltisEnabled
-          && noughtyLib.isHost [
-            "skrye"
-            "zannah"
-            "traya"
-          ];
+        default = false;
       };
       pollIntervalMinutes = lib.mkOption {
         type = lib.types.ints.positive;
@@ -1802,7 +1804,12 @@ in
         };
 
         heartbeat = {
-          enabled = !config.agentic.moltis.githubCompanion.enable;
+          # The internal heartbeat runs `HEARTBEAT.md`, which is the GitHub
+          # maintenance prompt: sweeps, Dependabot merges, and security alert
+          # fixes. It was the fallback for a disabled GitHub companion, so it
+          # stays off while the companion is paused. To restore the fallback,
+          # set this to `!config.agentic.moltis.githubCompanion.enable`.
+          enabled = false;
           every = "360m";
           model = githubUpdateModel;
           sandbox_enabled = false;

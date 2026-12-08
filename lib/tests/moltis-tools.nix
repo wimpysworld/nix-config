@@ -11,11 +11,19 @@ let
     "zannah"
     "traya"
   ];
+  # The GitHub companion is paused, so its option defaults to false. Check its
+  # dormant wiring with the companion turned on, so that resuming it stays a
+  # one-line change. `checkHost` asserts that the real configuration has it off.
+  companionHome =
+    host:
+    homeConfigurations."martin@${host}".extendModules {
+      modules = [ { agentic.moltis.githubCompanion.enable = true; } ];
+    };
   # Expose the nested script without building or running either launcher.
   launcherScripts =
     host:
     let
-      home = homeConfigurations."martin@${host}";
+      home = companionHome host;
       module = import ../../home-manager/_mixins/agentic/moltis {
         inherit (home) config;
         pkgs = home.pkgs // {
@@ -82,7 +90,7 @@ let
   launcherFixtures = map (
     host:
     let
-      c = homeConfigurations."martin@${host}".config;
+      c = (companionHome host).config;
     in
     {
       inherit host;
@@ -139,7 +147,7 @@ let
   checkRestartInputs =
     host:
     let
-      home = homeConfigurations."martin@${host}";
+      home = companionHome host;
       c = home.config;
       restartState =
         config:
@@ -211,8 +219,9 @@ let
   checkHost =
     host:
     let
-      home = homeConfigurations."martin@${host}";
+      home = companionHome host;
       c = home.config;
+      deployed = homeConfigurations."martin@${host}".config;
       disabled =
         (home.extendModules {
           modules = [ { noughty.host.tags = lib.mkForce (lib.remove "moltis" c.noughty.host.tags); } ];
@@ -426,7 +435,11 @@ let
       ];
     assert context.mainModel == expectedMainModel;
     assert c.agentic.moltis.matrix.enable;
-    assert c.agentic.moltis.githubCompanion.enable;
+    # The paused companion must not start, and the internal heartbeat must not
+    # take over the GitHub maintenance in its place.
+    assert !deployed.agentic.moltis.githubCompanion.enable;
+    assert deployed.agentic.moltis.matrix.enable;
+    assert deployed.agentic.moltis.settings.heartbeat.enabled == false;
     assert settings.heartbeat.enabled == false;
     assert settings.heartbeat.every == "360m";
     assert lib.hasInfix "/bin/moltis-matrix-companion &" scripts.inner;
