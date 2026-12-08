@@ -359,14 +359,4 @@ lib.mkIf (noughtyLib.hostHasTag "borgbackup") {
 
   systemd.services.borgverify-media = mkCheckService "media" true;
   systemd.timers.borgverify-media = mkCheckTimer "media" "Sun *-*-1..7 05:00:00";
-
-  # Send a Telegram message when a backup job or a check fails.
-  noughty.notify.telegram.units = [
-    "borgbackup-job-data"
-    "borgbackup-job-media"
-    "borgcheck-data"
-    "borgcheck-media"
-    "borgverify-data"
-    "borgverify-media"
-  ];
 }

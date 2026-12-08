@@ -229,12 +229,4 @@ in
           ]
         );
   };
-
-  # Send a Telegram message when SnapRAID cannot sync or scrub the array,
-  # and when a SATA link times out or resets.
-  noughty.notify.telegram.ataErrors = true;
-  noughty.notify.telegram.units = [
-    "snapraid-scrub"
-    "snapraid-sync"
-  ];
 }

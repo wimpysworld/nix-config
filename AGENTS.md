@@ -142,7 +142,7 @@ Gatus on vader and atrius sends the alerts, Homepage on revan is the at-a-glance
 - Edit the shared host lists, not their consumers. `lib/backup-hosts.nix`, `lib/snapraid-hosts.nix`, `lib/smart-hosts.nix`, `lib/beszel.nix`, and `lib/syncthing-network.nix` drive Gatus and Homepage together. The backup and SnapRAID modules assert that every host they run on is listed, and the SMART status module asserts that every listed host runs smartd.
 - Serve status data as JSON on the host's tailnet name with a Caddy `handle /<name>-status` route behind the `@notTailscale` 403 guard, because the public interface also accepts that name. Gatus conditions cannot compute a time difference, so a `/<name>-health` route adds the age with a Caddy template.
 - Keep the Homepage catch-all route last with `lib.mkAfter`, because Caddy never sorts a path route past it and a later status route then returns Homepage's 404.
-- Send every alert to the one Telegram chat, through the Gatus `alerting.custom` provider or `noughty.notify.telegram` (`units` and `ataErrors`). Keep Beszel alerts off, because they live in its database, not in Nix.
+- Send every alert to the one Telegram chat, through the Gatus `alerting.custom` provider or `notify-telegram`. Every host except laptops and ISO images sends a message when any system service fails and when the kernel logs disk, filesystem or out-of-memory errors, so a new service needs no alert wiring. Keep Beszel alerts off, because they live in its database, not in Nix.
 - Prove an observability change by evaluating the `toplevel.drvPath` of revan for Homepage, vader and atrius for Gatus, and vader for the Beszel hub.
 
 ## Cloudflare

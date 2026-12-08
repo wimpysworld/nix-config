@@ -5,17 +5,19 @@
   ...
 }:
 let
-  cfg = config.noughty.notify.telegram;
   inherit (config.noughty) host;
   hasSmartd = config.services.smartd.enable;
+  # Laptops suspend and roam, so their failed units and kernel errors would
+  # send noise. They still send smartd warnings.
+  watchHost = !host.is.laptop && !host.is.iso;
   notifyTelegram = pkgs.writeShellApplication {
     name = "notify-telegram";
     runtimeInputs = [ pkgs.curl ];
     runtimeEnv.NOTIFY_TELEGRAM_ENV = config.sops.secrets.notify-telegram-env.path;
     text = builtins.readFile ./notify-telegram.sh;
   };
-  ataErrorCheck = pkgs.writeShellApplication {
-    name = "ata-error-check";
+  kernelErrorCheck = pkgs.writeShellApplication {
+    name = "kernel-error-check";
     runtimeInputs = with pkgs; [
       coreutils
       gnugrep
@@ -24,8 +26,18 @@ let
       util-linux
       notifyTelegram
     ];
-    text = builtins.readFile ./ata-error-check.sh;
+    text = builtins.readFile ./kernel-error-check.sh;
   };
+  # A top-level drop-in applies to every system service. The drop-in with the
+  # same name for notify-telegram@ replaces it there, so a failed message
+  # cannot trigger another one.
+  onFailureDropIn = pkgs.runCommand "notify-telegram-on-failure" { } ''
+    mkdir -p "$out/lib/systemd/system/service.d" "$out/lib/systemd/system/notify-telegram@.service.d"
+    printf '[Unit]\nOnFailure=notify-telegram@%%N.service\n' \
+      > "$out/lib/systemd/system/service.d/10-notify-telegram.conf"
+    printf '[Unit]\nOnFailure=\n' \
+      > "$out/lib/systemd/system/notify-telegram@.service.d/10-notify-telegram.conf"
+  '';
   # smartd runs its mailer as `mailer -i <recipient>` with an email on stdin,
   # and sets SMARTD_SUBJECT and SMARTD_FULLMESSAGE, so the message comes from
   # those variables.
@@ -44,20 +56,7 @@ let
   };
 in
 {
-  options.noughty.notify.telegram.ataErrors =
-    lib.mkEnableOption "a Telegram message when the kernel logs SATA link timeouts or resets";
-
-  options.noughty.notify.telegram.units = lib.mkOption {
-    type = lib.types.listOf lib.types.str;
-    default = [ ];
-    example = [ "snapraid-sync" ];
-    description = ''
-      systemd services, without the .service suffix, that send a Telegram
-      message to the Gatus chat when they fail.
-    '';
-  };
-
-  config = lib.mkIf (cfg.units != [ ] || hasSmartd || cfg.ataErrors) {
+  config = lib.mkIf (watchHost || hasSmartd) {
     environment.systemPackages = [ notifyTelegram ];
 
     # The Gatus environment file already holds the bot token and chat ID.
@@ -75,10 +74,14 @@ in
       mailer = lib.getExe smartdTelegram;
     };
 
+    # Every system service that fails sends a message, so a new service needs
+    # no extra wiring.
+    systemd.packages = lib.optional watchHost onFailureDropIn;
+
     # Check the kernel log every 10 minutes, so a flapping link sends at most
     # one message in each interval.
-    systemd.timers.ata-error-check = lib.mkIf cfg.ataErrors {
-      description = "Check the kernel log for SATA link errors";
+    systemd.timers.kernel-error-check = lib.mkIf watchHost {
+      description = "Check the kernel log for disk, filesystem and memory errors";
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnCalendar = "*:0/10";
@@ -87,11 +90,11 @@ in
     };
 
     systemd.services = {
-      ata-error-check = lib.mkIf cfg.ataErrors {
-        description = "Report SATA link errors to Telegram";
+      kernel-error-check = lib.mkIf watchHost {
+        description = "Report disk, filesystem and memory errors to Telegram";
         serviceConfig = {
-          ExecStart = lib.getExe ataErrorCheck;
-          StateDirectory = "ata-error-check";
+          ExecStart = lib.getExe kernelErrorCheck;
+          StateDirectory = "kernel-error-check";
           Type = "oneshot";
         };
       };
@@ -103,9 +106,6 @@ in
           ExecStart = ''${lib.getExe notifyTelegram} "🔴 %i failed on ${host.name}. Check: journalctl -u %i -n 50"'';
         };
       };
-    }
-    // lib.genAttrs cfg.units (_: {
-      unitConfig.OnFailure = [ "notify-telegram@%N.service" ];
-    });
+    };
   };
 }
