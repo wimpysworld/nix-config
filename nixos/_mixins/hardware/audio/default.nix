@@ -45,6 +45,11 @@ lib.mkIf (host.is.workstation && !host.is.iso) {
             # The ALSA buffer keeps the PipeWire defaults. If clicks or xruns
             # remain, escalate one step at a time: set api.alsa.headroom = 256,
             # then api.alsa.period-size = 512, then select the pro-audio profile.
+            #
+            # SplitPCM is off. WirePlumber 0.5.19 deadlocks at startup while it
+            # builds the in-process loopbacks for the split HiFi nodes, which
+            # stalls every audio client. Without SplitPCM, UCM still exposes
+            # Mic1, Mic2, Line1 and Line2 as separate nodes.
             monitor.alsa.rules = [
               {
                 matches = [
@@ -55,6 +60,7 @@ lib.mkIf (host.is.workstation && !host.is.iso) {
                 actions = {
                   update-props = {
                     device.profile = "HiFi"
+                    api.alsa.split-enable = false
                   }
                 }
               }
@@ -63,11 +69,6 @@ lib.mkIf (host.is.workstation && !host.is.iso) {
                   # The HiFi sinks and sources.
                   {
                     node.name = "~^alsa_(input|output)[.]usb-Solid_State_Logic_SSL_2_?-00[.]"
-                  }
-                  # The hidden hardware nodes behind the split HiFi nodes.
-                  {
-                    node.name = "~^alsa_(input|output)[.]hw_"
-                    api.alsa.card.name = "~^SSL 2[+]?$"
                   }
                 ]
                 actions = {
