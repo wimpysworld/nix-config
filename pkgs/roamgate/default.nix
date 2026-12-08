@@ -17,13 +17,13 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "roamgate";
-  version = "0.8.15";
+  version = "0.8.17";
 
   src = fetchFromGitHub {
     owner = "powerfooI";
     repo = "roamgate";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-ykHEPAiyO4gsxUGqs/o3yd/NgHzxip3lAISMYLkhK+8=";
+    hash = "sha256-ihrq+dC2+yXAPmxjJeetDx/qD/9NTorI6DvpQFeSjog=";
   };
 
   # nixpkgs has no Bun dependency fetcher. This fixed-output derivation runs
@@ -69,7 +69,7 @@ stdenv.mkDerivation (finalAttrs: {
     # A fixed-output derivation must not reference store paths.
     dontFixup = true;
 
-    outputHash = "sha256-Qsg1Eq6oAMt2m7zCvL9f307VurLPf7Ym3hmUjPh65kA=";
+    outputHash = "sha256-iNkQM0EhnmtAYrobR9QV+Ir0mBW8RzKBuKXPZZNZ6a4=";
     outputHashAlgo = "sha256";
     outputHashMode = "recursive";
   };
