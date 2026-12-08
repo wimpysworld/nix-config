@@ -13,8 +13,9 @@ dir="${SMART_STATUS_DIR}"
 filesystems=$({ df --local --output=target,fstype,pcent \
   -x tmpfs -x devtmpfs -x efivarfs -x squashfs -x overlay -x ramfs || true; } |
   tail -n +2 |
-  jq -R -s --argjson exclude "${SMART_DISK_EXCLUDES}" '
+  jq -R -s --arg exclude "${SMART_DISK_EXCLUDES}" '
     split("\n") | map(select(length > 0) | capture("^(?<mount>.+?)\\s+(?<type>\\S+)\\s+(?<used>[0-9]+)%$"))
+    | ($exclude | split(":")) as $exclude
     | map(select((.type | startswith("fuse") | not) and (.mount as $m | $exclude | index($m) | not)))
     | map({(.mount): (.used | tonumber)}) | add // {}')
 

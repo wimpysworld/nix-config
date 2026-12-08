@@ -19,7 +19,8 @@ let
       SMART_STATUS_DIR = statusDir;
       # SnapRAID parity disks fill up by design, so the disk check leaves
       # them out.
-      SMART_DISK_EXCLUDES = builtins.toJSON (map dirOf config.services.snapraid.parityFiles);
+      # Colon-separated, because shellcheck rejects quotes in the variable.
+      SMART_DISK_EXCLUDES = lib.concatMapStringsSep ":" dirOf config.services.snapraid.parityFiles;
     };
     text = builtins.readFile ./smart-status.sh;
   };
