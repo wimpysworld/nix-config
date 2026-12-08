@@ -1,8 +1,6 @@
 {
   directAddresses = {
-    bane = [ "100.108.29.3" ];
     felkor = [ "100.127.175.66" ];
-    ravi = [ "100.96.157.127" ];
     revan = [
       "100.100.244.109"
       "10.10.10.10"
@@ -16,17 +14,11 @@
   };
 
   devices = {
-    bane = {
-      id = "X7K3SCU-7KN62YR-NKAZQHW-V2JYRXP-JXGNXFO-QPPPPHX-3MQTO6B-XIK72Q3";
-    };
     felkor = {
       id = "7E5FVLT-FHN6W2E-4FJI65X-DXV4PGJ-LSFGLRX-YIUTMHG-DBEKSLB-IWY2VQO";
     };
     skrye = {
       id = "L6J7UDJ-O3WXU6L-HV5ANLQ-ADJJZP6-CFMU6G4-ZKRXUYB-3OWXI5A-TRBMGQ7";
-    };
-    ravi = {
-      id = "2TAIMFO-3IWBNDB-NLWY65H-YRNOQZS-G4X7SY7-IRAZRLB-Z2HGNBR-T6DWFQE";
     };
     revan = {
       id = "AVBGEWD-VDVP7JE-T5MHZAG-CZVDIFZ-2F37L7T-IBY4ZIM-O5OOLN3-JV3ZDQA";
@@ -55,9 +47,7 @@
       maxConflicts = 10;
       path = "~/Crypt";
       devices = [
-        "bane"
         "felkor"
-        "ravi"
         "revan"
         "shaa"
         "skrye"

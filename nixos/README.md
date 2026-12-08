@@ -33,7 +33,7 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 | ReFrame noVNC | skrye, zannah | `reframe` | `https://<host>.<tailnet>/novnc` | None | Not needed |
 | Moltis shadow eval | skrye, zannah | `moltis` | `https://<host>.<tailnet>/shadow-eval/` | Local | Not needed |
 | Flood and Transmission | skrye | none | `:9091` | Downloads | Not needed |
-| Syncthing | Workstations and servers | Home Manager | `https://<host>.<tailnet>/syncthing/` | Synced folders | The other devices |
+| Syncthing | Devices in `home-manager/_mixins/filesync/syncthing-devices.nix` | Home Manager | `https://<host>.<tailnet>/syncthing/` | Synced folders | The other devices |
 
 ## Hosts
 
