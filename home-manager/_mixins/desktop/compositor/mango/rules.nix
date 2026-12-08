@@ -7,6 +7,9 @@ let
     field: pattern: width: height:
     "is_floating:1,width:${toString width},height:${toString height},${field}:${pattern}";
   opaqueBy = field: pattern: "focused_opacity:1.0,unfocused_opacity:1.0,${field}:${pattern}";
+  benchSized =
+    width: height:
+    "is_floating:1,width:${toString width},height:${toString height},focused_opacity:1.0,unfocused_opacity:1.0,no_border:1,no_shadow:1,no_blur:1,no_radius:1,no_animation:1,app_id:^nyala\\.bench\\.r${toString width}x${toString height}$";
   layerAnimations =
     name: open: close:
     "layer_name:^${name}$,animation_type_open:${open},animation_type_close:${close}";
@@ -47,6 +50,12 @@ in
         (opaqueBy "title" "UNIGINE Engine")
         (opaqueBy "title" "Steam Big Picture Mode")
         (opaqueBy "title" "^QEMU")
+
+        # Nyala live benchmark windows at fixed pixel surfaces with no compositor effects.
+        (benchSized 1280 720)
+        (benchSized 1920 1200)
+        (benchSized 2560 1440)
+        (benchSized 3440 1440)
       ];
       layer_rule = [
         (layerAnimations "launcher" "zoom" "fade")
