@@ -465,7 +465,8 @@ iso:
     @chown "${USER}": "${HOME}/Quickemu/nihilus/nixos.iso"
     @chmod 644 "${HOME}/Quickemu/nihilus/nixos.iso"
 
-# Nix Garbage Collection
+# Nix Garbage Collection. The nh wrapper in overlays/default.nix adds
+# --no-direnv, so project dev shells survive.
 gc:
     @echo "Garbage 󰩹 Collection"
     nh clean all --keep 5

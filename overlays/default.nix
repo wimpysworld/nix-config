@@ -218,6 +218,40 @@ in
       # timeout. nixpkgs has no cached build, so skip the tests until it does.
       syncthingtray = prev.syncthingtray.overrideAttrs { doCheck = false; };
 
+      # nh clean also deletes the GC roots that nix-direnv keeps in each
+      # project's .direnv, so the next garbage collection removes every dev
+      # shell. Always pass --no-direnv to the clean subcommands. This covers the
+      # Home Manager and NixOS clean services, the dev shell and `just gc`.
+      # Plain `nix store gc` and `nix-collect-garbage` never delete GC roots.
+      nh =
+        let
+          nhUnwrapped = prev.nh;
+          nhExe = prev.lib.getExe nhUnwrapped;
+          wrapper = prev.writeShellApplication {
+            name = "nh";
+            text = ''
+              if [[ "''${1:-}" == clean ]]; then
+                case "''${2:-}" in
+                  all | user | profile)
+                    exec ${nhExe} clean "$2" --no-direnv "''${@:3}"
+                    ;;
+                esac
+              fi
+              exec ${nhExe} "$@"
+            '';
+          };
+        in
+        # The wrapper comes first, so its bin/nh replaces the real one, while
+        # the shell completions and man pages still come from nh.
+        prev.symlinkJoin {
+          inherit (nhUnwrapped) pname version meta;
+          paths = [
+            wrapper
+            nhUnwrapped
+          ];
+          passthru.unwrapped = nhUnwrapped;
+        };
+
       # Override rofi-unwrapped to remove desktop entries (this is where they come from!)
       rofi-unwrapped = prev.rofi-unwrapped.overrideAttrs (oldAttrs: {
         postInstall = (oldAttrs.postInstall or "") + ''
