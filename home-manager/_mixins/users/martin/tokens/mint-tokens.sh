@@ -17,7 +17,7 @@ Sheets, and Slides. Gmail and Calendar access are not requested.
 One gcloud login repairs user credentials, ADC, and missing Drive consent.
 With --headless, gcloud login uses --no-launch-browser.
 The Chainguard development environment is skipped unless MINT_DEV_ENV names
-one, for example MINT_DEV_ENV=wimpress.guardenv.dev mint-tokens.
+one, for example MINT_DEV_ENV=<name>.<domain> mint-tokens.
 A failed Chainguard development login is reported and does not stop the run.
 The GitHub step logs in or refreshes only when the gh token lacks a required
 scope, or with --force. It never logs in while the keyring is locked. With
