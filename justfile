@@ -536,7 +536,7 @@ switch-home username=current_username hostname=current_hostname: token-check
     echo "Home Manager  Switching: {{ username }}@{{ hostname }}"
     result_directory=$(mktemp -d)
     trap 'rm -rf "${result_directory}"' EXIT
-    nh home switch . --configuration "{{ username }}@{{ hostname }}" --backup-extension {{ backup_ext }} --show-activation-logs --out-link "${result_directory}/result"
+    nh home switch . --configuration "{{ username }}@{{ hostname }}" --backup-extension {{ backup_ext }} --out-link "${result_directory}/result"
     just check-home-generation "${result_directory}/result"
 
 # Check that the last Home Manager activation recorded its generation gcroot
