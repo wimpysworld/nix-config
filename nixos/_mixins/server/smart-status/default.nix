@@ -15,12 +15,18 @@ let
       jq
       smartmontools
     ];
-    runtimeEnv.SMART_STATUS_DIR = statusDir;
+    runtimeEnv = {
+      SMART_STATUS_DIR = statusDir;
+      # SnapRAID parity disks fill up by design, so the disk check leaves
+      # them out.
+      # Colon-separated, because shellcheck rejects quotes in the variable.
+      SMART_DISK_EXCLUDES = lib.concatMapStringsSep ":" dirOf config.services.snapraid.parityFiles;
+    };
     text = builtins.readFile ./smart-status.sh;
   };
   # A summary without a timestamp comes from the empty seed, before the first
   # run, so it counts as not ok.
-  healthTemplate = ''{{ $s := readFile "status.json" | fromJson }}{{ $out := dict "ok" false "age_minutes" 0 }}{{ if $s.updated }}{{ $_ := set $out "ok" (eq $s.healthy $s.disks) }}{{ $_ := set $out "age_minutes" (div (sub now.Unix (toDate "2006-01-02T15:04:05Z07:00" $s.updated).Unix) 60) }}{{ end }}{{ $out | toJson }}'';
+  healthTemplate = ''{{ $s := readFile "status.json" | fromJson }}{{ $out := dict "ok" false "age_minutes" 0 "max_disk_percent" 0 }}{{ if $s.updated }}{{ $_ := set $out "ok" (eq $s.healthy $s.disks) }}{{ $_ := set $out "max_disk_percent" $s.max_disk_percent }}{{ $_ := set $out "age_minutes" (div (sub now.Unix (toDate "2006-01-02T15:04:05Z07:00" $s.updated).Unix) 60) }}{{ end }}{{ $out | toJson }}'';
 in
 lib.mkIf (lib.elem host.name smartHosts) {
   assertions = [
