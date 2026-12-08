@@ -473,16 +473,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1796656908,
-        "narHash": "sha256-Hlnymm5vCDyPA4yjsqugKKiAr6SD4Gb1gOR2eSL/EqE=",
+        "lastModified": 1795489740,
+        "narHash": "sha256-yvbCDA6pjN8y+Ft8HpZxR180aigTHVuZfUbIEWGMsLo=",
         "owner": "cjpais",
         "repo": "Handy",
-        "rev": "bd77b22ee33231114da09aff91b37810b9d0e955",
+        "rev": "a822741f9c697b6f6a00c557e4817bf59ae70867",
         "type": "github"
       },
       "original": {
         "owner": "cjpais",
-        "ref": "v0.10.3",
+        "ref": "v0.10.2",
         "repo": "Handy",
         "type": "github"
       }
