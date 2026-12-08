@@ -8,8 +8,7 @@
 }:
 let
   inherit (config.noughty) host;
-  blenderEnabled =
-    host.is.workstation && (noughtyLib.hostHasTag "gamedev" || noughtyLib.hostHasTag "cg");
+  blenderEnabled = host.is.workstation && noughtyLib.hostHasTag "gamedev";
   blenderConfigHome =
     if host.is.darwin then
       "${config.home.homeDirectory}/Library/Application Support/Blender"
@@ -54,7 +53,7 @@ in
 
   home.packages =
     with pkgs;
-    lib.optionals host.is.workstation [
+    lib.optionals (host.is.workstation && !noughtyLib.hostHasTag "cg") [
       audacity
     ]
     ++
