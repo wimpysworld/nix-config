@@ -462,6 +462,36 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               href = "https://${node}.${tailNet}:13443";
               description = "Moltis agent on ${node}";
               siteMonitor = "https://${node}.${tailNet}:13443/health";
+              # Moltis sums its stored 30-second samples, so these 24-hour
+              # totals survive a restart. Each request reads about 2,900
+              # samples, so the widget refreshes once a minute.
+              widget = {
+                type = "customapi";
+                url = "https://${node}.${tailNet}:13443/api/metrics/insights?days=1";
+                refreshInterval = 60000;
+                mappings = [
+                  {
+                    field = "completions";
+                    label = "Completions";
+                    format = "number";
+                  }
+                  {
+                    field = "input_tokens";
+                    label = "Tokens in";
+                    format = "number";
+                  }
+                  {
+                    field = "output_tokens";
+                    label = "Tokens out";
+                    format = "number";
+                  }
+                  {
+                    field = "tool_executions";
+                    label = "Tool calls";
+                    format = "number";
+                  }
+                ];
+              };
             };
           }) moltisHosts);
         }
