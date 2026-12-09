@@ -366,6 +366,7 @@ let
   ]
   ++ map moltis [
     "skrye"
+    "traya"
     "zannah"
   ]
   ++ [

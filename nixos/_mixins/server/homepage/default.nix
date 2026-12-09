@@ -92,8 +92,8 @@ let
   tailnetHosts = lib.attrNames (lib.filterAttrs isNixOSTailnetHost registry);
   syncthingHosts = lib.filter (node: builtins.hasAttr node syncDefs.devices) tailnetHosts;
   roamgateHosts = hostsWithTag "roamgate";
-  # Caddy offers Moltis to the tailnet only on NixOS hosts.
-  moltisHosts = lib.filter (node: lib.elem node tailnetHosts) (hostsWithTag "moltis");
+  # Caddy on NixOS and Tailscale Serve on Darwin offer Moltis to the tailnet.
+  moltisHosts = hostsWithTag "moltis";
   roamgateTunnelIds = {
     skrye = "070f7266-acd1-445c-9128-90ebda04a95e";
     zannah = "2fc365ae-359c-46fa-9f02-301946b8db15";

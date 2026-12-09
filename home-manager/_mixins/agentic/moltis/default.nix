@@ -1375,6 +1375,22 @@ in
         ''
       );
 
+      # nix-darwin has no Caddy module, so the Tailscale app offers Moltis to
+      # the tailnet. Tailscale keeps the Serve setting in its own state, and
+      # this step reapplies it. The timeout stops activation from waiting when
+      # the app is not running or the tailnet has not approved Serve.
+      home.activation.moltisTailscaleServe = lib.mkIf host.is.darwin (
+        lib.hm.dag.entryAfter [ "restartMoltis" ] ''
+          tailscaleCli=/Applications/Tailscale.app/Contents/MacOS/Tailscale
+          if [[ ! -x "$tailscaleCli" ]]; then
+            echo "Moltis: the Tailscale app is not installed, so Serve is not set." >&2
+          elif ! run ${pkgs.coreutils}/bin/timeout 20 "$tailscaleCli" serve --bg \
+            --https=13443 https+insecure://127.0.0.1:13131 >/dev/null; then
+            echo "Moltis: Tailscale Serve failed. Start the Tailscale app and run activation again." >&2
+          fi
+        ''
+      );
+
       xdg.stateFile."moltis/.keep" = lib.mkIf host.is.darwin { text = ""; };
       launchd.agents = lib.mkIf host.is.darwin {
         llama-swap = {
@@ -1481,11 +1497,12 @@ in
           bind = "127.0.0.1";
         };
 
-        # Run without a password on the Linux hosts. Moltis binds to
-        # loopback, and Caddy offers it to the tailnet only, on port 13443.
-        # Moltis reads this value only when it creates its database, so an
-        # existing host needs `moltis auth reset-password` once.
-        auth.disabled = !isTraya;
+        # Run without a password. Moltis binds to loopback, and the tailnet
+        # reaches it on port 13443 only, through Caddy on Linux and Tailscale
+        # Serve on Darwin. Moltis reads this value only when it creates its
+        # database, so an existing host needs `moltis auth reset-password`
+        # once.
+        auth.disabled = true;
 
         identity = {
           name = agentName;
