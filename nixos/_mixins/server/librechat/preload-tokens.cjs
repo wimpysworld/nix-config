@@ -59,7 +59,6 @@ function patchApiModule(exported) {
     'gemini-4-neon': 1048576,
     'gemini-4-carbon': 1048576,
     'gemini-4-hydrogen': 1048576,
-    'gpt-6-terra': 1050000,
     'gpt-6.1-terra': 1050000,
   };
   for (const bucket of ['openAI', 'agents', 'custom', 'google', 'azureOpenAI']) {
