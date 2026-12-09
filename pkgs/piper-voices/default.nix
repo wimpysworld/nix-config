@@ -20,6 +20,18 @@ let
       onnxHash = "sha256-CjCWaJMiBedigB8e/Cc2zUsBIDKWIq32K+CeVjOdMzA=";
       jsonHash = "sha256-wPDRJOWJXADnwDs13MgofzGaaZijZbGC3rXI51LujB4=";
     }
+    {
+      name = "en_GB-alba-medium";
+      path = "en/en_GB/alba/medium/en_GB-alba-medium";
+      onnxHash = "sha256-QBNpxKgdCf3YbDLFyGRECBHb3MZkZs3i1k9xM6Zq0Ds=";
+      jsonHash = "sha256-qpZaLwLsztYywmlOH8crv/bWXyZfq1Z8qUWRjHPdifQ=";
+    }
+    {
+      name = "en_GB-jenny_dioco-medium";
+      path = "en/en_GB/jenny_dioco/medium/en_GB-jenny_dioco-medium";
+      onnxHash = "sha256-RpxjDSCeE53TkqZr9KveSrhjkKAmnB5HtOXXzoFSawE=";
+      jsonHash = "sha256-qaepOjF8mjy2Vj436wV9+e8JwGGIqKQ0Gw/LWMulTdQ=";
+    }
   ];
 
   installVoice =
