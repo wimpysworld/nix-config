@@ -93,6 +93,15 @@ in
         buildInputs = (oldAttrs.buildInputs or [ ]) ++ [ prev.oniguruma ];
       });
 
+      # Backport https://github.com/NixOS/nixpkgs/pull/596744 so udev can load
+      # md_mod and assemble arrays at boot. Remove once it reaches nixos-26.11.
+      mdadm4 = prev.mdadm4.overrideAttrs (oldAttrs: {
+        postPatch = oldAttrs.postPatch + ''
+          substituteInPlace util.c \
+            --replace-fail '"modprobe md_mod"' '"${prev.lib.getExe' prev.kmod "modprobe"} md_mod"'
+        '';
+      });
+
       herdr = inputs.llm-agents.packages.${final.stdenv.hostPlatform.system}.herdr;
       herdr-app = inputs.llm-agents.packages.${final.stdenv.hostPlatform.system}.herdr-app;
 

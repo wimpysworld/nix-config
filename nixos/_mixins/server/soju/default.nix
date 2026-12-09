@@ -241,6 +241,20 @@ lib.mkIf (noughtyLib.hostHasTag "irc-bouncer") {
 
   systemd.tmpfiles.rules = [ "d ${sojuStatusDir} 0755 root root" ];
 
+  systemd.services.soju = lib.mkIf config.services.tailscale.enable {
+    after = [ "tailscaled.service" ];
+    wants = [ "tailscaled.service" ];
+    serviceConfig = {
+      # The Tailscale address can be ready before MagicDNS resolves the listener.
+      ExecStartPre = [
+        "${lib.getExe config.services.tailscale.package} wait --timeout=15s"
+        "${lib.getExe' pkgs.coreutils "timeout"} 5s ${lib.getExe' pkgs.glibc.getent "getent"} ahosts ${tailnetHost}"
+      ];
+      # Leave time for MagicDNS to recover without exhausting the start limit.
+      RestartSec = "5s";
+    };
+  };
+
   systemd.timers.soju-status = {
     description = "Refresh the Soju state for Homepage";
     wantedBy = [ "timers.target" ];
