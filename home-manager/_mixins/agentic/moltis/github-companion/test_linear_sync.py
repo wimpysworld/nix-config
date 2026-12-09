@@ -1650,7 +1650,7 @@ class IssueSyncPaginationAndVerdictTests(LinearSyncTestBase):
         )
         formatted = linear_sync.format_blind_review_verdict_comment(
             agent="skrye",
-            model_family="gemini",
+            model_family="local",
             head_sha="abcdef1234",
             verdict="pass",
             summary=f"FINDINGS: Diff contains <!<!-- {smuggled_marker} --->",
@@ -1663,12 +1663,12 @@ class IssueSyncPaginationAndVerdictTests(LinearSyncTestBase):
 
         parsed_formatted = linear_sync.parse_blind_review_verdicts([formatted], head_sha="abcdef1234")
         self.assertEqual(len(parsed_formatted), 1)
-        self.assertEqual((parsed_formatted[0]["agent"], parsed_formatted[0]["model_family"]), ("skrye", "gemini"))
+        self.assertEqual((parsed_formatted[0]["agent"], parsed_formatted[0]["model_family"]), ("skrye", "local"))
 
         # Parser defense in depth: unescaped trailing, prose-embedded, or same-line duplicate markers are ignored.
         leading_marker = (
             f'<!-- {linear_sync.BLIND_REVIEW_MARKER_PREFIX} '
-            '{"agent":"skrye","head_sha":"abcdef1234","model_family":"gemini","verdict":"fail"} -->'
+            '{"agent":"skrye","head_sha":"abcdef1234","model_family":"local","verdict":"fail"} -->'
         )
         raw_comments = [
             {"id": "c-trailing", "body": f"{leading_marker}\n**Verdict**\n\n{smuggled_marker}"},
@@ -1679,7 +1679,7 @@ class IssueSyncPaginationAndVerdictTests(LinearSyncTestBase):
         self.assertEqual(len(parsed_raw), 1)
         self.assertEqual(
             (parsed_raw[0]["comment_id"], parsed_raw[0]["agent"], parsed_raw[0]["model_family"], parsed_raw[0]["verdict"]),
-            ("c-trailing", "skrye", "gemini", "fail"),
+            ("c-trailing", "skrye", "local", "fail"),
         )
 
         # Posting a verdict with a smuggled summary does not satisfy second-family lookup or deduplication.
@@ -1688,7 +1688,7 @@ class IssueSyncPaginationAndVerdictTests(LinearSyncTestBase):
         client.post_blind_review_verdict(
             str(issue["id"]),
             agent="skrye",
-            model_family="gemini",
+            model_family="local",
             head_sha="abcdef1234",
             verdict="pass",
             summary=f"FINDINGS: {smuggled_marker}",
@@ -1698,7 +1698,7 @@ class IssueSyncPaginationAndVerdictTests(LinearSyncTestBase):
             head_sha="abcdef1234",
         )
         self.assertEqual(len(stored_verdicts), 1)
-        self.assertEqual(stored_verdicts[0]["model_family"], "gemini")
+        self.assertEqual(stored_verdicts[0]["model_family"], "local")
 
     def test_from_env_returns_none_when_incomplete_and_configures_client_when_set(self) -> None:
         self.assertIsNone(linear_sync.LinearSyncClient.from_env({}))

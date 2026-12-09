@@ -7353,7 +7353,7 @@ def resolve_runtime_config(args: argparse.Namespace) -> dict:
             main_model = (
                 "openai-codex::gpt-6.2-astra"
                 if agent_name == "traya"
-                else "gemini::gemini-4-neon"
+                else "custom-llama-swap"
             )
         else:
             raise ValueError("mainModel is required")

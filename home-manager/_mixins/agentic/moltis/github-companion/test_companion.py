@@ -26,8 +26,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import companion
-import shadow_eval
-import shadow_report
 
 
 class MockMatrixAndRpcHandler(http.server.BaseHTTPRequestHandler):
@@ -8371,8 +8369,8 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
             return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"state": "open"}), stderr="")
 
         linear_stub = StubLinearSyncClient()
-        gemini_secret_finding = "GEMINI_PRIVATE_FINDING_918273"
-        gemini_polish = "Tighten docstring wording in src/config.py"
+        local_secret_finding = "LOCAL_PRIVATE_FINDING_918273"
+        local_polish = "Tighten docstring wording in src/config.py"
         traya_polish = "Add trailing newline in tests/test_config.py"
 
         def skrye_reply(meta: dict[str, str], _params: dict) -> str:
@@ -8382,8 +8380,8 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
                 if num == pr_success:
                     return (
                         "BLIND_REVIEW_VERDICT: PASS\n"
-                        f"FINDINGS: {gemini_secret_finding}\n"
-                        f"POLISH: {gemini_polish}"
+                        f"FINDINGS: {local_secret_finding}\n"
+                        f"POLISH: {local_polish}"
                     )
                 return "BLIND_REVIEW_VERDICT: PASS\nFINDINGS: Documentation change is accurate.\nPOLISH: none"
             if kind == "community_pr_lane_a_merge":
@@ -8392,7 +8390,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
                 if num == pr_success:
                     return (
                         f"🏁 {url} - fix: handle empty config path\n\n"
-                        f"🤲🏻 {url} - {gemini_polish}"
+                        f"🤲🏻 {url} - {local_polish}"
                     )
                 return f"🏁 {url} - docs: clarify quickstart flags"
             return "HEARTBEAT_OK"
@@ -8417,7 +8415,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
             rpc_reply_fn=traya_reply,
         )
 
-        # 1) Skrye cycle 1: links both Lane A PRs in Linear (In Review), runs blind reviews, posts Gemini verdicts, sends 0 Telegram pings
+        # 1) Skrye cycle 1: links both Lane A PRs in Linear (In Review), runs blind reviews, posts local verdicts, sends 0 Telegram pings
         t0 = self._utc_ms(2026, 4, 1, 10, 0)
         res_s1 = skrye_runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t0)
         self.assertEqual(len(skrye_rpc), 2)
@@ -8436,21 +8434,21 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
             linear_stub.list_issue_comments(lin_success_id), head_sha="sha_lane_a_success"
         )
         self.assertEqual(len(verdicts_s1), 1)
-        self.assertEqual((verdicts_s1[0]["agent"], verdicts_s1[0]["model_family"], verdicts_s1[0]["verdict"]), ("skrye", "gemini", "pass"))
+        self.assertEqual((verdicts_s1[0]["agent"], verdicts_s1[0]["model_family"], verdicts_s1[0]["verdict"]), ("skrye", "local", "pass"))
 
         # Verify StubLinearSyncClient.post_blind_review_verdict idempotency on duplicate (agent, model_family, head_sha, verdict)
         comment_count_before = len(linear_stub.comments_by_issue[lin_success_id])
         linear_stub.post_blind_review_verdict(
             lin_success_id,
             agent="skrye",
-            model_family="gemini",
+            model_family="local",
             head_sha="sha_lane_a_success",
             verdict="PASS",
             summary="duplicate attempt",
         )
         self.assertEqual(len(linear_stub.comments_by_issue[lin_success_id]), comment_count_before)
 
-        # 2) Traya cycle 1: runs blind review with ZERO Gemini verdict/comment text in prompt, posts GPT PASS, sends 0 Telegram pings
+        # 2) Traya cycle 1: runs blind review with ZERO local verdict/comment text in prompt, posts GPT PASS, sends 0 Telegram pings
         t_traya = self._utc_ms(2026, 4, 1, 10, 10)
         res_t1 = traya_runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t_traya)
         self.assertEqual(len(res_t1["traya_blind_reviews"]), 2)
@@ -8458,8 +8456,8 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         for traya_call in traya_rpc:
             prompt_text = str(traya_call["message"])
             self.assertEqual(traya_call["meta"]["dispatch_kind"], "community_pr_blind_review")  # type: ignore[index]
-            self.assertNotIn(gemini_secret_finding, prompt_text)
-            self.assertNotIn(gemini_polish, prompt_text)
+            self.assertNotIn(local_secret_finding, prompt_text)
+            self.assertNotIn(local_polish, prompt_text)
             self.assertNotIn(companion.linear_sync.BLIND_REVIEW_MARKER_PREFIX, prompt_text)
             self.assertNotIn("Blind review verdict", prompt_text)
             self.assertNotIn("lane_a_polish_notes", prompt_text)
@@ -8470,7 +8468,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         )
         self.assertEqual(len(verdicts_after_traya), 2)
         self.assertEqual({(v["agent"], v["model_family"], v["verdict"]) for v in verdicts_after_traya}, {
-            ("skrye", "gemini", "pass"),
+            ("skrye", "local", "pass"),
             ("traya", "gpt", "pass"),
         })
 
@@ -8495,7 +8493,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         self.assertEqual(merge_call_success["meta"]["dispatch_kind"], "community_pr_lane_a_merge")  # type: ignore[index]
         self.assertEqual(
             merge_call_success["meta"].get("lane_a_polish_notes"),  # type: ignore[union-attr]
-            f"{gemini_polish}; {traya_polish}",
+            f"{local_polish}; {traya_polish}",
         )
         self.assertEqual(merge_call_none["meta"]["dispatch_kind"], "community_pr_lane_a_merge")  # type: ignore[index]
         self.assertNotIn("lane_a_polish_notes", merge_call_none["meta"])  # type: ignore[operator]
@@ -8506,7 +8504,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         self.assertEqual(
             self.httpd.telegram_requests[0]["body"]["text"],
             f"🏁 https://github.com/{repo}/pull/{pr_success} - fix: handle empty config path\n\n"
-            f"🤲🏻 https://github.com/{repo}/pull/{pr_success} - {gemini_polish}",
+            f"🤲🏻 https://github.com/{repo}/pull/{pr_success} - {local_polish}",
         )
         self.assertEqual(
             self.httpd.telegram_requests[1]["body"]["text"],
@@ -8548,11 +8546,11 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
             ("ready-to-merge", "All checks green."),
         )
 
-        # 2) Single-side Gemini FAIL and Gemini PASS + traya FAIL disagreement escalation
+        # 2) Single-side local FAIL and local PASS + traya FAIL disagreement escalation
         repo = "wimpysworld/tailor"
-        pr_disagree, pr_gemini_fail = self._owned_numbers(repo, "skrye", 2, kind="pr", start=340)
+        pr_disagree, pr_local_fail = self._owned_numbers(repo, "skrye", 2, kind="pr", start=340)
         disagree_title = "fix: lock retry backoff"
-        gemini_fail_title = "fix: parse user flags"
+        local_fail_title = "fix: parse user flags"
         current_nodes: list[dict[str, object]] = [
             self._graphql_pr_node(
                 repo,
@@ -8566,8 +8564,8 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
             ),
             self._graphql_pr_node(
                 repo,
-                pr_gemini_fail,
-                title=gemini_fail_title,
+                pr_local_fail,
+                title=local_fail_title,
                 head_sha="sha_gfail_v1",
                 ci_state="SUCCESS",
                 additions=15,
@@ -8612,12 +8610,12 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
             rpc_reply_fn=traya_reply,
         )
 
-        # Skrye cycle 1: pr_disagree posts PASS (stays In Review, 0 pings); pr_gemini_fail posts FAIL (immediately escalates + 1 ping)
+        # Skrye cycle 1: pr_disagree posts PASS (stays In Review, 0 pings); pr_local_fail posts FAIL (immediately escalates + 1 ping)
         t0 = self._utc_ms(2026, 4, 1, 10, 0)
         res_s1 = skrye_runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t0)
         self.assertEqual(len(skrye_rpc), 2)
         disagree_key = companion.make_pr_key(repo, pr_disagree)
-        gfail_key = companion.make_pr_key(repo, pr_gemini_fail)
+        gfail_key = companion.make_pr_key(repo, pr_local_fail)
         lin_disagree_id = str((skrye_store.get_thread_state(disagree_key) or {}).get("linear_issue_id") or "")
         lin_gfail_id = str((skrye_store.get_thread_state(gfail_key) or {}).get("linear_issue_id") or "")
         lin_disagree_url = str(linear_stub.issues[lin_disagree_id]["url"])
@@ -8630,7 +8628,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         self.assertEqual(len(self.httpd.telegram_requests), 1)
         self.assertEqual(
             self.httpd.telegram_requests[0]["body"]["text"],
-            f"🧑‍⚖️ {lin_gfail_url} - {repo}#{pr_gemini_fail}: {gemini_fail_title}",
+            f"🧑‍⚖️ {lin_gfail_url} - {repo}#{pr_local_fail}: {local_fail_title}",
         )
         self.assertEqual((skrye_store.get_thread_state(gfail_key) or {}).get("decision_notified_sha"), "sha_gfail_v1")
         self.assertIsNone((skrye_store.get_thread_state(disagree_key) or {}).get("decision_notified_sha"))
@@ -8800,7 +8798,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         linear_stub.post_blind_review_verdict(
             str(lin_dual["id"]),
             agent="skrye",
-            model_family="gemini",
+            model_family="local",
             head_sha="sha_traya_done",
             verdict="PASS",
         )
@@ -9469,7 +9467,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
                 state="In Review",
             )
             linear_stub.post_blind_review_verdict(
-                str(lin["id"]), agent="skrye", model_family="gemini", head_sha=sha, verdict="PASS"
+                str(lin["id"]), agent="skrye", model_family="local", head_sha=sha, verdict="PASS"
             )
             linear_stub.post_blind_review_verdict(
                 str(lin["id"]), agent="traya", model_family="gpt", head_sha=sha, verdict="PASS"
@@ -9958,7 +9956,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
                 state="In Review",
             )
             linear_stub.post_blind_review_verdict(
-                str(lin["id"]), agent="skrye", model_family="gemini", head_sha=sha, verdict="PASS"
+                str(lin["id"]), agent="skrye", model_family="local", head_sha=sha, verdict="PASS"
             )
             linear_stub.post_blind_review_verdict(
                 str(lin["id"]), agent="traya", model_family="gpt", head_sha=sha, verdict="PASS"
@@ -10204,7 +10202,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         self.assertEqual(len(res1["needs_decision_notifications"]), 1)
         self.assertEqual(len(self.httpd.telegram_requests), 1)
 
-        # pr_lane_a_push transitioned to In Review without stale labels and posted Gemini PASS verdict for sha_la_v2
+        # pr_lane_a_push transitioned to In Review without stale labels and posted local PASS verdict for sha_la_v2
         la_labels = companion.extract_linear_issue_labels(linear_stub.issues[str(lin_lane_a["id"])])
         self.assertEqual(linear_stub.issues[str(lin_lane_a["id"])]["state"]["name"], "In Review")  # type: ignore[index]
         self.assertNotIn("ready-to-merge", la_labels)
@@ -10657,7 +10655,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         linear_stub.post_blind_review_verdict(
             str(lin_fail["id"]),
             agent="skrye",
-            model_family="gemini",
+            model_family="local",
             head_sha="sha_fail_v1",
             verdict="FAIL",
             summary="FINDINGS: Missing validation.",
@@ -10722,7 +10720,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
 
         # Cycle 1 (Skrye):
         # - pr_actionable_existing enters via actionable_prs (ci_green_after_approval), transitions Backlog -> In Review
-        #   and strips needs-decision + ready-to-merge, then runs Gemini blind review.
+        #   and strips needs-decision + ready-to-merge, then runs local blind review.
         # - pr_same_sha_green has CI=FAILURE -> enters Lane B -> lands in Backlog + needs-decision.
         # - pr_failed_verdict stays in Backlog + needs-decision (existing FAIL verdict prevents bounce).
         skrye_runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t0)
@@ -10741,7 +10739,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
         self.assertIn("needs-decision", companion.extract_linear_issue_labels(linear_stub.issues[str(lin_fail["id"])]))
 
         # Cycle 2 (Skrye, next 30-min slot): flaky CI on pr_same_sha_green turns SUCCESS on the SAME head_sha ->
-        # Backlog issue transitions to In Review without needs-decision/ready-to-merge and runs Gemini blind review.
+        # Backlog issue transitions to In Review without needs-decision/ready-to-merge and runs local blind review.
         open_nodes[1]["statusCheckRollup"] = {"state": "SUCCESS", "contexts": {"nodes": []}}
         t1 = self._utc_ms(2026, 4, 1, 10, 30)
         skrye_runner.run_cycle(run_sweeps_if_due=False, now_override_ms=t1)
@@ -10767,7 +10765,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
             )
             self.assertEqual(
                 {(v["agent"], v["model_family"], v["verdict"]) for v in verdicts},
-                {("skrye", "gemini", "pass"), ("traya", "gpt", "pass")},
+                {("skrye", "local", "pass"), ("traya", "gpt", "pass")},
             )
 
     def test_deferred_watermark_commit_retries_after_transient_linear_write_failures(self) -> None:
@@ -11673,7 +11671,7 @@ class LinearCommunityPullRequestsPipelineTests(GithubCompanionTestBase):
 
         with patch.dict(os.environ, {"MOLTIS_GITHUB_COMPANION_MAX_TASKS_PER_SLOT": "6"}, clear=False):
             res1 = runner.run_cycle(run_sweeps_if_due=False, now_override_ms=self._utc_ms(2026, 4, 8, 12, 0))
-        # Only pr_pass (after Gemini PASS) and pr_todo_safe (Todo -> team:review -> In Review, non-sensitive) are approved.
+        # Only pr_pass (after local PASS) and pr_todo_safe (Todo -> team:review -> In Review, non-sensitive) are approved.
         self.assertEqual(
             approved_cmds,
             [
@@ -12932,7 +12930,7 @@ class LinearOperatorGuidanceAndMentionWakeTests(GithubCompanionTestBase):
         linear_stub.post_blind_review_verdict(
             str(lin_pr_a["id"]),
             agent="skrye",
-            model_family="gemini",
+            model_family="local",
             head_sha="sha_consensus_1",
             verdict="pass",
             summary="Clean diff.",
@@ -15985,7 +15983,7 @@ class InReviewStatusLabelsAndAllowMergeTests(GithubCompanionTestBase):
         }
         self.assertTrue(companion.is_small_agent_pr_auto_merge_eligible(small_zannah))
 
-        # Rejections: M/L/XL sizes, sensitive paths, excluded repo, draft, operator guidance, external/non-Gemini authors, incomplete files.
+        # Rejections: M/L/XL sizes, sensitive paths, excluded repo, draft, operator guidance, external/non-local authors, incomplete files.
         self.assertFalse(companion.is_small_agent_pr_auto_merge_eligible({**base_xs, "additions": 151, "deletions": 0}))
         self.assertFalse(
             companion.is_small_agent_pr_auto_merge_eligible(
@@ -16419,7 +16417,7 @@ class InReviewStatusLabelsAndAllowMergeTests(GithubCompanionTestBase):
         self.assertEqual(len(small_comments), 1)
         self.assertEqual(
             str(small_comments[0]["body"]),
-            f"Dual-family consensus (Gemini + Traya) verified on {url_small} ({sha_v2[:12]}); "
+            f"Dual-family consensus (local + Traya) verified on {url_small} ({sha_v2[:12]}); "
             "removed `team:do-not-merge` for automated merge.",
         )
         self.assertIn((key_small, "small_agent_pr_hold_lifted"), [(a["pr_key"], a["action"]) for a in actions3])
@@ -17030,1086 +17028,6 @@ class UnifiedLlmRateControlsAndPriorityOrderTests(GithubCompanionTestBase):
         override_slept_ms = poller_override.wait_until_due(now_override_ms=persisted_next_ms - 150_000)
         self.assertEqual(override_chunks, [60.0, 60.0, 30.0])
         self.assertEqual(override_slept_ms, 150_000)
-
-
-class ShadowEvalIntegrationTests(GithubCompanionTestBase):
-    """Integration tests for shadow LLM snapshot capture, lock-free enqueue, fault isolation, and config/CLI wiring."""
-
-    def _make_snapshot_gh_client(
-        self,
-        *,
-        on_call: Callable[[list[str]], None] | None = None,
-    ) -> companion.GhApiSafeClient:
-        def fake_runner(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
-            self.gh_commands.append(list(cmd))
-            if on_call is not None:
-                on_call(list(cmd))
-            if cmd[0] == "gh-api-safe" and len(cmd) > 1 and cmd[1] == "graphql":
-                payload = {
-                    "data": {
-                        "repository": {
-                            "isArchived": False,
-                            "pullRequest": {
-                                "title": "build(deps): bump actions/checkout from 4 to 5",
-                                "url": "https://github.com/wimpysworld/wonkey/pull/99",
-                                "state": "OPEN",
-                                "isDraft": False,
-                                "author": {"__typename": "Bot", "login": "dependabot"},
-                                "headRefName": "dependabot/github_actions/actions/checkout-5",
-                                "headRefOid": "abcdef123456",
-                                "baseRefName": "main",
-                                "mergeable": "MERGEABLE",
-                                "mergeStateStatus": "CLEAN",
-                                "reviewDecision": "REVIEW_REQUIRED",
-                                "additions": 2,
-                                "deletions": 2,
-                                "changedFiles": 1,
-                                "labels": {"nodes": [{"name": "dependencies"}]},
-                                "commits": {
-                                    "nodes": [
-                                        {
-                                            "commit": {
-                                                "statusCheckRollup": {
-                                                    "state": "SUCCESS",
-                                                    "contexts": {
-                                                        "nodes": [
-                                                            {
-                                                                "__typename": "CheckRun",
-                                                                "name": "build",
-                                                                "status": "COMPLETED",
-                                                                "conclusion": "SUCCESS",
-                                                            }
-                                                        ]
-                                                    },
-                                                }
-                                            }
-                                        }
-                                    ]
-                                },
-                                "reviews": {"nodes": []},
-                                "reviewThreads": {"nodes": []},
-                            },
-                        }
-                    }
-                }
-                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
-            if cmd[0] == "gh" and len(cmd) > 2 and cmd[1] == "pr" and cmd[2] == "diff":
-                return subprocess.CompletedProcess(
-                    cmd,
-                    0,
-                    stdout="diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n-uses: actions/checkout@v4\n+uses: actions/checkout@v5\n",
-                    stderr="",
-                )
-            if cmd[0] == "gh-api-safe" and len(cmd) > 1 and "tailor-vendor-hash.yml" in cmd[1]:
-                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="HTTP 404 Not Found")
-            if cmd[0] == "gh-api-safe" and len(cmd) > 1 and "/dependabot/alerts" in cmd[1]:
-                return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
-            if cmd[0] == "gh-api-safe" and len(cmd) > 1 and "/actions/runs" in cmd[1]:
-                return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"workflow_runs": []}), stderr="")
-            return subprocess.CompletedProcess(cmd, 0, stdout="{}", stderr="")
-
-        return companion.GhApiSafeClient(runner=fake_runner)
-
-    def _install_merge_send_sync(
-        self,
-        *,
-        agent_name: str = "skrye",
-        timeline: list[str] | None = None,
-        reply_text: str = "🏁 https://github.com/wimpysworld/wonkey/pull/99 - Merged Dependabot update",
-        command: str = "gh-bot-merge https://github.com/wimpysworld/wonkey/pull/99",
-    ) -> None:
-        def handler(params: dict) -> dict:
-            if timeline is not None:
-                timeline.append("chat_send_sync")
-            msg = str(params.get("message") or "")
-            disp_id = [line.split(": ", 1)[1] for line in msg.splitlines() if line.startswith("dispatch_id: ")][0]
-            self.write_history(
-                companion.DEFAULT_GH_SESSION_KEY,
-                [
-                    {"role": "user", "dispatch_id": disp_id, "content": msg},
-                    {
-                        "role": "assistant",
-                        "tool_calls": [
-                            {
-                                "id": f"call-{disp_id}",
-                                "function": {
-                                    "name": "exec",
-                                    "arguments": json.dumps({"command": command}),
-                                },
-                            }
-                        ],
-                    },
-                    {"role": "assistant", "content": reply_text, "stop_reason": "end_turn"},
-                ],
-                agent_name=agent_name,
-            )
-            return {"ok": True, "result": {"text": reply_text}}
-
-        self.httpd.send_sync_handler = handler
-
-    def test_shadow_capture_and_enqueue_scoped_to_targeted_prs(self) -> None:
-        store = self.make_store("skrye")
-        rpc = companion.MoltisRpcClient(rpc_url=self.httpd.rpc_url)
-        summary_path = self.root / "reports" / "summary.json"
-        timeline: list[str] = []
-        llm_calls: list[dict[str, object]] = []
-
-        def fake_llm_caller(**kwargs: object) -> dict[str, object]:
-            timeline.append("shadow_llm")
-            llm_calls.append(dict(kwargs))
-            return {
-                "raw_content": json.dumps({
-                    "action": "approve_and_merge",
-                    "advisory_safe": True,
-                    "ci_cause": "none",
-                    "escalate": False,
-                    "reason": "Clean pull request with green CI.",
-                }),
-                "ttft_ms": 120,
-                "total_ms": 480,
-                "prompt_tokens": 350,
-                "completion_tokens": 45,
-            }
-
-        gh_client = self._make_snapshot_gh_client(
-            on_call=lambda cmd: timeline.append("capture_gh") if not timeline or timeline[-1] != "capture_gh" else None
-        )
-        worker = shadow_eval.ShadowEvalWorker(
-            state_dir=store.state_dir,
-            shadow_model="inkling-2-mini",
-            summary_path=summary_path,
-            synchronous=True,
-            llm_caller=fake_llm_caller,
-            now_ms_fn=self.clock,
-        )
-        self.addCleanup(worker.close)
-        self._install_merge_send_sync(agent_name="skrye", timeline=timeline)
-
-        coord = companion.LocalExecutionCoordinator(
-            state_store=store,
-            rpc_client=rpc,
-            data_dir=self.data_dir,
-            agent_name="skrye",
-            update_model="gemini::flash",
-            sweep_model="gemini::pro",
-            code_model="gemini::pro",
-            gh_client=gh_client,
-            shadow_worker=worker,
-            clock=self.clock,
-            sleeper=self.sleeper,
-        )
-
-        # 1) Targeted automated PR on update_model -> MUST capture BEFORE chat_send_sync and enqueue AFTER
-        res_auto = coord.execute_dispatch(
-            kind="targeted",
-            subject_kind="PullRequest",
-            is_automated_pr=True,
-            repo="wimpysworld/wonkey",
-            number=99,
-            head_sha="abcdef123456",
-            updated_at="2026-11-27T01:00:00Z",
-            trigger_reason="unrequested_pr",
-        )
-        self.assertTrue(res_auto["task_succeeded"])
-        self.assertEqual(timeline, ["capture_gh", "chat_send_sync", "shadow_llm"])
-        self.assertEqual(len(llm_calls), 1)
-        self.assertEqual(llm_calls[0]["model"], "inkling-2-mini")
-        self.assertEqual(worker.processed_count, 1)
-
-        # 2) Targeted human/peer PR on code_model -> MUST also shadow and record is_automated_pr=False
-        timeline.clear()
-        res_human = coord.execute_dispatch(
-            kind="targeted",
-            subject_kind="PullRequest",
-            is_automated_pr=False,
-            repo="wimpysworld/wonkey",
-            number=100,
-            head_sha="111111111111",
-            updated_at="2026-11-27T01:05:00Z",
-            trigger_reason="review_requested",
-        )
-        self.assertTrue(res_human["task_succeeded"])
-        self.assertEqual(timeline, ["capture_gh", "chat_send_sync", "shadow_llm"])
-        self.assertEqual(len(llm_calls), 2)
-        self.assertEqual(worker.processed_count, 2)
-
-        jsonl_path = store.state_dir / shadow_eval.SHADOW_EVAL_JSONL_FILENAME
-        records = [json.loads(line) for line in jsonl_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-        self.assertEqual(len(records), 2)
-        self.assertIs(records[0]["is_automated_pr"], True)
-        self.assertEqual(records[0]["gemini_model"], "gemini::flash")
-        self.assertEqual(records[0]["number"], 99)
-        self.assertIs(records[1]["is_automated_pr"], False)
-        self.assertEqual(records[1]["gemini_model"], "gemini::pro")
-        self.assertEqual(records[1]["number"], 100)
-
-        summary = json.loads(summary_path.read_text(encoding="utf-8"))
-        recent_by_num = {entry["number"]: entry for entry in summary["recent_runs"]}
-        self.assertIs(recent_by_num[99]["is_automated_pr"], True)
-        self.assertIs(recent_by_num[100]["is_automated_pr"], False)
-
-        # 3) Explicit model override, non-PR subjects, Linear turns, sweeps, and community_triage -> MUST NOT shadow
-        gh_calls_before = len(self.gh_commands)
-        for dispatch_kwargs in (
-            {
-                "kind": "targeted",
-                "subject_kind": "PullRequest",
-                "is_automated_pr": True,
-                "model": "gemini::manual-override",
-                "repo": "wimpysworld/wonkey",
-                "number": 101,
-                "head_sha": "222222222222",
-                "trigger_reason": "unrequested_pr",
-            },
-            {
-                "kind": "targeted",
-                "subject_kind": "Issue",
-                "is_automated_pr": False,
-                "repo": "wimpysworld/wonkey",
-                "number": 102,
-                "trigger_reason": "mention",
-            },
-            {
-                "kind": "targeted",
-                "subject_kind": "Discussion",
-                "is_automated_pr": False,
-                "repo": "wimpysworld/wonkey",
-                "number": 103,
-                "trigger_reason": "mention",
-            },
-            {
-                "kind": "targeted",
-                "is_automated_pr": False,
-                "repo": "wimpysworld/wonkey",
-                "number": 104,
-                "trigger_reason": "mention",
-            },
-            {
-                "kind": "linear_operator_comment",
-                "subject_kind": "PullRequest",
-                "is_automated_pr": False,
-                "repo": "wimpysworld/wonkey",
-                "number": 105,
-                "trigger_reason": "linear_operator_comment",
-                "linear_issue_id": "lin-105",
-            },
-            {
-                "kind": "linear_triage_research",
-                "subject_kind": "Issue",
-                "is_automated_pr": False,
-                "repo": "wimpysworld/wonkey",
-                "number": 106,
-                "trigger_reason": "linear_triage_research",
-                "linear_issue_id": "lin-106",
-            },
-            {
-                "kind": "linear_todo_implement",
-                "subject_kind": "Issue",
-                "is_automated_pr": False,
-                "repo": "wimpysworld/wonkey",
-                "number": 107,
-                "trigger_reason": "linear_todo_implement",
-                "linear_issue_id": "lin-107",
-            },
-            {"kind": "reconcile_sweep"},
-            {"kind": "weekly_sweep", "sweep_date": "2026-11-24"},
-            {
-                "kind": "community_triage",
-                "subject_kind": "PullRequest",
-                "repo": "wimpysworld/wonkey",
-                "number": 108,
-                "head_sha": "333333333333",
-                "trigger_reason": "community_triage",
-            },
-        ):
-            res = coord.execute_dispatch(**dispatch_kwargs)
-            self.assertTrue(res["task_succeeded"])
-
-        self.assertEqual(len(self.gh_commands), gh_calls_before)
-        self.assertEqual(len(llm_calls), 2)
-        self.assertEqual(worker.processed_count, 2)
-
-    def test_shadow_worker_runs_after_coordinator_lock_released(self) -> None:
-        store = self.make_store("zannah")
-        rpc = companion.MoltisRpcClient(rpc_url=self.httpd.rpc_url)
-        summary_path = self.root / "reports" / "zannah-summary.json"
-        lock_file = store.state_dir / companion.COORDINATOR_LOCK_FILENAME
-
-        lock_held_during_capture: list[bool] = []
-        lock_unlocked_during_shadow: list[bool] = []
-
-        def probe_coordinator_lock_held() -> bool:
-            fd = os.open(str(lock_file), os.O_RDWR | os.O_NOFOLLOW)
-            try:
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    return True
-                else:
-                    fcntl.flock(fd, fcntl.LOCK_UN)
-                    return False
-            finally:
-                os.close(fd)
-
-        def on_gh_call(_cmd: list[str]) -> None:
-            if not lock_held_during_capture:
-                lock_held_during_capture.append(probe_coordinator_lock_held())
-
-        def fake_llm_caller(**_kwargs: object) -> dict[str, object]:
-            # Non-blocking flock MUST succeed because coordinator.lock was released before enqueue.
-            lock_unlocked_during_shadow.append(not probe_coordinator_lock_held())
-            return {
-                "raw_content": json.dumps({
-                    "action": "approve_and_merge",
-                    "advisory_safe": True,
-                    "ci_cause": "none",
-                    "escalate": False,
-                    "reason": "Automated update verified clean.",
-                }),
-                "ttft_ms": 95,
-                "total_ms": 320,
-                "prompt_tokens": 300,
-                "completion_tokens": 40,
-            }
-
-        gh_client = self._make_snapshot_gh_client(on_call=on_gh_call)
-        worker = shadow_eval.ShadowEvalWorker(
-            state_dir=store.state_dir,
-            shadow_model="qwen3.8-27b",
-            summary_path=summary_path,
-            synchronous=False,
-            llm_caller=fake_llm_caller,
-            now_ms_fn=self.clock,
-        )
-        self.addCleanup(worker.close)
-        self._install_merge_send_sync(agent_name="zannah")
-
-        coord = companion.LocalExecutionCoordinator(
-            state_store=store,
-            rpc_client=rpc,
-            data_dir=self.data_dir,
-            agent_name="zannah",
-            update_model="gemini::flash",
-            sweep_model="gemini::pro",
-            code_model="gemini::pro",
-            gh_client=gh_client,
-            shadow_worker=worker,
-            clock=self.clock,
-            sleeper=self.sleeper,
-        )
-
-        res = coord.execute_dispatch(
-            kind="targeted",
-            subject_kind="PullRequest",
-            is_automated_pr=True,
-            repo="wimpysworld/wonkey",
-            number=99,
-            head_sha="abcdef123456",
-            updated_at="2026-11-27T01:05:00Z",
-            trigger_reason="unrequested_pr",
-        )
-        self.assertTrue(res["task_succeeded"])
-        self.assertTrue(worker.drain(timeout=5.0))
-        self.assertEqual(lock_held_during_capture, [True])
-        self.assertEqual(lock_unlocked_during_shadow, [True])
-
-        summary = json.loads(summary_path.read_text(encoding="utf-8"))
-        self.assertEqual(summary["agent"], "zannah")
-        self.assertEqual(summary["shadow_model"], "qwen3.8-27b")
-        self.assertEqual(summary["totals"]["total"], 1)
-        self.assertEqual(summary["totals"]["match"], 1)
-
-    def test_shadow_llm_failure_and_timeout_never_affect_dispatch_telegram_or_watermark(self) -> None:
-        store = self.make_store("skrye")
-        rpc = companion.MoltisRpcClient(rpc_url=self.httpd.rpc_url)
-        telegram = self.make_telegram_client()
-        summary_path = self.root / "reports" / "failure-summary.json"
-        gh_client = self._make_snapshot_gh_client()
-        self._install_merge_send_sync(agent_name="skrye")
-
-        errors_to_raise: list[Exception] = [
-            TimeoutError("llama-swap request timed out"),
-            RuntimeError("llama-swap connection refused"),
-        ]
-
-        def failing_llm_caller(**_kwargs: object) -> dict[str, object]:
-            raise errors_to_raise.pop(0)
-
-        worker = shadow_eval.ShadowEvalWorker(
-            state_dir=store.state_dir,
-            shadow_model="inkling-2-mini",
-            summary_path=summary_path,
-            synchronous=False,
-            llm_caller=failing_llm_caller,
-            now_ms_fn=self.clock,
-            logger=lambda _msg: None,
-        )
-        self.addCleanup(worker.close)
-
-        coord = companion.LocalExecutionCoordinator(
-            state_store=store,
-            rpc_client=rpc,
-            data_dir=self.data_dir,
-            agent_name="skrye",
-            update_model="gemini::flash",
-            sweep_model="gemini::pro",
-            code_model="gemini::pro",
-            telegram_client=telegram,
-            gh_client=gh_client,
-            shadow_worker=worker,
-            clock=self.clock,
-            sleeper=self.sleeper,
-        )
-
-        for idx, sha in enumerate(("sha_timeout_01", "sha_refused_02"), start=1):
-            pr_num = 190 + idx
-            res = coord.execute_dispatch(
-                kind="targeted",
-                subject_kind="PullRequest",
-                is_automated_pr=True,
-                repo="wimpysworld/wonkey",
-                number=pr_num,
-                head_sha=sha,
-                updated_at=f"2026-11-27T02:0{idx}:00Z",
-                trigger_reason="unrequested_pr",
-            )
-            self.assertEqual(res["status"], "completed")
-            self.assertTrue(res["task_succeeded"])
-            self.assertTrue(res["telegram_forwarded"])
-            wm = store.get_thread_state(f"wimpysworld/wonkey#{pr_num}")
-            assert wm is not None
-            self.assertEqual(wm["handled_head_sha"], sha)
-            self.assertEqual(wm["handled_updated_at"], f"2026-11-27T02:0{idx}:00Z")
-
-        self.assertTrue(worker.drain(timeout=5.0))
-        self.assertGreaterEqual(len(self.httpd.telegram_requests), 2)
-        summary = json.loads(summary_path.read_text(encoding="utf-8"))
-        self.assertEqual(summary["totals"]["total"], 2)
-        self.assertEqual(summary["totals"]["error"], 2)
-
-        # Even if capture_pr_snapshot or worker.enqueue raises unexpectedly, live dispatch still succeeds.
-        stderr_buf = io.StringIO()
-        with (
-            patch.object(shadow_eval, "capture_pr_snapshot", side_effect=RuntimeError("boom capture")),
-            contextlib.redirect_stderr(stderr_buf),
-        ):
-            res_cap_err = coord.execute_dispatch(
-                kind="targeted",
-                subject_kind="PullRequest",
-                is_automated_pr=True,
-                repo="wimpysworld/wonkey",
-                number=193,
-                head_sha="sha_capture_err_03",
-                updated_at="2026-11-27T02:03:00Z",
-                trigger_reason="unrequested_pr",
-            )
-        self.assertTrue(res_cap_err["task_succeeded"])
-        self.assertTrue(res_cap_err["telegram_forwarded"])
-        wm_cap = store.get_thread_state("wimpysworld/wonkey#193")
-        assert wm_cap is not None
-        self.assertEqual(wm_cap["handled_head_sha"], "sha_capture_err_03")
-        self.assertIn("capture warning", stderr_buf.getvalue())
-
-    def test_resolve_runtime_config_shadow_defaults_and_overrides(self) -> None:
-        shadow_env_keys = (
-            "MOLTIS_GITHUB_COMPANION_SHADOW_EVAL_ENABLED",
-            "MOLTIS_GITHUB_COMPANION_SHADOW_MODEL",
-            "MOLTIS_GITHUB_COMPANION_SHADOW_EVAL_MODEL",
-            "MOLTIS_GITHUB_COMPANION_SHADOW_API_URL",
-            "MOLTIS_GITHUB_COMPANION_SHADOW_EVAL_API_URL",
-            "MOLTIS_GITHUB_COMPANION_SHADOW_SUMMARY_PATH",
-            "MOLTIS_GITHUB_COMPANION_SHADOW_EVAL_SUMMARY_PATH",
-            "MOLTIS_GITHUB_COMPANION_SHADOW_TIMEOUT_SECS",
-            "MOLTIS_GITHUB_COMPANION_SHADOW_EVAL_TIMEOUT_SECS",
-        )
-        clean_env = {k: v for k, v in os.environ.items() if k not in shadow_env_keys}
-
-        with patch.dict(os.environ, clean_env, clear=True):
-            skrye_cfg = companion.resolve_runtime_config(companion.build_arg_parser().parse_args(["--agent-name", "skrye"]))
-            zannah_cfg = companion.resolve_runtime_config(companion.build_arg_parser().parse_args(["--agent-name", "zannah"]))
-            traya_cfg = companion.resolve_runtime_config(companion.build_arg_parser().parse_args(["--agent-name", "traya"]))
-
-            self.assertTrue(skrye_cfg["shadow_eval_enabled"])
-            self.assertEqual(skrye_cfg["shadow_model"], "inkling-2-mini")
-            self.assertEqual(skrye_cfg["shadow_api_url"], shadow_eval.DEFAULT_SHADOW_API_URL)
-            self.assertEqual(skrye_cfg["shadow_timeout_secs"], shadow_eval.DEFAULT_SHADOW_TIMEOUT_SECS)
-
-            self.assertTrue(zannah_cfg["shadow_eval_enabled"])
-            self.assertEqual(zannah_cfg["shadow_model"], "qwen3.8-27b")
-
-            self.assertFalse(traya_cfg["shadow_eval_enabled"])
-            self.assertEqual(traya_cfg["shadow_model"], "")
-
-            # CLI overrides work cleanly
-            cli_cfg = companion.resolve_runtime_config(
-                companion.build_arg_parser().parse_args([
-                    "--agent-name", "skrye",
-                    "--shadow-eval-enabled", "false",
-                    "--shadow-model", "custom-local-model",
-                    "--shadow-api-url", "http://127.0.0.1:9090/v1/chat/completions",
-                    "--shadow-summary-path", str(self.root / "custom-summary.json"),
-                    "--shadow-timeout-secs", "45",
-                    "--replay-shadow", str(self.root / "in.jsonl"),
-                    "--shadow-output", str(self.root / "out.jsonl"),
-                ])
-            )
-            self.assertFalse(cli_cfg["shadow_eval_enabled"])
-            self.assertEqual(cli_cfg["shadow_model"], "custom-local-model")
-            self.assertEqual(cli_cfg["shadow_api_url"], "http://127.0.0.1:9090/v1/chat/completions")
-            self.assertEqual(cli_cfg["shadow_summary_path"], self.root / "custom-summary.json")
-            self.assertEqual(cli_cfg["shadow_timeout_secs"], 45.0)
-            self.assertEqual(cli_cfg["replay_shadow"], str(self.root / "in.jsonl"))
-            self.assertEqual(cli_cfg["shadow_output"], str(self.root / "out.jsonl"))
-
-        # Companion env var names override defaults
-        with patch.dict(
-            os.environ,
-            {
-                **clean_env,
-                "MOLTIS_GITHUB_COMPANION_SHADOW_EVAL_ENABLED": "true",
-                "MOLTIS_GITHUB_COMPANION_SHADOW_MODEL": "qwen3.8-27b",
-                "MOLTIS_GITHUB_COMPANION_SHADOW_API_URL": "http://localhost:8081/v1/chat/completions",
-                "MOLTIS_GITHUB_COMPANION_SHADOW_SUMMARY_PATH": str(self.root / "env-summary.json"),
-                "MOLTIS_GITHUB_COMPANION_SHADOW_TIMEOUT_SECS": "75",
-            },
-            clear=True,
-        ):
-            traya_env_cfg = companion.resolve_runtime_config(
-                companion.build_arg_parser().parse_args(["--agent-name", "traya"])
-            )
-            self.assertTrue(traya_env_cfg["shadow_eval_enabled"])
-            self.assertEqual(traya_env_cfg["shadow_model"], "qwen3.8-27b")
-            self.assertEqual(traya_env_cfg["shadow_api_url"], "http://localhost:8081/v1/chat/completions")
-            self.assertEqual(traya_env_cfg["shadow_summary_path"], self.root / "env-summary.json")
-            self.assertEqual(traya_env_cfg["shadow_timeout_secs"], 75.0)
-
-    def test_cli_replay_shadow_mode_runs_without_agent_or_credentials(self) -> None:
-        in_dir = self.root / "replay-in"
-        in_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        in_jsonl = in_dir / "shadow-eval.jsonl"
-        out_jsonl = in_dir / "replayed.jsonl"
-        summary_path = self.root / "replay-summary.json"
-
-        source_rec = {
-            "schema_version": shadow_eval.SHADOW_SCHEMA_VERSION,
-            "timestamp_ms": 1_700_000_000_000,
-            "dispatch_id": "ghd-skrye-replay1",
-            "agent": "skrye",
-            "gemini_model": "gemini::flash",
-            "gemini_action": "approve_and_merge",
-            "gemini_commands": ["gh-bot-merge https://github.com/wimpysworld/wonkey/pull/99"],
-            "gemini_reply_excerpt": "Merged",
-            "snapshot": {
-                "schema_version": shadow_eval.SHADOW_SCHEMA_VERSION,
-                "agent": "skrye",
-                "repo": "wimpysworld/wonkey",
-                "number": 99,
-                "pr_url": "https://github.com/wimpysworld/wonkey/pull/99",
-                "head_sha": "abcdef123456",
-                "trigger_reason": "unrequested_pr",
-                "is_archived": False,
-                "pr": {
-                    "title": "build(deps): bump actions/checkout from 4 to 5",
-                    "url": "https://github.com/wimpysworld/wonkey/pull/99",
-                    "state": "OPEN",
-                    "is_draft": False,
-                    "author": "dependabot[bot]",
-                    "head_ref": "dependabot/github_actions/actions/checkout-5",
-                    "head_sha": "abcdef123456",
-                    "base_ref": "main",
-                    "mergeable": "MERGEABLE",
-                    "merge_state_status": "CLEAN",
-                    "review_decision": "REVIEW_REQUIRED",
-                    "additions": 2,
-                    "deletions": 2,
-                    "changed_files": 1,
-                    "labels": ["dependencies"],
-                    "ci_state": "SUCCESS",
-                    "status_checks": [],
-                    "reviews": [],
-                    "review_threads": [],
-                    "unresolved_thread_count": 0,
-                },
-                "diff": "",
-                "diff_truncated": False,
-                "diff_total_chars": 0,
-                "has_tailor_vendor_hash_workflow": False,
-                "dependabot_alerts": [],
-                "alerts_skipped_reason": None,
-                "workflow_runs": [],
-                "failed_run_logs": [],
-                "capture_errors": [],
-            },
-        }
-        in_jsonl.write_text(json.dumps(source_rec) + "\n", encoding="utf-8")
-        in_jsonl.chmod(0o600)
-
-        def fake_call_shadow_llm(**_kwargs: object) -> dict[str, object]:
-            return {
-                "raw_content": json.dumps({
-                    "action": "approve_and_merge",
-                    "advisory_safe": True,
-                    "ci_cause": "none",
-                    "escalate": False,
-                    "reason": "Replay verified clean.",
-                }),
-                "ttft_ms": 80,
-                "total_ms": 210,
-                "prompt_tokens": 250,
-                "completion_tokens": 35,
-            }
-
-        stdout_buf = io.StringIO()
-        with (
-            patch.object(shadow_eval, "call_shadow_llm", side_effect=fake_call_shadow_llm),
-            contextlib.redirect_stdout(stdout_buf),
-        ):
-            rc = companion.main([
-                "--replay-shadow", str(in_jsonl),
-                "--shadow-model", "qwen3.8-27b",
-                "--shadow-output", str(out_jsonl),
-                "--shadow-summary-path", str(summary_path),
-            ])
-
-        self.assertEqual(rc, 0)
-        printed = json.loads(stdout_buf.getvalue().strip())
-        self.assertEqual(printed["shadow_model"], "qwen3.8-27b")
-        self.assertEqual(printed["totals"]["total"], 1)
-        self.assertEqual(printed["totals"]["match"], 1)
-        self.assertTrue(out_jsonl.exists())
-        self.assertTrue(summary_path.exists())
-
-    def test_shadow_startup_ensures_empty_index_html_only_when_enabled(self) -> None:
-        enabled_reports = self.root / "startup-enabled-reports"
-        enabled_summary = enabled_reports / "summary.json"
-        enabled_index = enabled_reports / "index.html"
-        enabled_state = self.state_dir / "startup-skrye"
-        seen_callbacks: list[object] = []
-
-        def fake_run_cycle(runner_self: companion.GithubCompanionRunner) -> dict[str, str]:
-            worker = runner_self.execution_coordinator.shadow_worker
-            seen_callbacks.append(getattr(worker, "_on_record_written", None))
-            return {"status": "ok"}
-
-        with (
-            patch.object(companion.linear_sync.LinearSyncClient, "from_env", return_value=None),
-            patch.object(companion.NotificationPoller, "wait_until_due", return_value=0),
-            patch.object(companion.GithubCompanionRunner, "run_cycle", fake_run_cycle),
-        ):
-            rc_enabled = companion.main([
-                "--agent-name", "skrye",
-                "--update-model", "gemini::gemini-4-hydrogen@reasoning-medium",
-                "--data-dir", str(self.data_dir),
-                "--state-dir", str(enabled_state),
-                "--shadow-eval-enabled", "true",
-                "--shadow-model", "inkling-2-mini",
-                "--shadow-summary-path", str(enabled_summary),
-                "--once",
-            ])
-
-        self.assertEqual(rc_enabled, 0)
-        self.assertTrue(enabled_index.is_file())
-        self.assertEqual(stat.S_IMODE(enabled_index.stat().st_mode), 0o644)
-        html_text = enabled_index.read_text(encoding="utf-8")
-        self.assertIn("<!DOCTYPE html>", html_text)
-        self.assertIn("skrye", html_text)
-        self.assertIn("inkling-2-mini", html_text)
-        self.assertIn("0 runs", html_text)
-        self.assertEqual(len(seen_callbacks), 1)
-        self.assertTrue(callable(seen_callbacks[0]))
-
-        # Existing regular index.html must not be clobbered on restart.
-        sentinel_html = "<!DOCTYPE html><html><body>keep-existing-index</body></html>\n"
-        enabled_index.write_text(sentinel_html, encoding="utf-8")
-        with (
-            patch.object(companion.linear_sync.LinearSyncClient, "from_env", return_value=None),
-            patch.object(companion.NotificationPoller, "wait_until_due", return_value=0),
-            patch.object(companion.GithubCompanionRunner, "run_cycle", return_value={"status": "ok"}),
-        ):
-            rc_restart = companion.main([
-                "--agent-name", "skrye",
-                "--update-model", "gemini::gemini-4-hydrogen@reasoning-medium",
-                "--data-dir", str(self.data_dir),
-                "--state-dir", str(enabled_state),
-                "--shadow-eval-enabled", "true",
-                "--shadow-model", "inkling-2-mini",
-                "--shadow-summary-path", str(enabled_summary),
-                "--once",
-            ])
-        self.assertEqual(rc_restart, 0)
-        self.assertEqual(enabled_index.read_text(encoding="utf-8"), sentinel_html)
-
-        # Disabled hosts (traya default and explicit --shadow-eval-enabled false) must omit index.html.
-        for label, extra_args in (
-            ("traya-default", ["--agent-name", "traya"]),
-            ("skrye-disabled", ["--agent-name", "skrye", "--shadow-eval-enabled", "false"]),
-        ):
-            disabled_reports = self.root / f"startup-disabled-{label}"
-            disabled_summary = disabled_reports / "summary.json"
-            disabled_index = disabled_reports / "index.html"
-            with (
-                patch.object(companion.linear_sync.LinearSyncClient, "from_env", return_value=None),
-                patch.object(companion.NotificationPoller, "wait_until_due", return_value=0),
-                patch.object(companion.GithubCompanionRunner, "run_cycle", return_value={"status": "ok"}),
-            ):
-                rc_disabled = companion.main([
-                    *extra_args,
-                    "--data-dir", str(self.data_dir),
-                    "--state-dir", str(self.state_dir / f"startup-{label}"),
-                    "--shadow-summary-path", str(disabled_summary),
-                    "--once",
-                ])
-            self.assertEqual(rc_disabled, 0)
-            self.assertFalse(disabled_index.exists(), f"index.html should not exist for {label}")
-
-    def test_shadow_worker_on_record_written_atomically_updates_index_html(self) -> None:
-        store = self.make_store("skrye")
-        rpc = companion.MoltisRpcClient(rpc_url=self.httpd.rpc_url)
-        report_dir = self.root / "live-html-reports"
-        summary_path = report_dir / "summary.json"
-        index_path = report_dir / "index.html"
-
-        cfg = {
-            "agent_name": "skrye",
-            "shadow_model": "inkling-2-mini",
-            "update_model": "gemini::gemini-4-hydrogen@reasoning-medium",
-            "state_dir": store.state_dir,
-            "shadow_summary_path": summary_path,
-        }
-        companion._ensure_shadow_report_index(cfg)
-        self.assertTrue(index_path.is_file())
-        self.assertIn("0 runs", index_path.read_text(encoding="utf-8"))
-
-        hook_invocations: list[tuple[str, int]] = []
-
-        def on_written(record: dict[str, object], summary: dict[str, object] | None) -> None:
-            total = int((summary or {}).get("totals", {}).get("total", 0))  # type: ignore[union-attr]
-            hook_invocations.append((str(record.get("classification") or ""), total))
-            companion._regenerate_shadow_report_html(cfg)
-
-        def fake_llm_caller(**_kwargs: object) -> dict[str, object]:
-            return {
-                "raw_content": json.dumps({
-                    "action": "comment_or_hold",
-                    "advisory_safe": True,
-                    "ci_cause": "none",
-                    "escalate": True,
-                    "reason": "Escalate for maintainer review.",
-                }),
-                "ttft_ms": 110,
-                "total_ms": 340,
-                "prompt_tokens": 310,
-                "completion_tokens": 42,
-            }
-
-        gh_client = self._make_snapshot_gh_client()
-        worker = shadow_eval.ShadowEvalWorker(
-            state_dir=store.state_dir,
-            shadow_model="inkling-2-mini",
-            summary_path=summary_path,
-            synchronous=False,
-            llm_caller=fake_llm_caller,
-            on_record_written=on_written,
-            now_ms_fn=self.clock,
-        )
-        self.addCleanup(worker.close)
-        self._install_merge_send_sync(agent_name="skrye")
-
-        coord = companion.LocalExecutionCoordinator(
-            state_store=store,
-            rpc_client=rpc,
-            data_dir=self.data_dir,
-            agent_name="skrye",
-            update_model="gemini::gemini-4-hydrogen@reasoning-medium",
-            sweep_model="gemini::pro",
-            code_model="gemini::pro",
-            gh_client=gh_client,
-            shadow_worker=worker,
-            clock=self.clock,
-            sleeper=self.sleeper,
-        )
-
-        res = coord.execute_dispatch(
-            kind="targeted",
-            subject_kind="PullRequest",
-            is_automated_pr=True,
-            repo="wimpysworld/wonkey",
-            number=99,
-            head_sha="abcdef123456",
-            updated_at="2026-11-27T03:00:00Z",
-            trigger_reason="unrequested_pr",
-        )
-        self.assertTrue(res["task_succeeded"])
-        self.assertTrue(worker.drain(timeout=5.0))
-
-        self.assertEqual(hook_invocations, [("safe_escalation", 1)])
-        self.assertTrue(index_path.is_file())
-        self.assertEqual(stat.S_IMODE(index_path.stat().st_mode), 0o644)
-        self.assertEqual([p.name for p in report_dir.glob("*.tmp")], [])
-        updated_html = index_path.read_text(encoding="utf-8")
-        self.assertIn("1 runs", updated_html)
-        self.assertIn("wimpysworld/wonkey", updated_html)
-        self.assertIn("inkling-2-mini", updated_html)
-        self.assertIn("gemini::gemini-4-hydrogen@reasoning-medium", updated_html)
-        self.assertIn("Escalate for maintainer review.", updated_html)
-
-    def test_shadow_report_html_errors_logged_without_aborting_startup_or_processing(self) -> None:
-        # 1) Startup index failure logs a redacted warning and never aborts companion startup.
-        startup_reports = self.root / "err-startup-reports"
-        startup_summary = startup_reports / "summary.json"
-        cycle_calls: list[str] = []
-        startup_stderr = io.StringIO()
-
-        def fake_run_cycle(_self: companion.GithubCompanionRunner) -> dict[str, str]:
-            cycle_calls.append("ran")
-            return {"status": "ok"}
-
-        with (
-            patch.object(companion.linear_sync.LinearSyncClient, "from_env", return_value=None),
-            patch.object(companion.NotificationPoller, "wait_until_due", return_value=0),
-            patch.object(companion.GithubCompanionRunner, "run_cycle", fake_run_cycle),
-            patch.object(
-                shadow_report,
-                "ensure_host_report_index",
-                side_effect=RuntimeError("disk full ghp_secretStartupToken123"),
-            ),
-            contextlib.redirect_stderr(startup_stderr),
-        ):
-            rc = companion.main([
-                "--agent-name", "skrye",
-                "--update-model", "gemini::gemini-4-hydrogen@reasoning-medium",
-                "--data-dir", str(self.data_dir),
-                "--state-dir", str(self.state_dir / "err-startup-skrye"),
-                "--shadow-eval-enabled", "true",
-                "--shadow-model", "inkling-2-mini",
-                "--shadow-summary-path", str(startup_summary),
-                "--once",
-            ])
-
-        self.assertEqual(rc, 0)
-        self.assertEqual(cycle_calls, ["ran"])
-        self.assertIn("shadow report index warning", startup_stderr.getvalue())
-        self.assertNotIn("ghp_secretStartupToken123", startup_stderr.getvalue())
-
-        # 2) Post-record HTML render failure logs a redacted warning without failing shadow processing.
-        store = self.make_store("zannah")
-        rpc = companion.MoltisRpcClient(rpc_url=self.httpd.rpc_url)
-        summary_path = self.root / "err-render-reports" / "summary.json"
-        cfg = {
-            "agent_name": "zannah",
-            "shadow_model": "qwen3.8-27b",
-            "update_model": "gemini::gemini-4-hydrogen@reasoning-medium",
-            "state_dir": store.state_dir,
-            "shadow_summary_path": summary_path,
-        }
-
-        def fake_llm_caller(**_kwargs: object) -> dict[str, object]:
-            return {
-                "raw_content": json.dumps({
-                    "action": "approve_and_merge",
-                    "advisory_safe": True,
-                    "ci_cause": "none",
-                    "escalate": False,
-                    "reason": "Clean update.",
-                }),
-                "ttft_ms": 90,
-                "total_ms": 250,
-                "prompt_tokens": 280,
-                "completion_tokens": 30,
-            }
-
-        gh_client = self._make_snapshot_gh_client()
-        worker = shadow_eval.ShadowEvalWorker(
-            state_dir=store.state_dir,
-            shadow_model="qwen3.8-27b",
-            summary_path=summary_path,
-            synchronous=True,
-            llm_caller=fake_llm_caller,
-            on_record_written=lambda _record, _summary: companion._regenerate_shadow_report_html(cfg),
-            now_ms_fn=self.clock,
-        )
-        self.addCleanup(worker.close)
-        self._install_merge_send_sync(agent_name="zannah")
-
-        coord = companion.LocalExecutionCoordinator(
-            state_store=store,
-            rpc_client=rpc,
-            data_dir=self.data_dir,
-            agent_name="zannah",
-            update_model="gemini::gemini-4-hydrogen@reasoning-medium",
-            sweep_model="gemini::pro",
-            code_model="gemini::pro",
-            gh_client=gh_client,
-            shadow_worker=worker,
-            clock=self.clock,
-            sleeper=self.sleeper,
-        )
-
-        render_stderr = io.StringIO()
-        with (
-            patch.object(
-                shadow_report,
-                "render_host_report_from_jsonl",
-                side_effect=OSError("read-only fs Bearer secretRenderToken999"),
-            ),
-            contextlib.redirect_stderr(render_stderr),
-        ):
-            res = coord.execute_dispatch(
-                kind="targeted",
-                subject_kind="PullRequest",
-                is_automated_pr=True,
-                repo="wimpysworld/wonkey",
-                number=99,
-                head_sha="abcdef123456",
-                updated_at="2026-11-27T03:10:00Z",
-                trigger_reason="unrequested_pr",
-            )
-
-        self.assertTrue(res["task_succeeded"])
-        self.assertEqual(worker.processed_count, 1)
-        self.assertEqual(worker.error_count, 0)
-        self.assertTrue(summary_path.is_file())
-        self.assertTrue((store.state_dir / shadow_eval.SHADOW_EVAL_JSONL_FILENAME).is_file())
-        self.assertIn("shadow report HTML warning", render_stderr.getvalue())
-        self.assertNotIn("secretRenderToken999", render_stderr.getvalue())
-
-    def test_cli_replay_shadow_preserves_env_live_summary_unless_flag_explicit(self) -> None:
-        in_dir = self.root / "replay-env-guard"
-        in_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-        in_jsonl = in_dir / "shadow-eval.jsonl"
-        live_summary = self.root / "live-shadow-reports" / "summary.json"
-        live_summary.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-        sentinel_payload = json.dumps({"live": True, "totals": {"total": 42}}, sort_keys=True) + "\n"
-        live_summary.write_text(sentinel_payload, encoding="utf-8")
-        explicit_summary = self.root / "explicit-replay-summary.json"
-
-        source_rec = {
-            "schema_version": shadow_eval.SHADOW_SCHEMA_VERSION,
-            "timestamp_ms": 1_700_000_000_000,
-            "dispatch_id": "ghd-skrye-replay-guard",
-            "agent": "skrye",
-            "gemini_model": "gemini::flash",
-            "gemini_action": "approve_and_merge",
-            "gemini_commands": ["gh-bot-merge https://github.com/wimpysworld/wonkey/pull/99"],
-            "gemini_reply_excerpt": "Merged",
-            "snapshot": {
-                "schema_version": shadow_eval.SHADOW_SCHEMA_VERSION,
-                "agent": "skrye",
-                "repo": "wimpysworld/wonkey",
-                "number": 99,
-                "pr_url": "https://github.com/wimpysworld/wonkey/pull/99",
-                "head_sha": "abcdef123456",
-                "trigger_reason": "unrequested_pr",
-                "is_archived": False,
-                "pr": {
-                    "title": "build(deps): bump actions/checkout from 4 to 5",
-                    "url": "https://github.com/wimpysworld/wonkey/pull/99",
-                    "state": "OPEN",
-                    "is_draft": False,
-                    "author": "dependabot[bot]",
-                    "head_ref": "dependabot/github_actions/actions/checkout-5",
-                    "head_sha": "abcdef123456",
-                    "base_ref": "main",
-                    "mergeable": "MERGEABLE",
-                    "merge_state_status": "CLEAN",
-                    "review_decision": "REVIEW_REQUIRED",
-                    "additions": 2,
-                    "deletions": 2,
-                    "changed_files": 1,
-                    "labels": ["dependencies"],
-                    "ci_state": "SUCCESS",
-                    "status_checks": [],
-                    "reviews": [],
-                    "review_threads": [],
-                    "unresolved_thread_count": 0,
-                },
-                "diff": "",
-                "diff_truncated": False,
-                "diff_total_chars": 0,
-                "has_tailor_vendor_hash_workflow": False,
-                "dependabot_alerts": [],
-                "alerts_skipped_reason": None,
-                "workflow_runs": [],
-                "failed_run_logs": [],
-                "capture_errors": [],
-            },
-        }
-        in_jsonl.write_text(json.dumps(source_rec) + "\n", encoding="utf-8")
-        in_jsonl.chmod(0o600)
-
-        def fake_call_shadow_llm(**_kwargs: object) -> dict[str, object]:
-            return {
-                "raw_content": json.dumps({
-                    "action": "approve_and_merge",
-                    "advisory_safe": True,
-                    "ci_cause": "none",
-                    "escalate": False,
-                    "reason": "Replay clean.",
-                }),
-                "ttft_ms": 50,
-                "total_ms": 120,
-                "prompt_tokens": 200,
-                "completion_tokens": 25,
-            }
-
-        env_with_live_summary = {
-            "MOLTIS_GITHUB_COMPANION_SHADOW_SUMMARY_PATH": str(live_summary),
-            "MOLTIS_GITHUB_COMPANION_SHADOW_EVAL_SUMMARY_PATH": "",
-        }
-        with patch.dict(os.environ, env_with_live_summary):
-            # Parser defaults --shadow-summary-path to None even when env var is exported.
-            parsed_no_flag = companion.build_arg_parser().parse_args(["--replay-shadow", str(in_jsonl)])
-            self.assertIsNone(parsed_no_flag.shadow_summary_path)
-
-            # a) Replay without --shadow-summary-path must NOT touch or overwrite live summary.json.
-            stdout_no_flag = io.StringIO()
-            with (
-                patch.object(shadow_eval, "call_shadow_llm", side_effect=fake_call_shadow_llm),
-                contextlib.redirect_stdout(stdout_no_flag),
-            ):
-                rc_no_flag = companion.main([
-                    "--replay-shadow", str(in_jsonl),
-                    "--shadow-model", "qwen3.8-27b",
-                ])
-            self.assertEqual(rc_no_flag, 0)
-            self.assertEqual(json.loads(stdout_no_flag.getvalue().strip())["totals"]["total"], 1)
-            self.assertEqual(live_summary.read_text(encoding="utf-8"), sentinel_payload)
-
-            # b) Replay with explicit --shadow-summary-path writes only the explicit file.
-            stdout_explicit = io.StringIO()
-            with (
-                patch.object(shadow_eval, "call_shadow_llm", side_effect=fake_call_shadow_llm),
-                contextlib.redirect_stdout(stdout_explicit),
-            ):
-                rc_explicit = companion.main([
-                    "--replay-shadow", str(in_jsonl),
-                    "--shadow-model", "qwen3.8-27b",
-                    "--shadow-summary-path", str(explicit_summary),
-                ])
-            self.assertEqual(rc_explicit, 0)
-            self.assertTrue(explicit_summary.is_file())
-            self.assertEqual(json.loads(explicit_summary.read_text(encoding="utf-8"))["totals"]["total"], 1)
-            self.assertEqual(live_summary.read_text(encoding="utf-8"), sentinel_payload)
-
-            # c) Normal non-replay resolve_runtime_config still picks up the exported env var.
-            live_cfg = companion.resolve_runtime_config(
-                companion.build_arg_parser().parse_args(["--agent-name", "skrye"])
-            )
-            self.assertEqual(live_cfg["shadow_summary_path"], live_summary)
-
-        # Legacy env var fallback still works in resolve_runtime_config when primary is unset.
-        legacy_summary = self.root / "legacy-shadow-summary.json"
-        with patch.dict(
-            os.environ,
-            {
-                "MOLTIS_GITHUB_COMPANION_SHADOW_SUMMARY_PATH": "",
-                "MOLTIS_GITHUB_COMPANION_SHADOW_EVAL_SUMMARY_PATH": str(legacy_summary),
-            },
-        ):
-            legacy_cfg = companion.resolve_runtime_config(
-                companion.build_arg_parser().parse_args(["--agent-name", "skrye"])
-            )
-            self.assertEqual(legacy_cfg["shadow_summary_path"], legacy_summary)
 
 
 if __name__ == "__main__":

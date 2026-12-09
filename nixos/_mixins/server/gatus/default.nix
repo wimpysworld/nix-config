@@ -213,14 +213,6 @@ let
       group = "AI Infra";
       url = "http://${node}.${tailNet}:8080/health";
     };
-  shadowEval =
-    node:
-    tailnetService {
-      name = "Shadow Eval (${node})";
-      about = "Moltis shadow evaluation dashboard";
-      group = "AI Infra";
-      url = "https://${node}.${tailNet}/shadow-eval/";
-    };
   reframe =
     node:
     tailnetService {
@@ -361,10 +353,6 @@ let
   # maul is offline until it is rebuilt. Add it back when it returns.
   ++ map llamaSwap [
     "revan"
-    "skrye"
-    "zannah"
-  ]
-  ++ map shadowEval [
     "skrye"
     "zannah"
   ]

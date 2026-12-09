@@ -18,26 +18,24 @@ let
   homeDir = config.home.homeDirectory;
   agentName = host.name;
   isTraya = agentName == "traya";
-  mainProvider = if isTraya then "openai-codex" else "gemini";
-  mainModelName =
-    if isTraya then "gpt-6.2-sol@reasoning-medium" else "gemini-4-neon@reasoning-medium";
+  localModel = config.agentic.moltis.localModel;
+  isLocal = localModel != null;
+  localProvider = "custom-llama-swap";
+  # Traya uses ChatGPT through OpenAI Codex. Every other Moltis host uses its
+  # local llama-swap model, which an assertion requires.
+  mainProvider = if isTraya then "openai-codex" else localProvider;
+  mainModelName = if isTraya then "gpt-6.2-sol@reasoning-medium" else localModel;
   mainModel = "${mainProvider}::${mainModelName}";
-  assessmentModel = if isTraya then mainModel else "gemini::gemini-4-neon@reasoning-high";
-  githubUpdateModel = if isTraya then mainModel else "gemini::gemini-4-hydrogen@reasoning-medium";
+  assessmentModel = mainModel;
+  githubUpdateModel = mainModel;
   githubSweepModel = mainModel;
   githubCodeModel = reviewModel;
-  reviewModel =
-    if isTraya then
-      "openai-codex::gpt-6.2-astra@reasoning-medium"
-    else
-      "gemini::gemini-4-neon@reasoning-high";
-  reviewReasoningEffort = if isTraya then "medium" else "high";
-  auxiliaryModel =
-    if isTraya then
-      "openai-codex::gpt-6-luna@reasoning-high"
-    else
-      "gemini::gemini-4-hydrogen@reasoning-medium";
-  auxiliaryReasoningEffort = if isTraya then "high" else "medium";
+  reviewModel = if isTraya then "openai-codex::gpt-6.2-astra@reasoning-medium" else mainModel;
+  reviewReasoningEffort = "medium";
+  auxiliaryModel = if isTraya then "openai-codex::gpt-6-luna@reasoning-high" else mainModel;
+  auxiliaryReasoningEffort = "high";
+  # llama-server sets reasoning for a local model, so local lanes send no effort.
+  reasoningEffort = effort: lib.optionalAttrs (!isLocal) { reasoning_effort = effort; };
   stateDir = "${config.xdg.stateHome}/moltis";
   mcporterConfig = "${config.xdg.configHome}/moltis/mcporter.json";
   mcpServerDefs = import ../mcp/servers.nix { inherit config pkgs; };
@@ -100,21 +98,26 @@ let
 
   moltisSopsFile = ../../../../secrets/moltis.yaml;
   matrixSopsFile = ../../../../secrets/matrix.yaml;
-  aiSopsFile = ../../../../secrets/ai.yaml;
   mcpSopsFile = ../../../../secrets/mcp.yaml;
   linearSopsFile = ../../../../secrets/linear.yaml;
 
-  # Per-host Gemini TTS voice (`skrye` uses the British commercial voice;
-  # `zannah` uses the British concierge voice).
-  googleTtsVoice =
-    if isTraya then
-      "en-gb-tutor-13"
-    else if host.name == "zannah" then
-      "en-gb-concierge-6"
-    else
-      "en-gb-commercial-6";
-  googleTtsModel = "gemini-3.8-flash-tts";
-  googleSttModel = "gemini-3.8-flash";
+  # Per-host Piper voice from `pkgs.piper-voices`.
+  piperVoice =
+    {
+      skrye = "en_GB-alba-medium";
+      traya = "en_GB-cori-medium";
+      zannah = "en_GB-jenny_dioco-medium";
+    }
+    .${agentName};
+  piperVoicesDir = "${pkgs.piper-voices}/share/piper-voices";
+  # Match the speech-dispatcher build, so ONNX inference pulls no PyTorch,
+  # Lightning, or Flask into the closure.
+  piperTts = pkgs.piper-tts.override {
+    withTrain = false;
+    withHTTP = false;
+    withAlignment = false;
+  };
+  ttsModel = "piper";
   ttsShimPort = 13139;
   llamaSwapPort = 8080;
   darwinLlamaCacheRoot = "${stateDir}/llama-models/huggingface";
@@ -125,6 +128,11 @@ let
     hostVramGiB = host.gpu.compute.vram or 0;
   };
   embeddingModel = selectedLlamaRuntime.selectedRuntimeModels.embedding;
+  localRuntimeModels = builtins.filter (model: !model.isEmbedding && model.publicName == localModel) (
+    builtins.attrValues selectedLlamaRuntime.selectedRuntimeModels
+  );
+  localModelContext =
+    selectedLlamaRuntime.selectedModels.${(builtins.head localRuntimeModels).role}.maxContext;
   embeddingDownloads = builtins.filter (
     entry: entry.modelRef == embeddingModel.modelRef
   ) selectedLlamaRuntime.selectedModelDownloads;
@@ -216,7 +224,6 @@ let
         --config ${lib.escapeShellArg "${darwinLlamaSwapConfig}"}
     '';
   };
-  geminiKeyPath = config.sops.secrets.GEMINI_API_KEY.path;
   ghTokenPath = config.sops.secrets.GH_TOKEN.path;
   gitAuthorEmailPath = config.sops.secrets.GIT_AUTHOR_EMAIL.path;
   sshKeyPath = "${config.home.homeDirectory}/.ssh/id_rsa";
@@ -228,7 +235,6 @@ let
     TELEGRAM_ALLOWED_USERS = moltisSopsFile;
     GH_TOKEN = moltisSopsFile;
     GIT_AUTHOR_EMAIL = moltisSopsFile;
-    GEMINI_API_KEY = aiSopsFile;
     CONTEXT7_API_KEY = mcpSopsFile;
   }
   // lib.optionalAttrs (matrixCfg.enable || githubCompanionCfg.enable) {
@@ -275,11 +281,6 @@ let
         key = "GITHUB_EMAIL_${lib.toUpper agentName}";
         mode = "0400";
       }
-    else if name == "GEMINI_API_KEY" then
-      {
-        sopsFile = aiSopsFile;
-        mode = "0400";
-      }
     else
       { sopsFile = moltisSecretSopsFiles.${name}; };
 
@@ -322,22 +323,17 @@ let
   fencePackage = import ../fence/package.nix { inherit inputs pkgs; };
   fenceLogging = import ../fence/logging.nix { inherit pkgs; };
 
-  # Local OpenAI-compatible `/v1/audio/speech` and `/v1/audio/transcriptions`
-  # shim backed by Google's `gemini-3.8-flash-tts` and `gemini-3.8-flash`
-  # models and `ffmpeg` transcoding. Moltis' built-in Google Gemini TTS path
-  # hardcodes `AudioFormat::Mp3` and returns raw `audio/wav` bytes
-  # (`crates/voice/src/tts/google.rs`, tag 20261023.01), whereas `OpenAiTts`
-  # preserves `request.output_format` (`AudioFormat::Opus` -> `"opus"` /
-  # `audio/ogg`), allowing Moltis to send native Telegram OGG Opus voice notes
+  # Local OpenAI-compatible `/v1/audio/speech` shim backed by local Piper
+  # voices and `ffmpeg` transcoding. Moltis' built-in Piper path returns WAV even when
+  # Opus is requested (`crates/voice/src/tts/piper.rs`, tag 20261023.01),
+  # whereas `OpenAiTts` preserves `request.output_format` (`AudioFormat::Opus`
+  # -> `"opus"` / `audio/ogg`), allowing Moltis to send native Telegram OGG
+  # Opus voice notes
   # (`crates/voice/src/tts/openai.rs` and `crates/chat/src/channels/tts.rs`).
-  # Inbound voice messages use `WhisperStt` against `/v1/audio/transcriptions`
-  # (`crates/voice/src/stt/whisper.rs`).
   moltisTtsShim = pkgs.writeScript "moltis-tts-shim" ''
     #!${lib.getExe pkgs.python3}
-    import base64
-    from email.parser import BytesParser
-    from email.policy import default as email_default_policy
     import http.server
+    import io
     import json
     import os
     from pathlib import Path
@@ -345,14 +341,13 @@ let
     import socketserver
     import subprocess
     import sys
-    import urllib.error
-    import urllib.request
+    import wave
 
-    DEFAULT_MODEL = ${builtins.toJSON googleTtsModel}
-    DEFAULT_STT_MODEL = ${builtins.toJSON googleSttModel}
-    DEFAULT_VOICE = ${builtins.toJSON googleTtsVoice}
+    DEFAULT_VOICE = ${builtins.toJSON piperVoice}
+    PIPER_BIN = ${builtins.toJSON (lib.getExe' piperTts "piper")}
+    PIPER_VOICES_DIR = ${builtins.toJSON piperVoicesDir}
+    PIPER_VOICE_RE = re.compile(r"[A-Za-z0-9_-]+")
     FFMPEG_BIN = ${builtins.toJSON (lib.getExe pkgs.ffmpeg-headless)}
-    GEMINI_KEY_PATH = os.environ.get("MOLTIS_TTS_GEMINI_KEY_PATH", ${builtins.toJSON geminiKeyPath})
     DEFAULT_MATRIX_STATE_PATH = ${builtins.toJSON "${stateDir}/matrix-companion-${agentName}/state.json"}
     MATRIX_STATE_PATH = (
         os.environ.get("MOLTIS_TTS_MATRIX_STATE_PATH")
@@ -381,14 +376,6 @@ let
     )
     HOST = os.environ.get("MOLTIS_TTS_SHIM_HOST", "127.0.0.1")
     PORT = int(os.environ.get("MOLTIS_TTS_SHIM_PORT", ${builtins.toJSON (toString ttsShimPort)}))
-    SUPPORTED_AUDIO_MIMES = {
-        "audio/ogg",
-        "audio/wav",
-        "audio/mp3",
-        "audio/mpeg",
-        "audio/aac",
-        "audio/flac",
-    }
 
 
     def resolve_matrix_state_path(state_path=None):
@@ -469,54 +456,39 @@ let
         return False
 
 
-    def load_api_key():
-        env_key = os.environ.get("GEMINI_API_KEY", "").strip()
-        if env_key:
-            return env_key
-        with open(GEMINI_KEY_PATH, "r", encoding="utf-8") as fh:
-            return fh.read().strip()
+    def resolve_piper_voice(requested):
+        if (
+            isinstance(requested, str)
+            and PIPER_VOICE_RE.fullmatch(requested)
+            and (Path(PIPER_VOICES_DIR) / f"{requested}.onnx").is_file()
+        ):
+            return requested
+        return DEFAULT_VOICE
 
 
-    def synthesize_gemini(api_key, model, voice, text, instructions=None):
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        payload = {
-            "contents": [{"parts": [{"text": text}]}],
-            "generationConfig": {
-                "responseModalities": ["AUDIO"],
-                "speechConfig": {
-                    "voiceConfig": {
-                        "prebuiltVoiceConfig": {
-                            "voiceName": voice,
-                        }
-                    }
-                },
-            },
-        }
-        if instructions:
-            payload["systemInstruction"] = {"parts": [{"text": instructions}]}
-
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": api_key,
-            },
-            method="POST",
+    def synthesize_piper(voice, text):
+        voice_config = json.loads(
+            (Path(PIPER_VOICES_DIR) / f"{voice}.onnx.json").read_text(encoding="utf-8")
         )
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-
-        inline = (
-            body.get("candidates", [{}])[0]
-            .get("content", {})
-            .get("parts", [{}])[0]
-            .get("inlineData", {})
+        sample_rate = int(voice_config.get("audio", {}).get("sample_rate", 22050))
+        proc = subprocess.run(
+            [PIPER_BIN, "--data-dir", PIPER_VOICES_DIR, "--model", voice, "--output-raw"],
+            input=text.encode("utf-8"),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
         )
-        audio_b64 = inline.get("data")
-        if not audio_b64:
-            raise RuntimeError("Gemini TTS response missing inlineData.data")
-        return base64.b64decode(audio_b64), inline.get("mimeType", "audio/wav")
+        if proc.returncode != 0:
+            err = proc.stderr.decode("utf-8", errors="replace").strip()
+            raise RuntimeError(f"piper exited with {proc.returncode}: {err}")
+        # Piper writes raw 16-bit mono PCM, so wrap it as WAV for ffmpeg.
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(sample_rate)
+            wav.writeframes(proc.stdout)
+        return buf.getvalue()
 
 
     def transcode_audio(raw_bytes, response_format):
@@ -629,115 +601,6 @@ let
         return proc.stdout, content_type
 
 
-    def parse_multipart_audio(content_type, raw_body):
-        header_bytes = (
-            f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n"
-        ).encode("latin-1")
-        msg = BytesParser(policy=email_default_policy).parsebytes(header_bytes + raw_body)
-        if not msg.is_multipart():
-            raise ValueError("expected multipart/form-data request")
-
-        file_bytes = None
-        file_mime = None
-        filename = None
-        model = None
-
-        for part in msg.iter_parts():
-            name = part.get_param("name", header="content-disposition")
-            if name == "file":
-                file_bytes = part.get_payload(decode=True)
-                file_mime = part.get_content_type()
-                filename = part.get_filename() or ""
-            elif name == "model":
-                payload = part.get_payload(decode=True)
-                if payload is not None:
-                    model = payload.decode("utf-8", errors="replace").strip()
-
-        if not file_bytes:
-            raise ValueError("missing uploaded audio file")
-        return file_bytes, file_mime or "", filename or "", model or ""
-
-
-    def normalize_stt_audio(raw_bytes, part_mime, filename):
-        mime = (part_mime or "").split(";", 1)[0].strip().lower()
-        alias_map = {
-            "audio/opus": "audio/ogg",
-            "audio/x-wav": "audio/wav",
-            "audio/wave": "audio/wav",
-            "audio/mp4": "audio/aac",
-            "audio/m4a": "audio/aac",
-            "audio/x-m4a": "audio/aac",
-        }
-        mime = alias_map.get(mime, mime)
-        if mime in SUPPORTED_AUDIO_MIMES:
-            return raw_bytes, mime
-
-        ext = os.path.splitext(filename.lower())[1]
-        ext_map = {
-            ".ogg": "audio/ogg",
-            ".opus": "audio/ogg",
-            ".oga": "audio/ogg",
-            ".wav": "audio/wav",
-            ".mp3": "audio/mpeg",
-            ".aac": "audio/aac",
-            ".m4a": "audio/aac",
-            ".flac": "audio/flac",
-        }
-        if ext in ext_map:
-            return raw_bytes, ext_map[ext]
-
-        if raw_bytes.startswith(b"OggS"):
-            return raw_bytes, "audio/ogg"
-        if raw_bytes.startswith(b"RIFF"):
-            return raw_bytes, "audio/wav"
-        if raw_bytes.startswith(b"fLaC"):
-            return raw_bytes, "audio/flac"
-        if raw_bytes.startswith(b"ID3") or raw_bytes[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
-            return raw_bytes, "audio/mpeg"
-
-        return transcode_audio(raw_bytes, "ogg")
-
-
-    def transcribe_gemini(api_key, model, audio_bytes, mime_type):
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        b64_audio = base64.b64encode(audio_bytes).decode("ascii")
-        payload = {
-            "contents": [
-                {
-                    "parts": [
-                        {"inlineData": {"mimeType": mime_type, "data": b64_audio}},
-                        {
-                            "text": "Transcribe this audio verbatim. Return only the spoken words, with no commentary or formatting."
-                        },
-                    ]
-                }
-            ]
-        }
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": api_key,
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-
-        parts = (
-            body.get("candidates", [{}])[0]
-            .get("content", {})
-            .get("parts", [])
-        )
-        transcript = "".join(
-            p.get("text", "")
-            for p in parts
-            if isinstance(p, dict) and not p.get("thought")
-        ).strip()
-        return transcript
-
-
     class ReusableTCPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
         allow_reuse_address = True
         daemon_threads = True
@@ -785,22 +648,12 @@ let
                 )
                 return
 
-            req_model = data.get("model") or ""
-            model = req_model if isinstance(req_model, str) and req_model.startswith("gemini-") else DEFAULT_MODEL
-            req_voice = data.get("voice") or ""
-            voice = req_voice if isinstance(req_voice, str) and req_voice.startswith("en-") else DEFAULT_VOICE
+            voice = resolve_piper_voice(data.get("voice"))
             response_format = fmt or "opus"
-            instructions = data.get("instructions")
 
             try:
-                api_key = load_api_key()
-                raw_audio, _ = synthesize_gemini(api_key, model, voice, input_text, instructions)
+                raw_audio = synthesize_piper(voice, input_text)
                 out_bytes, content_type = transcode_audio(raw_audio, response_format)
-            except urllib.error.HTTPError as exc:
-                err_body = exc.read().decode("utf-8", errors="replace")
-                sys.stderr.write(f"moltis-tts-shim upstream HTTP {exc.code}: {err_body}\n")
-                self._send_json(502, {"error": {"message": f"Gemini TTS HTTP {exc.code}"}})
-                return
             except Exception as exc:
                 sys.stderr.write(f"moltis-tts-shim error: {exc}\n")
                 self._send_json(500, {"error": {"message": str(exc)}})
@@ -812,49 +665,9 @@ let
             self.end_headers()
             self.wfile.write(out_bytes)
 
-        def _handle_transcriptions(self):
-            content_type = self.headers.get("Content-Type", "")
-            if not content_type.lower().startswith("multipart/form-data"):
-                self._send_json(400, {"error": {"message": "expected multipart/form-data"}})
-                return
-
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                raw_body = self.rfile.read(length) if length > 0 else b""
-                file_bytes, part_mime, filename, req_model = parse_multipart_audio(
-                    content_type, raw_body
-                )
-            except Exception as exc:
-                self._send_json(400, {"error": {"message": f"invalid multipart request: {exc}"}})
-                return
-
-            model = (
-                req_model
-                if isinstance(req_model, str) and req_model.startswith("gemini-")
-                else DEFAULT_STT_MODEL
-            )
-
-            try:
-                api_key = load_api_key()
-                audio_bytes, mime_type = normalize_stt_audio(file_bytes, part_mime, filename)
-                transcript = transcribe_gemini(api_key, model, audio_bytes, mime_type)
-            except urllib.error.HTTPError as exc:
-                err_body = exc.read().decode("utf-8", errors="replace")
-                sys.stderr.write(f"moltis-tts-shim STT upstream HTTP {exc.code}: {err_body}\n")
-                self._send_json(502, {"error": {"message": f"Gemini STT HTTP {exc.code}"}})
-                return
-            except Exception as exc:
-                sys.stderr.write(f"moltis-tts-shim STT error: {exc}\n")
-                self._send_json(500, {"error": {"message": str(exc)}})
-                return
-
-            self._send_json(200, {"text": transcript})
-
         def do_POST(self):
             if self.path in ("/v1/audio/speech", "/audio/speech"):
                 self._handle_speech()
-            elif self.path in ("/v1/audio/transcriptions", "/audio/transcriptions"):
-                self._handle_transcriptions()
             else:
                 self._send_json(404, {"error": {"message": "not found"}})
 
@@ -927,8 +740,8 @@ let
 
       payload="$(jq -n \
         --arg input "$text" \
-        --arg voice "${googleTtsVoice}" \
-        --arg model "${googleTtsModel}" \
+        --arg voice "${piperVoice}" \
+        --arg model "${ttsModel}" \
         '{model: $model, input: $input, voice: $voice, response_format: "opus"}')"
 
       curl -fsSL \
@@ -995,31 +808,6 @@ let
     linearLabelApiKeyPath = lib.optionalString githubCompanionCfg.enable config.sops.secrets.MOLTIS_LINEAR_LABEL_API_KEY.path;
     linearTokenCacheDir = "${stateDir}/linear-${agentName}";
     linearTeamKey = "WW";
-    shadowEvalEnabled = githubCompanionCfg.shadowEval.enable;
-    shadowModel = githubCompanionCfg.shadowEval.model;
-    shadowApiUrl = githubCompanionCfg.shadowEval.apiUrl;
-    shadowSummaryPath = githubCompanionCfg.shadowEval.summaryPath;
-    shadowTimeoutSecs = githubCompanionCfg.shadowEval.timeoutSecs;
-  };
-
-  shadowReportDir = builtins.dirOf githubCompanionCfg.shadowEval.summaryPath;
-
-  moltisShadowReport = pkgs.writeShellApplication {
-    name = "moltis-shadow-report";
-    runtimeInputs = [
-      pkgs.python3
-      pkgs.openssh
-    ]
-    ++ lib.optional host.is.linux pkgs.xdg-utils;
-    text = ''
-      export MOLTIS_SHADOW_REPORT_AGENT=${lib.escapeShellArg agentName}
-      export MOLTIS_SHADOW_REPORT_MODEL=${lib.escapeShellArg githubCompanionCfg.shadowEval.model}
-      export MOLTIS_SHADOW_REPORT_GEMINI_MODEL=${lib.escapeShellArg githubUpdateModel}
-      export MOLTIS_SHADOW_REPORT_STATE_DIR=${lib.escapeShellArg "${stateDir}/github-companion-${agentName}"}
-      export MOLTIS_SHADOW_REPORT_SUMMARY_PATH=${lib.escapeShellArg githubCompanionCfg.shadowEval.summaryPath}
-      export MOLTIS_SHADOW_REPORT_TAILNET=${lib.escapeShellArg "drongo-gamma.ts.net"}
-      exec python3 ${moltisGithubCompanion.companionSrc}/github-companion/shadow_report.py "$@"
-    '';
   };
 
   moltisMatrixCouncilHook = pkgs.writeScript "moltis-matrix-council-hook" ''
@@ -1316,7 +1104,7 @@ let
       for _ in {1..20}; do
         [[ -r "${
           config.sops.templates."moltis.toml".path
-        }" && -r "${geminiKeyPath}" && -r "${ghTokenPath}" && -r "${gitAuthorEmailPath}" && -e "${sshKeyPath}" ${
+        }" && -r "${ghTokenPath}" && -r "${gitAuthorEmailPath}" && -e "${sshKeyPath}" ${
           lib.concatMapStringsSep " " (
             name: "&& -r ${lib.escapeShellArg config.sops.secrets.${name}.path}"
           ) mcpReadySecrets
@@ -1325,7 +1113,7 @@ let
       done
       if [[ ! -r "${
         config.sops.templates."moltis.toml".path
-      }" || ! -r "${geminiKeyPath}" || ! -r "${ghTokenPath}" || ! -r "${gitAuthorEmailPath}" || ! -e "${sshKeyPath}" ${
+      }" || ! -r "${ghTokenPath}" || ! -r "${gitAuthorEmailPath}" || ! -e "${sshKeyPath}" ${
         lib.concatMapStringsSep " " (
           name: "|| ! -r ${lib.escapeShellArg config.sops.secrets.${name}.path}"
         ) mcpReadySecrets
@@ -1336,7 +1124,7 @@ let
 
       # The rendered `[env]` table supplies internal config substitutions.
       # `moltis-in-fence` exports credentials for child processes and starts
-      # the local Gemini TTS shim in the same Fence sandbox and network
+      # the local Piper TTS shim in the same Fence sandbox and network
       # namespace before replacing the shell
       # with `moltis`, so the gateway stays the foreground daemon and satisfies
       # the unit's `Type = "simple"` contract. `fence-direnv-exec` restores the
@@ -1369,7 +1157,6 @@ in
           stateDirectory = lib.mkOption { type = lib.types.str; };
           ttsModel = lib.mkOption { type = lib.types.str; };
           ttsVoice = lib.mkOption { type = lib.types.str; };
-          sttModel = lib.mkOption { type = lib.types.str; };
           gitName = lib.mkOption { type = lib.types.str; };
         };
       };
@@ -1377,6 +1164,17 @@ in
       internal = true;
       description = "Public runtime facts for the composed Moltis TOOLS.md.";
     };
+    localModel = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default =
+        {
+          skrye = "inkling-2-mini";
+          zannah = "qwen3.8-27b";
+        }
+        .${agentName} or null;
+      description = "llama-swap chat model behind every Moltis chat, agent, companion, and auxiliary request on this host. Required on every host except traya, which uses OpenAI Codex.";
+    };
+
     matrix = {
       enable = lib.mkEnableOption "the private Matrix room channel" // {
         default =
@@ -1430,42 +1228,6 @@ in
         type = lib.types.ints.unsigned;
         default = if isTraya then 0 else 8;
         description = "Maximum number of autonomous Todo implementations dispatched per Europe/London calendar day. Zero disables Todo implementations.";
-      };
-      shadowEval = {
-        enable = lib.mkEnableOption "shadow LLM evaluation for automated GitHub update turns" // {
-          default = moltisEnabled && (agentName == "skrye" || agentName == "zannah");
-        };
-        model = lib.mkOption {
-          type = lib.types.str;
-          default =
-            if agentName == "skrye" then
-              "inkling-2-mini"
-            else if agentName == "zannah" then
-              "qwen3.8-27b"
-            else
-              "";
-          description = "Local llama-swap model name used for shadow evaluation on automated update turns. An empty string disables shadow evaluation.";
-        };
-        apiUrl = lib.mkOption {
-          type = lib.types.str;
-          default = "http://127.0.0.1:${toString llamaSwapPort}/v1/chat/completions";
-          description = "Loopback OpenAI-compatible chat completions endpoint for shadow evaluation.";
-        };
-        summaryPath = lib.mkOption {
-          type = lib.types.str;
-          default = "${homeDir}/Volatile/moltis-shadow-reports/summary.json";
-          description = "Path where the GitHub companion writes the sanitised shadow evaluation summary JSON.";
-        };
-        timeoutSecs = lib.mkOption {
-          type = lib.types.ints.positive;
-          default = 120;
-          description = "HTTP timeout in seconds for each local shadow evaluation inference request.";
-        };
-        reportPort = lib.mkOption {
-          type = lib.types.port;
-          default = 8085;
-          description = "Loopback TCP port for the read-only miniserve shadow evaluation report server.";
-        };
       };
     };
 
@@ -1539,6 +1301,14 @@ in
           assertion = noughtyLib.hostHasTag "inference";
           message = "Moltis on Linux requires the host inference tag so llama-swap serves local embeddings.";
         }
+        ++ lib.optional (!isTraya) {
+          assertion = isLocal;
+          message = "agentic.moltis.localModel must name a local model on every Moltis host except traya.";
+        }
+        ++ lib.optional isLocal {
+          assertion = builtins.length localRuntimeModels == 1;
+          message = "agentic.moltis.localModel ${localModel} is not a chat model that llama-swap serves on this host.";
+        }
         ++ lib.optional host.is.darwin {
           assertion = config.agentic.assistants.requiresSecrets;
           message = "Moltis on Darwin requires the synchronous refreshSopsNix activation step.";
@@ -1564,7 +1334,6 @@ in
         pkgs.moltis
         moltisFencedPackage
         moltisTelegramVoice
-        moltisShadowReport
       ];
 
       home.shellAliases.moltis-log =
@@ -1669,22 +1438,6 @@ in
         Install.WantedBy = [ "default.target" ];
       };
 
-      systemd.user.services.moltis-shadow-reports =
-        lib.mkIf (host.is.linux && githubCompanionCfg.shadowEval.enable)
-          {
-            Unit = {
-              Description = "Moltis shadow LLM evaluation report server (read-only loopback)";
-            };
-            Service = {
-              Type = "simple";
-              ExecStartPre = "${lib.getExe moltisShadowReport} --ensure-index --agent ${lib.escapeShellArg agentName} --shadow-model ${lib.escapeShellArg githubCompanionCfg.shadowEval.model} --gemini-model ${lib.escapeShellArg githubUpdateModel} --state-dir ${lib.escapeShellArg "${stateDir}/github-companion-${agentName}"} --summary-path ${lib.escapeShellArg githubCompanionCfg.shadowEval.summaryPath}";
-              ExecStart = "${lib.getExe pkgs.miniserve} --interfaces 127.0.0.1 --port ${toString githubCompanionCfg.shadowEval.reportPort} --workers 2 --index index.html --disable-indexing --hide-version-footer --hide-theme-selector --quiet ${lib.escapeShellArg shadowReportDir}";
-              Restart = "on-failure";
-              RestartSec = 5;
-            };
-            Install.WantedBy = [ "default.target" ];
-          };
-
       sops.secrets = lib.genAttrs (lib.attrNames moltisSecretSopsFiles ++ linearSecrets) secretConfig;
       xdg.configFile."moltis/mcporter.json".text = builtins.toJSON {
         imports = [ ];
@@ -1705,9 +1458,8 @@ in
         mcpServers = lib.attrNames mcpServerDefs.moltisCapabilities;
         inherit mcporterConfig mcpInstructions nativeMcpManagementTools;
         stateDirectory = stateDir;
-        ttsModel = googleTtsModel;
-        ttsVoice = googleTtsVoice;
-        sttModel = googleSttModel;
+        inherit ttsModel;
+        ttsVoice = piperVoice;
         gitName = agentDisplayName;
       };
       agentic.moltis.renderedConfig = config.sops.templates."moltis.toml".path;
@@ -1854,73 +1606,81 @@ in
                 (lib.mapAttrs (
                   _: preset:
                   preset
-                  // lib.optionalAttrs (!isTraya) {
-                    model = reviewModel;
-                    reasoning_effort = reviewReasoningEffort;
-                  }
+                  // lib.optionalAttrs (!isTraya) (
+                    {
+                      model = reviewModel;
+                    }
+                    // reasoningEffort reviewReasoningEffort
+                  )
                 ) (import ./builtin-presets.nix))
                 // {
                   coordinator = {
                     model = mainModel;
-                    reasoning_effort = "medium";
                     delegate_only = false;
-                  };
+                  }
+                  // reasoningEffort "medium";
                   auxiliary = {
                     model = auxiliaryModel;
-                    reasoning_effort = auxiliaryReasoningEffort;
-                  };
+                  }
+                  // reasoningEffort auxiliaryReasoningEffort;
                   compression = {
                     model = auxiliaryModel;
-                    reasoning_effort = auxiliaryReasoningEffort;
-                  };
+                  }
+                  // reasoningEffort auxiliaryReasoningEffort;
                   review = {
                     model = reviewModel;
-                    reasoning_effort = reviewReasoningEffort;
-                  };
+                  }
+                  // reasoningEffort reviewReasoningEffort;
                 }
               );
         };
 
         models = {
-          gemini-4-neon.context_window = 1048576;
-          gemini-4-carbon.context_window = 1048576;
-          gemini-4-hydrogen.context_window = 1048576;
           "gpt-6.2-sol".context_window = 500000;
           "gpt-6.2-astra".context_window = 272000;
           gpt-6-luna.context_window = 272000;
+        }
+        // lib.optionalAttrs isLocal {
+          ${localModel}.context_window = localModelContext;
         };
 
-        # No inline `api_key`: the provider reads `GEMINI_API_KEY` from
-        # Moltis' internal `[env]` configuration.
-        providers = {
-          gemini = {
-            enabled = !isTraya;
-            models = [
-              "gemini-4-neon"
-              "gemini-4-carbon"
-              "gemini-4-hydrogen"
-              "gemini-3.8-flash"
-            ];
+        providers =
+          lib.optionalAttrs isTraya {
+            offered = [ "openai-codex" ];
+            openai-codex = {
+              enabled = true;
+              models = [
+                "gpt-6.2-sol"
+                "gpt-6.2-astra"
+                "gpt-6-luna"
+              ];
+              fetch_models = false;
+            };
+          }
+          // lib.optionalAttrs isLocal {
+            offered = [ localProvider ];
+            # Moltis registers a `custom-` provider only with a non-empty
+            # `api_key` (crates/providers/src/registry/registration.rs, tag
+            # 20261023.01). llama-swap ignores it, so it holds no secret.
+            ${localProvider} = {
+              enabled = true;
+              api_key = "llama-swap";
+              base_url = "http://127.0.0.1:${toString llamaSwapPort}/v1";
+              models = [ localModel ];
+              fetch_models = false;
+            };
           };
-        }
-        // lib.optionalAttrs isTraya {
-          offered = [ "openai-codex" ];
-          openai-codex = {
-            enabled = true;
-            models = [
-              "gpt-6.2-sol"
-              "gpt-6.2-astra"
-              "gpt-6-luna"
-            ];
-            fetch_models = false;
-          };
-        };
 
         voice = {
           tts = {
             enabled = true;
             provider = "openai";
-            # Route TTS through the local OpenAI-compatible Gemini shim inside
+            # List only the Piper shim in the settings UI. Moltis still treats
+            # Coqui as configured for fallback, with no setting to turn it off
+            # (crates/gateway/src/voice/tts_service.rs, tag 20261023.01), and
+            # no Coqui server runs.
+            providers = [ "openai" ];
+            # Route TTS through the local OpenAI-compatible Piper shim inside
             # `moltis-fenced`. `OpenAiTts::is_configured()` is true whenever
             # `base_url` differs from `https://api.openai.com/v1`, so no
             # `api_key` is needed and `migrate_voice_keys_to_key_store()`
@@ -1929,21 +1689,13 @@ in
             openai = {
               enabled = true;
               base_url = "http://127.0.0.1:${toString ttsShimPort}/v1";
-              voice = googleTtsVoice;
-              model = googleTtsModel;
+              voice = piperVoice;
+              model = ttsModel;
             };
           };
-          stt = {
-            enabled = true;
-            provider = "whisper";
-            # `WhisperStt::is_configured()` is true whenever `base_url`
-            # differs from `https://api.openai.com/v1`
-            # (`crates/voice/src/stt/whisper.rs`, tag 20261023.01).
-            whisper = {
-              base_url = "http://127.0.0.1:${toString ttsShimPort}/v1";
-              model = googleSttModel;
-            };
-          };
+          # Moltis does not transcribe voice messages until a local
+          # speech-to-text engine replaces the former Gemini route.
+          stt.enabled = false;
         };
 
         channels = {

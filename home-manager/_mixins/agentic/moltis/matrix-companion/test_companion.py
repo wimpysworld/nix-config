@@ -71,11 +71,10 @@ def load_hook_source(
 
 def load_tts_shim_source(
     agent_name: str = "skrye",
-    google_tts_model: str = "gemini-3.8-flash-tts",
-    google_stt_model: str = "gemini-3.8-flash",
-    google_tts_voice: str = "en-gb-commercial-6",
+    piper_voice: str = "en_GB-alba-medium",
+    piper_bin: str = "piper",
+    piper_voices_dir: str = "",
     ffmpeg_bin: str = "ffmpeg",
-    gemini_key_path: str = "",
     default_matrix_state_path: str = "",
     tts_shim_port: int = 13139,
 ) -> str:
@@ -94,11 +93,10 @@ def load_tts_shim_source(
         lines = lines[1:]
     body = "\n".join(lines)
     replacements = {
-        "${builtins.toJSON googleTtsModel}": json.dumps(google_tts_model),
-        "${builtins.toJSON googleSttModel}": json.dumps(google_stt_model),
-        "${builtins.toJSON googleTtsVoice}": json.dumps(google_tts_voice),
+        "${builtins.toJSON piperVoice}": json.dumps(piper_voice),
+        "${builtins.toJSON (lib.getExe' piperTts \"piper\")}": json.dumps(piper_bin),
+        "${builtins.toJSON piperVoicesDir}": json.dumps(piper_voices_dir),
         "${builtins.toJSON (lib.getExe pkgs.ffmpeg-headless)}": json.dumps(ffmpeg_bin),
-        "${builtins.toJSON geminiKeyPath}": json.dumps(gemini_key_path),
         '${builtins.toJSON "${stateDir}/matrix-companion-${agentName}/state.json"}': json.dumps(
             default_matrix_state_path
         ),
@@ -2672,14 +2670,11 @@ class Criterion3AssessmentOutputValidationTests(CompanionTestBase):
         state_file = self.state_dir / companion.STATE_FILENAME
         shim = load_tts_shim_module(self.root, default_matrix_state_path=str(state_file))
 
-        synth_calls: list[tuple[str, str, str]] = []
+        synth_calls: list[tuple[str, str]] = []
 
-        def fake_load_api_key() -> str:
-            return "test-gemini-key"
-
-        def fake_synthesize_gemini(api_key: str, model: str, voice: str, text: str, instructions=None):
-            synth_calls.append((model, voice, text))
-            return b"RIFF-fake-wav", "audio/wav"
+        def fake_synthesize_piper(voice: str, text: str) -> bytes:
+            synth_calls.append((voice, text))
+            return b"RIFF-fake-wav"
 
         def fake_transcode_audio(raw_bytes: bytes, response_format: str):
             return b"OggS-fake-opus", "audio/ogg"
@@ -2706,8 +2701,7 @@ class Criterion3AssessmentOutputValidationTests(CompanionTestBase):
             handler.send_header = send_header
             handler.end_headers = end_headers
             with (
-                patch.object(shim, "load_api_key", fake_load_api_key),
-                patch.object(shim, "synthesize_gemini", fake_synthesize_gemini),
+                patch.object(shim, "synthesize_piper", fake_synthesize_piper),
                 patch.object(shim, "transcode_audio", fake_transcode_audio),
                 patch.dict(os.environ, {"MOLTIS_TTS_MATRIX_STATE_PATH": str(state_file)}),
             ):
@@ -2720,7 +2714,7 @@ class Criterion3AssessmentOutputValidationTests(CompanionTestBase):
 
         store, _, _, _, _ = self.make_components(agent_name="skrye")
 
-        # 1. "ogg" with "✋🏻" or len(text.strip()) <= 16 -> HTTP 400 without calling Gemini TTS.
+        # 1. "ogg" with "✋🏻" or len(text.strip()) <= 16 -> HTTP 400 without calling Piper.
         code_badge, body_badge, _ = invoke_speech({"input": "✋🏻", "response_format": "ogg"})
         self.assertEqual(code_badge, 400)
         self.assertIn("short assessment badge", json.loads(body_badge.decode("utf-8"))["error"]["message"])

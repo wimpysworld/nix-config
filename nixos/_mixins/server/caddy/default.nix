@@ -10,8 +10,6 @@ let
   username = config.noughty.user.name;
   basePath = "/syncthing";
   hasReframe = noughtyLib.hostHasTag "reframe";
-  hasShadowEval = noughtyLib.hostHasTag "moltis";
-  needsTailscaleRoute = hasReframe || hasShadowEval;
   # Home Manager runs Syncthing only on hosts listed here, so Caddy proxies its
   # web UI only on those hosts.
   syncDefs = import ../../../../home-manager/_mixins/filesync/syncthing-devices.nix;
@@ -45,17 +43,10 @@ let
       file_server
     }
   '';
-  shadowEvalConfig = ''
-    # Shadow evaluation static dashboard served read-only by user miniserve.
-    redir /shadow-eval /shadow-eval/ 301
-    handle_path /shadow-eval/* {
-      reverse_proxy 127.0.0.1:8085
-    }
-  '';
-  # Enable Caddy for tailnet routes (Syncthing, ReFrame or the shadow
-  # evaluation dashboard) or for a public web service.
+  # Enable Caddy for tailnet routes (Syncthing or ReFrame) or for a public web
+  # service.
   useCaddy =
-    (config.services.tailscale.enable && (isSyncthingHost || needsTailscaleRoute))
+    (config.services.tailscale.enable && (isSyncthingHost || hasReframe))
     || noughtyLib.hostHasAnyTag [
       "gotosocial"
       "matrix"
@@ -99,13 +90,13 @@ lib.mkIf useCaddy {
       })
       # Reverse proxy syncthing; which is configured/enabled via Home Manager.
       (lib.mkIf config.services.tailscale.enable {
-        extraConfig = lib.mkIf (!needsTailscaleRoute && isSyncthingHost) syncthingConfig;
+        extraConfig = lib.mkIf (!hasReframe && isSyncthingHost) syncthingConfig;
         logFormat = lib.mkDefault ''
           output file /var/log/caddy/tailscale.log
         '';
       })
-      # Tailnet-only routes for ReFrame noVNC and shadow evaluation dashboards.
-      (lib.mkIf (config.services.tailscale.enable && needsTailscaleRoute) {
+      # Tailnet-only routes for ReFrame noVNC.
+      (lib.mkIf (config.services.tailscale.enable && hasReframe) {
         extraConfig = ''
           route {
             @notTailscale {
@@ -113,8 +104,7 @@ lib.mkIf useCaddy {
             }
             respond @notTailscale 403
 
-            ${lib.optionalString hasReframe reframeConfig}
-            ${lib.optionalString hasShadowEval shadowEvalConfig}
+            ${reframeConfig}
             ${lib.optionalString isSyncthingHost syncthingConfig}
           }
         '';

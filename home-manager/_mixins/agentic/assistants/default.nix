@@ -383,9 +383,6 @@ let
       else
         "Linear is intentionally not configured on this host. Its absence is not a recovery task."
     }
-    ${lib.optionalString (moltisToolsContext.provider == "gemini") ''
-      With Gemini, use one tool call per response. Do not issue parallel tool calls.
-    ''}
     ${
       if moltisToolsContext.platform == "darwin" then
         ''
@@ -406,9 +403,9 @@ let
         ''
     }
     Runtime Git identity: `${moltisToolsContext.gitName}`. Commit and tag signing are disabled in the runtime.
-    Voice uses the local OpenAI-compatible Gemini shim.
+    Text-to-speech uses the local OpenAI-compatible Piper shim.
     Text-to-speech model: `${moltisToolsContext.ttsModel}`. Voice: `${moltisToolsContext.ttsVoice}`.
-    Speech-to-text model: `${moltisToolsContext.sttModel}`.
+    Speech-to-text is disabled, so Moltis cannot transcribe voice messages.
   '';
   moltisTools =
     lib.replaceStrings [ "@ENVIRONMENT@" ] [ moltisToolsEnvironment ] (readFileTrim ../moltis/TOOLS.md)

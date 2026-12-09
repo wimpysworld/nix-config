@@ -2,7 +2,6 @@
 {
   lib,
   pkgs,
-  nixosConfigurations,
   homeConfigurations,
 }:
 let
@@ -118,7 +117,7 @@ let
   };
   companionWrapper = pkgs.callPackage ../../home-manager/_mixins/agentic/moltis/matrix-companion {
     agentName = "skrye";
-    mainModel = "gemini::gemini-4-neon";
+    mainModel = "custom-llama-swap::inkling-2-mini";
     passwordPath = "/synthetic/matrix-password";
     dataDir = "/synthetic/moltis";
     stateDir = "/synthetic/state";
@@ -127,9 +126,9 @@ let
     pkgs.callPackage ../../home-manager/_mixins/agentic/moltis/github-companion
       {
         agentName = "skrye";
-        updateModel = "gemini::gemini-4-hydrogen@reasoning-medium";
-        sweepModel = "gemini::gemini-4-neon@reasoning-medium";
-        codeModel = "gemini::gemini-4-neon@reasoning-high";
+        updateModel = "custom-llama-swap::inkling-2-mini";
+        sweepModel = "custom-llama-swap::inkling-2-mini";
+        codeModel = "custom-llama-swap::inkling-2-mini";
         passwordPath = "/synthetic/matrix-password";
         telegramBotTokenPath = "/synthetic/telegram-bot-token";
         telegramAllowedUsersPath = "/synthetic/telegram-allowed-users";
@@ -226,11 +225,6 @@ let
         (home.extendModules {
           modules = [ { noughty.host.tags = lib.mkForce (lib.remove "moltis" c.noughty.host.tags); } ];
         }).config;
-      shadowEvalDisabled =
-        (home.extendModules {
-          modules = [ { agentic.moltis.githubCompanion.shadowEval.enable = lib.mkForce false; } ];
-        }).config;
-      expectShadowReportsService = host == "skrye" || host == "zannah";
       scripts = launcherScripts host;
       context = c.agentic.moltis.toolsContext;
       files = c.agentic.assistants.ownedSpec.files;
@@ -259,29 +253,25 @@ let
       root = builtins.head tools;
       body = builtins.readFile root.source;
       darwin = context.platform == "darwin";
-      gemini = context.provider == "gemini";
       agentName = host;
+      # Skrye and Zannah route every lane to their local llama-swap model.
+      local = host != "traya";
       expectedMainModelName =
-        if host == "traya" then "gpt-6.2-sol@reasoning-medium" else "gemini-4-neon@reasoning-medium";
+        if local then c.agentic.moltis.localModel else "gpt-6.2-sol@reasoning-medium";
       expectedMainModel =
-        if host == "traya" then
-          "openai-codex::gpt-6.2-sol@reasoning-medium"
+        if local then
+          "custom-llama-swap::${c.agentic.moltis.localModel}"
         else
-          "gemini::gemini-4-neon@reasoning-medium";
+          "openai-codex::gpt-6.2-sol@reasoning-medium";
       expectedReviewModel =
-        if host == "traya" then
-          "openai-codex::gpt-6.2-astra@reasoning-medium"
-        else
-          "gemini::gemini-4-neon@reasoning-high";
-      expectedReviewReasoningEffort = if host == "traya" then "medium" else "high";
-      expectedGithubUpdateModel =
-        if host == "traya" then expectedMainModel else "gemini::gemini-4-hydrogen@reasoning-medium";
+        if local then expectedMainModel else "openai-codex::gpt-6.2-astra@reasoning-medium";
+      expectedReviewReasoningEffort = if local then null else "medium";
+      expectedGithubUpdateModel = expectedMainModel;
       expectedGithubSweepModel = expectedMainModel;
       expectedGithubCodeModel = expectedReviewModel;
-      expectedAssessmentModel =
-        if host == "traya" then expectedMainModel else "gemini::gemini-4-neon@reasoning-high";
+      expectedAssessmentModel = expectedMainModel;
       expectedAuxiliaryModel =
-        if host == "traya" then "openai-codex::gpt-6-luna@reasoning-high" else expectedGithubUpdateModel;
+        if local then expectedMainModel else "openai-codex::gpt-6-luna@reasoning-high";
       settings = c.agentic.moltis.settings;
       cli = builtins.fromJSON (
         builtins.unsafeDiscardStringContext c.xdg.configFile."moltis/mcporter.json".text
@@ -337,48 +327,22 @@ let
     assert !(disabled.xdg.configFile ? "moltis/mcporter.json");
     assert !(disabled.launchd.agents ? llama-swap);
     assert !(lib.any (package: (package.name or "") == "moltis-fenced") disabled.home.packages);
-    assert lib.any (package: (package.name or "") == "moltis-shadow-report") c.home.packages;
-    assert !(lib.any (package: (package.name or "") == "moltis-shadow-report") disabled.home.packages);
-    assert (c.systemd.user.services ? moltis-shadow-reports) == expectShadowReportsService;
-    assert !(disabled.systemd.user.services ? moltis-shadow-reports);
-    assert !(shadowEvalDisabled.systemd.user.services ? moltis-shadow-reports);
-    assert
-      !expectShadowReportsService
-      || (
-        let
-          shadowReportsService = c.systemd.user.services.moltis-shadow-reports.Service;
-          toCommandText = value: if builtins.isList value then lib.concatStringsSep "\n" value else value;
-          execStart = toCommandText shadowReportsService.ExecStart;
-          execStartPre = toCommandText shadowReportsService.ExecStartPre;
-        in
-        builtins.all (flag: lib.hasInfix flag execStart) [
-          "--interfaces 127.0.0.1"
-          "--port 8085"
-          "--index index.html"
-          "--disable-indexing"
-          "--hide-version-footer"
-          "${c.home.homeDirectory}/Volatile/moltis-shadow-reports"
-        ]
-        && builtins.all (flag: !(lib.hasInfix flag execStart)) [
-          "--upload-files"
-          "--rm-files"
-          "--mkdir"
-          "--route-prefix"
-        ]
-        && lib.hasInfix "/bin/moltis-shadow-report" execStartPre
-        && lib.hasInfix "--ensure-index" execStartPre
-      );
     assert (c.launchd.agents ? llama-swap) == darwin;
     assert !darwin || c.launchd.agents.llama-swap.config.Label == "org.moltis.llama-swap";
     assert
       settings.models == {
-        gemini-4-neon.context_window = 1048576;
-        gemini-4-carbon.context_window = 1048576;
-        gemini-4-hydrogen.context_window = 1048576;
         "gpt-6.2-sol".context_window = 500000;
         "gpt-6.2-astra".context_window = 272000;
         gpt-6-luna.context_window = 272000;
+      }
+      // lib.optionalAttrs local {
+        ${c.agentic.moltis.localModel}.context_window = 262144;
       };
+    assert
+      !local
+      ||
+        settings.providers.custom-llama-swap.models == [ c.agentic.moltis.localModel ]
+        && settings.providers.offered == [ "custom-llama-swap" ];
     assert
       !darwin
       ||
@@ -571,27 +535,6 @@ let
       scripts.githubCompanion;
     assert lib.hasInfix "export MOLTIS_GITHUB_COMPANION_LINEAR_TEAM_KEY=${lib.escapeShellArg "WW"}"
       scripts.githubCompanion;
-    assert lib.hasInfix "export MOLTIS_GITHUB_COMPANION_SHADOW_EVAL_ENABLED=${
-      lib.escapeShellArg (if host == "skrye" || host == "zannah" then "true" else "false")
-    }" scripts.githubCompanion;
-    assert lib.hasInfix "export MOLTIS_GITHUB_COMPANION_SHADOW_MODEL=${
-      lib.escapeShellArg (
-        if host == "skrye" then
-          "inkling-2-mini"
-        else if host == "zannah" then
-          "qwen3.8-27b"
-        else
-          ""
-      )
-    }" scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_SHADOW_API_URL=${lib.escapeShellArg "http://127.0.0.1:8080/v1/chat/completions"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_SHADOW_SUMMARY_PATH=${lib.escapeShellArg "${c.home.homeDirectory}/Volatile/moltis-shadow-reports/summary.json"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix "export MOLTIS_GITHUB_COMPANION_SHADOW_TIMEOUT_SECS=${lib.escapeShellArg "120"}"
-      scripts.githubCompanion;
     assert !(lib.hasInfix "CLOUDFLARE_API_TOKEN" scripts.inner);
     assert !(lib.hasInfix "export CLOUDFLARE_API_TOKEN" scripts.outer);
     assert !(lib.hasInfix "export LINEAR_API_KEY" scripts.inner);
@@ -617,7 +560,7 @@ let
     assert lib.hasInfix "`${context.system}`" body;
     assert !(lib.hasInfix "@ENVIRONMENT@" body);
     assert !(lib.hasInfix "<SOPS:" body);
-    assert lib.hasInfix "one tool call per response" body == gemini;
+    assert !(lib.hasInfix "Gemini" body);
     assert lib.hasInfix "Linear is configured on this host." body;
     assert context.mcpServers == expectedServers;
     assert cli.imports == [ ];
@@ -663,8 +606,8 @@ let
       && lib.hasPrefix original.system_prompt_suffix preset.system_prompt_suffix
       && preset.delegate_only == original.delegate_only
       && (
-        if gemini then
-          preset.model == expectedReviewModel && preset.reasoning_effort == expectedReviewReasoningEffort
+        if local then
+          preset.model == expectedReviewModel && !(preset ? reasoning_effort)
         else
           !(preset ? model) && !(preset ? reasoning_effort)
       )
@@ -688,11 +631,15 @@ let
         "compression"
         "review"
       ];
-    assert settings.agents.presets.coordinator.reasoning_effort == "medium";
+    assert
+      (settings.agents.presets.coordinator.reasoning_effort or null)
+      == (if local then null else "medium");
     assert settings.agents.presets.review.model == expectedReviewModel;
-    assert settings.agents.presets.review.reasoning_effort == expectedReviewReasoningEffort;
+    assert (settings.agents.presets.review.reasoning_effort or null) == expectedReviewReasoningEffort;
     assert settings.heartbeat.model == expectedGithubUpdateModel;
-    assert !gemini || builtins.elem "gemini-4-hydrogen" settings.providers.gemini.models;
+    assert !(settings.providers ? gemini);
+    assert settings.voice.stt == { enabled = false; };
+    assert !(lib.elem "GEMINI_API_KEY" envNames);
     assert context.auxiliaryModel == expectedAuxiliaryModel;
     assert settings.auxiliary.compaction == context.auxiliaryModel;
     assert settings.auxiliary.title_generation == context.auxiliaryModel;
@@ -704,7 +651,7 @@ let
           preset = settings.agents.presets.${name};
         in
         preset.model == context.auxiliaryModel
-        && preset.reasoning_effort == (if host == "traya" then "high" else "medium")
+        && (preset.reasoning_effort or null) == (if local then null else "high")
       )
       [
         "auxiliary"
@@ -750,66 +697,9 @@ let
       lib.hasInfix "`.git/config` and `.git/hooks` read-only, including in maintenance checkouts" body
       == !darwin;
     true;
-  shadowEvalNixosHosts = [
-    "skrye"
-    "zannah"
-  ];
-  nonShadowEvalNixosHosts = [
-    "bane"
-    "revan"
-  ];
-  checkShadowEvalCaddy =
-    host:
-    let
-      c = nixosConfigurations.${host}.config;
-      tailnetHost = "${host}.${c.noughty.network.tailNet}";
-      extraConfig = c.services.caddy.virtualHosts.${tailnetHost}.extraConfig;
-      guardParts = lib.splitString "respond @notTailscale 403" extraConfig;
-    in
-    assert lib.hasInfix "respond @notTailscale 403" extraConfig;
-    assert lib.hasInfix "redir /shadow-eval /shadow-eval/ 301" extraConfig;
-    assert lib.hasInfix "handle_path /shadow-eval/*" extraConfig;
-    assert lib.hasInfix "reverse_proxy 127.0.0.1:8085" extraConfig;
-    assert builtins.length guardParts >= 2;
-    assert !(lib.hasInfix "redir /shadow-eval " (builtins.head guardParts));
-    assert lib.hasInfix "redir /shadow-eval " (lib.concatStringsSep "" (builtins.tail guardParts));
-    true;
-  checkNoShadowEvalCaddy =
-    host:
-    let
-      c = nixosConfigurations.${host}.config;
-      allExtraConfig = lib.concatStringsSep "\n" (
-        map (vhost: vhost.extraConfig) (builtins.attrValues c.services.caddy.virtualHosts)
-      );
-    in
-    assert !(lib.hasInfix "/shadow-eval" allExtraConfig);
-    true;
-  checkRevanHomepageShadowEval =
-    let
-      aiAgentsSection =
-        (lib.findFirst (group: group ? "AI & Agents") (throw "Missing Homepage AI & Agents section")
-          nixosConfigurations.revan.config.services.homepage-dashboard.services
-        )."AI & Agents";
-      aiAgentsEntries = lib.foldl' (acc: item: acc // item) { } aiAgentsSection;
-      skryeEntry = aiAgentsEntries."Shadow Eval (skrye)";
-      zannahEntry = aiAgentsEntries."Shadow Eval (zannah)";
-    in
-    assert aiAgentsEntries ? "Shadow Eval (skrye)";
-    assert skryeEntry.href == "https://skrye.drongo-gamma.ts.net/shadow-eval/";
-    assert lib.hasInfix "inkling-2-mini" skryeEntry.description;
-    assert aiAgentsEntries ? "Shadow Eval (zannah)";
-    assert zannahEntry.href == "https://zannah.drongo-gamma.ts.net/shadow-eval/";
-    assert lib.hasInfix "qwen3.8-27b" zannahEntry.description;
-    assert !(aiAgentsEntries ? "Shadow Eval (traya)");
-    assert
-      !(lib.any (name: lib.hasInfix "traya" (lib.toLower name)) (builtins.attrNames aiAgentsEntries));
-    true;
 in
 assert builtins.all checkRestartInputs hosts;
 assert builtins.all checkHost hosts;
-assert builtins.all checkShadowEvalCaddy shadowEvalNixosHosts;
-assert builtins.all checkNoShadowEvalCaddy nonShadowEvalNixosHosts;
-assert checkRevanHomepageShadowEval;
 pkgs.runCommand "moltis-tools" { } ''
   test -x ${linearWrapper}/bin/mcporter
   test -x ${lib.getExe linearWrapper.linearServer}
@@ -957,16 +847,6 @@ pkgs.runCommand "moltis-tools" { } ''
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/github-companion/test_linear_sync.py
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 -c 'import sys; sys.path.insert(0, "${githubCompanionWrapper.companionSrc}/github-companion"); import release_flow'
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/github-companion/test_release_flow.py
-  test -f ${githubCompanionWrapper.shadowEvalScript}
-  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 -c 'import sys; sys.path.insert(0, "${githubCompanionWrapper.companionSrc}/github-companion"); import shadow_eval'
-  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/github-companion/test_shadow_eval.py
-  test -f ${githubCompanionWrapper.shadowReportScript}
-  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 -c 'import sys; sys.path.insert(0, "${githubCompanionWrapper.companionSrc}/github-companion"); import shadow_report'
-  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/github-companion/test_shadow_report.py
-  ${lib.getExe nixosConfigurations.skrye.config.services.caddy.package} adapt --adapter caddyfile \
-    --config ${nixosConfigurations.skrye.config.services.caddy.configFile} > /dev/null
-  ${lib.getExe nixosConfigurations.zannah.config.services.caddy.package} adapt --adapter caddyfile \
-    --config ${nixosConfigurations.zannah.config.services.caddy.configFile} > /dev/null
   PATH=${
     lib.makeBinPath [
       pkgs.coreutils
