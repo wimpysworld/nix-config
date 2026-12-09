@@ -57,8 +57,8 @@ The managed settings use OpenAI Codex Sol by default:
     "openai-codex/gpt-6.2-sol",
     "openai-codex/gpt-6.1-terra",
     "openai-codex/gpt-6-luna",
-    "opencode-go/glm-5.3-flash",
-    "opencode-go/glm-5.3"
+    "opencode/glm-5.3-flash",
+    "opencode/glm-5.3"
   ],
   "theme": "catppuccin-mocha",
   "themes": ["themes/*.json"]
@@ -287,11 +287,11 @@ This module writes `~/.pi/agent/themes/catppuccin-mocha.json` from the repositor
 
 `secrets/ai.yaml` provides `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `BASETEN_API_KEY`, and `OPENCODE_API_KEY`.
 
-Home Manager owns `~/.pi/agent/models.json` on every developer host. On hosts without the `cg` tag, both `providers.opencode.apiKey` and `providers.opencode-go.apiKey` reference `$OPENCODE_API_KEY`. Pi resolves the reference from the wrapper's environment and keeps its built-in models. The configuration contains no secret value. See Pi's [authentication and provider overrides](https://github.com/earendil-works/pi/blob/v1.4.0/packages/coding-agent/docs/models.md).
+Home Manager owns `~/.pi/agent/models.json` on every developer host. On hosts without the `cg` tag, `providers.opencode.apiKey` references `$OPENCODE_API_KEY`. Pi resolves the reference from the wrapper's environment and keeps its built-in models. The configuration contains no secret value. See Pi's [authentication and provider overrides](https://github.com/earendil-works/pi/blob/v1.4.0/packages/coding-agent/docs/models.md).
 
-The scoped GLM models use `opencode-go/glm-5.3-flash` and `opencode-go/glm-5.3`. These entries control model cycling, not workspace access. The default remains `google/gemini-4-neon`. The `opencode` provider uses pay-as-you-go billing, while `opencode-go` selects the workspace's Go plan. See the [OpenCode Pi setup](https://opencode.ai/v2/docs/console/harnesses/pi/).
+The scoped GLM models use `opencode/glm-5.3-flash` and `opencode/glm-5.3`. These entries control model cycling, not workspace access. The default is `openai-codex/gpt-6.2-sol`. The `opencode` provider is OpenCode Zen, which bills each request. The configuration gives the built-in `opencode-go` provider no API key. See the [OpenCode Pi setup](https://opencode.ai/v2/docs/console/harnesses/pi/).
 
-Stored Pi credentials take priority over `models.json`, and resumed sessions restore their earlier provider choice. If an old credential masks the managed key, use `/logout` for that provider. Start a fresh session and select `opencode-go` to use Go.
+Stored Pi credentials take priority over `models.json`, and resumed sessions restore their earlier provider choice. If an old credential masks the managed key, use `/logout` for that provider. A resumed session that used `opencode-go` keeps that provider, so select an `opencode` model in it or start a fresh session.
 
 On personal physical computers, the `pi` wrapper reads `config.sops.secrets.ANTHROPIC_API_KEY.path` at runtime and exports the key only for the Pi process. On other hosts, the evaluated wrapper contains neither that secret path nor the `ANTHROPIC_API_KEY` export. When Claude Code OAuth credentials exist locally, every host still exports `ANTHROPIC_OAUTH_TOKEN` for Pi's quota extensions. The managed `settings.json` and all managed Pi resource files contain no literal secret values.
 

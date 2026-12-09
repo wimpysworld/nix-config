@@ -466,8 +466,8 @@ let
       "openai-codex/gpt-6.2-sol"
       "openai-codex/gpt-6.1-terra"
       "openai-codex/gpt-6-luna"
-      "opencode-go/glm-5.3-flash"
-      "opencode-go/glm-5.3"
+      "opencode/glm-5.3-flash"
+      "opencode/glm-5.3"
     ];
 
     theme = piThemeName;
@@ -979,7 +979,6 @@ lib.mkIf (noughtyLib.userHasTag "developer") {
             (
               lib.optionalAttrs opencodeEnabled {
                 providers.opencode.apiKey = "$OPENCODE_API_KEY";
-                providers."opencode-go".apiKey = "$OPENCODE_API_KEY";
               }
             )
         );

@@ -470,8 +470,8 @@ let
   roamgateEnv = "${roamgateDir}/roamgate.env";
   roamgateAssistantDir = "${roamgateDir}/assistant";
 
-  # Ranger, the Roamgate assistant, uses the OpenCode Go subscription through
-  # the `opencode-go` provider of its Pi SDK. Pick another model ID from that
+  # Ranger, the Roamgate assistant, uses pay-as-you-go OpenCode Zen through
+  # the `opencode` provider of its Pi SDK. Pick another model ID from that
   # provider's model list in the Ranger settings.
   roamgateRangerModel = "glm-5.3-flash";
 
@@ -592,7 +592,7 @@ in
     '';
 
     # The env file must exist before sd-switch starts the service. Ranger's
-    # `opencode-go` provider reads the workspace key from `OPENCODE_API_KEY`.
+    # `opencode` provider reads the workspace key from `OPENCODE_API_KEY`.
     home.activation.roamgateEnv = lib.mkIf roamgateEnabled (mkEnvFileStep {
       step = "roamgateEnv";
       unit = "roamgate.service";
@@ -719,7 +719,7 @@ in
           "${lib.getExe roamgateRangerConfig} ${
             lib.escapeShellArgs [
               roamgateAssistantDir
-              "opencode-go"
+              "opencode"
               roamgateRangerModel
               "OPENCODE_API_KEY"
             ]

@@ -385,7 +385,6 @@ in
                   };
             };
             opencode = lib.mkIf gatewayEnabled { settings.apiKey = "{env:OPENCODE_API_KEY}"; };
-            opencode-go = lib.mkIf gatewayEnabled { settings.apiKey = "{env:OPENCODE_API_KEY}"; };
           };
           # V2 uses the resolved input limit, then its default reserve. Keep the
           # model limits without imposing a new buffer on unrelated providers.

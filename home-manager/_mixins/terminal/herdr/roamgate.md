@@ -39,7 +39,7 @@ Each Home Manager activation decrypts `OPENCODE_API_KEY` from `secrets/ai.yaml` 
 
 | File | Key | Consumer | Value |
 | --- | --- | --- | --- |
-| `secrets/ai.yaml` | `OPENCODE_API_KEY` | `OPENCODE_API_KEY` in `~/.config/roamgate/roamgate.env` | Workspace API key for the OpenCode Go subscription, for [Ranger](#ranger). |
+| `secrets/ai.yaml` | `OPENCODE_API_KEY` | `OPENCODE_API_KEY` in `~/.config/roamgate/roamgate.env` | Workspace API key for pay-as-you-go OpenCode Zen, for [Ranger](#ranger). |
 | `secrets/roamgate.yaml` | `ROAMGATE_PASSWORD` | [herdr-qr-code](../../scripts/herdr-qr-code/herdr-qr-code.sh) | Shared Tinyauth password across `skrye` and `zannah`. |
 | `secrets/roamgate.yaml` | `TINYAUTH_AUTH_USERS` | `tinyauth.service` via sops template `tinyauth-roamgate.env` | Tinyauth user credential (`martin:<bcrypt-hash-of-ROAMGATE_PASSWORD>:<totp-secret>`), shared across `skrye` and `zannah`. |
 | `secrets/roamgate.yaml` | `TINYAUTH_TOTP_URI` | `herdr-qr-code` | `otpauth://` URI for adding the shared TOTP secret to an authenticator app or password manager. |
@@ -57,19 +57,19 @@ Roamgate can run worktree hooks from a `roamgate.json` or `paseo.json` file in a
 
 ## Ranger
 
-Ranger is the built-in assistant. It runs on the Pi SDK inside the Roamgate server and uses the built-in `opencode-go` provider (OpenCode Go) with the OpenCode Go subscription. Leave automatic approval off.
+Ranger is the built-in assistant. It runs on the Pi SDK inside the Roamgate server and uses the built-in `opencode` provider (OpenCode Zen), which bills each request. Leave automatic approval off.
 
 | Setting | Value | Where |
 | --- | --- | --- |
-| Provider | `opencode-go` | `config.provider` in `~/.config/roamgate/assistant/state.json` |
+| Provider | `opencode` | `config.provider` in `~/.config/roamgate/assistant/state.json` |
 | Model | `glm-5.3-flash` | `roamgateRangerModel` in [herdr.nix](../herdr.nix), written to `config.model` |
 | Credential source | `assistant`, the separate Ranger store | `config.credential_source` |
-| API key | `$OPENCODE_API_KEY` | `providers.opencode-go.apiKey` in `~/.config/roamgate/assistant/models.json` |
-| Endpoint | `https://opencode.ai/zen/go/v1` | The Pi SDK model list. MiniMax and Qwen Flash models use `https://opencode.ai/zen/go` with the Anthropic API. |
+| API key | `$OPENCODE_API_KEY` | `providers.opencode.apiKey` in `~/.config/roamgate/assistant/models.json` |
+| Endpoint | `https://opencode.ai/inference/openai/v1` | The Pi SDK model list for `glm-5.3-flash`. Other models can use another endpoint. |
 
-Roamgate reads the provider and the model from `state.json`, not from the environment or `settings.json`. It counts a provider as configured only when `auth.json` holds a key or `models.json` names the key's environment variable. `models.json` holds the variable name, not the key. The key comes from `OPENCODE_API_KEY` in the env file, which is the variable that the `opencode-go` provider reads.
+Roamgate reads the provider and the model from `state.json`, not from the environment or `settings.json`. It counts a provider as configured only when `auth.json` holds a key or `models.json` names the key's environment variable. `models.json` holds the variable name, not the key. The key comes from `OPENCODE_API_KEY` in the env file, which is the variable that the `opencode` provider reads.
 
-Roamgate rewrites `state.json` from memory while it runs, so the `roamgate-ranger-config` pre-start step merges these values before each start. It keeps the conversations and all other keys. It drops the thinking effort only when the model changes, because Ranger refuses an effort that the model does not support. A file that is not a JSON object stays unchanged with a warning in the unit log, and the server still starts. A model or provider that you choose in the Ranger settings lasts until the next start of `roamgate.service`. To change the model for good, set `roamgateRangerModel` to another ID from the [OpenCode Go model list](https://opencode.ai/docs/go/), then run `just switch-home`.
+Roamgate rewrites `state.json` from memory while it runs, so the `roamgate-ranger-config` pre-start step merges these values before each start. It keeps the conversations and all other keys. It drops the thinking effort only when the model changes, because Ranger refuses an effort that the model does not support. A file that is not a JSON object stays unchanged with a warning in the unit log, and the server still starts. A model or provider that you choose in the Ranger settings lasts until the next start of `roamgate.service`. To change the model for good, set `roamgateRangerModel` to another ID from the [OpenCode Zen model list](https://opencode.ai/docs/zen/), then run `just switch-home`.
 
 Ranger reads workspace status, pane history, and terminal output only in the workspaces that you allow for a turn. It cannot run shell commands or read files. It can propose workspace, worktree, tab, pane, and agent operations, prompts to agents, scheduled tasks, and notifications, and it runs them only after you confirm them. Each turn sends your messages, the system prompt, and the tool results, including the pane and terminal text that it reads, to OpenCode at `opencode.ai`. Keep secrets out of panes in an allowed workspace.
 
