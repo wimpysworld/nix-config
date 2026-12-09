@@ -36,12 +36,12 @@ The `llm-agents` package wrapper disables Pi's version check and telemetry at ru
 
 Home Manager owns `~/.pi/agent/settings.json` completely. Project-specific or mutable package settings should live in `.pi/settings.json`, which Pi merges over the global settings. Nested objects merge.
 
-The managed settings use Google by default:
+The managed settings use OpenAI Codex Sol by default:
 
 ```json
 {
-  "defaultProvider": "google",
-  "defaultModel": "gemini-4-neon",
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "medium",
   "hideThinkingBlock": true,
   "enabledModels": [
@@ -65,13 +65,13 @@ The managed settings use Google by default:
 }
 ```
 
-`models.json` registers Neon, Carbon and Hydrogen. All three appear in model cycling. The main coordinator starts on Neon at medium thinking. Shared specialist routes select high thinking for Neon and Carbon, and retain medium thinking for Hydrogen.
+`models.json` registers Neon, Carbon and Hydrogen. All three appear in model cycling. Shared specialist routes select high thinking for Neon and Carbon, and retain medium thinking for Hydrogen.
 
 Neon accepts text and images, with a 1,048,576-token context and a 65,536-token output limit that includes thinking. Pi exposes low, medium and high thinking. Its Google adapter does not support Neon's extra-high level. Direct sessions inherit the global medium default unless the caller selects high thinking explicitly.
 
 Neon's input/output/cache-read prices are 3/15/0.15 USD per million tokens. Implicit caching requires the paid Gemini Developer API. The registration does not enable explicit cache writes.
 
-The `openai-codex` models use Pi's built-in catalogue without `models.json` overrides. `gpt-6.2-sol` and `gpt-6.1-terra` have a 500,000-token context window, while `gpt-6.2-astra` and `gpt-6-luna` have a 272,000-token context window. All four models use a 128,000-token `maxTokens` output limit. Compaction uses Pi's default 16,384-token reserve and keeps `keepRecentTokens` at 20,000.
+The main coordinator starts on `gpt-6.2-sol` at medium thinking. The `openai-codex` provider uses the ChatGPT subscription login that `/login` stores in `auth.json`, so run `/login` once on each host before the first session. The `openai-codex` models use Pi's built-in catalogue without `models.json` overrides. `gpt-6.2-sol` and `gpt-6.1-terra` have a 500,000-token context window, while `gpt-6.2-astra` and `gpt-6-luna` have a 272,000-token context window. All four models use a 128,000-token `maxTokens` output limit. Compaction uses Pi's default 16,384-token reserve and keeps `keepRecentTokens` at 20,000.
 
 Hydrogen accepts text and images, with a 1,048,576-token context and 65,536-token output limit. Pi exposes its low, medium, and high thinking levels. Pi's Google adapter does not support Hydrogen's extra-high level.
 

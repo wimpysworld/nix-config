@@ -442,8 +442,8 @@ let
   };
 
   piSettings = {
-    defaultProvider = "google";
-    defaultModel = "gemini-4-neon";
+    defaultProvider = "openai-codex";
+    defaultModel = "gpt-6.2-sol";
     defaultThinkingLevel = "medium";
     thinkingBudgets = {
       minimal = 1024;
