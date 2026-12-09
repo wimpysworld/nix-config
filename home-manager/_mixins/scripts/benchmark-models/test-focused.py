@@ -27,8 +27,8 @@ class FocusedBenchmarkTests(unittest.TestCase):
         self.assertEqual(legacy.runs, 5)
         self.assertFalse(legacy.emit_json)
 
-        suite = mod.parse_args(["--llama-only", "--json", "--runs", "2", "qwen3.8-27b", "inkling-2-mini"])
-        self.assertEqual(suite.models, ["qwen3.8-27b", "inkling-2-mini"])
+        suite = mod.parse_args(["--llama-only", "--json", "--runs", "2", "qwen3.8-27b", "qwen4-35b-a3b"])
+        self.assertEqual(suite.models, ["qwen3.8-27b", "qwen4-35b-a3b"])
         self.assertEqual(suite.runs, 2)
         self.assertTrue(suite.llama_only)
         self.assertTrue(suite.emit_json)
@@ -80,9 +80,9 @@ class FocusedBenchmarkTests(unittest.TestCase):
 
     def test_classify_ollama_error_marks_unknown_arch_unsupported(self):
         mod = load_focused()
-        status, reason = mod.classify_ollama_error("Error: unknown model architecture: 'inkling2_loop'")
+        status, reason = mod.classify_ollama_error("Error: unknown model architecture: 'qwen4exp'")
         self.assertEqual(status, "unsupported")
-        self.assertEqual(reason, "unknown model architecture: 'inkling2_loop'")
+        self.assertEqual(reason, "unknown model architecture: 'qwen4exp'")
 
         status2, reason2 = mod.classify_ollama_error("connection reset by peer")
         self.assertEqual(status2, "failed")
@@ -93,26 +93,26 @@ class FocusedBenchmarkTests(unittest.TestCase):
         raw_http_500 = (
             "/api/generate: HTTP 500: b'{\"error\":\"llama-server process has terminated: "
             "exit status 1: error loading model: unknown model architecture: "
-            "\\'inkling2_loop\\'\\nerror loading model: unknown model architecture: "
-            "\\'inkling2_loop\\'\"}'"
+            "\\'qwen4exp\\'\\nerror loading model: unknown model architecture: "
+            "\\'qwen4exp\\'\"}'"
         )
         status, reason = mod.classify_ollama_error(raw_http_500)
         self.assertEqual(status, "unsupported")
-        self.assertEqual(reason, "unknown model architecture: 'inkling2_loop'")
+        self.assertEqual(reason, "unknown model architecture: 'qwen4exp'")
 
         formatted = mod.format_http_error(
             "/api/generate",
             500,
             b'{"error":"llama-server process has terminated: exit status 1: '
-            b'error loading model: unknown model architecture: \'inkling2_loop\'"}',
+            b'error loading model: unknown model architecture: \'qwen4exp\'"}',
         )
         status_fmt, reason_fmt = mod.classify_ollama_error(formatted)
         self.assertEqual(status_fmt, "unsupported")
-        self.assertEqual(reason_fmt, "unknown model architecture: 'inkling2_loop'")
+        self.assertEqual(reason_fmt, "unknown model architecture: 'qwen4exp'")
 
         server_log = "\n".join(
             [
-                "llama_model_load: error loading model: unknown model architecture: 'inkling2_loop'",
+                "llama_model_load: error loading model: unknown model architecture: 'qwen4exp'",
                 "llama_model_load_from_file_impl: failed to load model",
                 'time=2026-11-26T16:44:12.397Z level=ERROR source=llama_server.go:1073 msg="llama-server terminated" error="exit status 1"',
             ]
@@ -122,15 +122,15 @@ class FocusedBenchmarkTests(unittest.TestCase):
             server_log=server_log,
         )
         self.assertEqual(status_log, "unsupported")
-        self.assertEqual(reason_log, "unknown model architecture: 'inkling2_loop'")
+        self.assertEqual(reason_log, "unknown model architecture: 'qwen4exp'")
 
         truncated_json = (
             '/api/generate: HTTP 500: {"error":"llama-server process has terminated: '
-            "exit status 1: error loading model: unknown model architecture: 'inkling2_loop'"
+            "exit status 1: error loading model: unknown model architecture: 'qwen4exp'"
         )
         status_trunc, reason_trunc = mod.classify_ollama_error(truncated_json)
         self.assertEqual(status_trunc, "unsupported")
-        self.assertEqual(reason_trunc, "unknown model architecture: 'inkling2_loop'")
+        self.assertEqual(reason_trunc, "unknown model architecture: 'qwen4exp'")
 
     def test_ollama_env_enables_igpu_for_vulkan_only(self):
         mod = load_focused()
@@ -174,7 +174,7 @@ class FocusedBenchmarkTests(unittest.TestCase):
         self.assertTrue(payload_default["think"])
 
         payload_micro = mod.build_ollama_payload(
-            "benchmark-inkling",
+            "benchmark-qwen4",
             prompts[1],
             {"microBatchSize": 128, "sampling": {}, "reasoning": "off"},
             num_predict=1,
@@ -406,12 +406,12 @@ class FocusedBenchmarkTests(unittest.TestCase):
                 "delta_gpu_bytes": None,
             },
             {
-                "model": "inkling-2-mini",
+                "model": "qwen4-35b-a3b",
                 "runner": "ollama",
                 "backend": "vulkan",
                 "mode": "off",
                 "status": "unsupported",
-                "error": "unknown model architecture: 'inkling2_loop'",
+                "error": "unknown model architecture: 'qwen4exp'",
             },
         ]
         table = mod.format_summary_table(results, runs=3)
@@ -421,7 +421,7 @@ class FocusedBenchmarkTests(unittest.TestCase):
         self.assertIn("10.0 GiB        8.0 GiB", table)
         self.assertIn("11.0 GiB        0.0 GiB", table)
         self.assertIn("24.0 GiB              -", table)
-        self.assertIn("unsupported: unknown model architecture: 'inkling2_loop'", table)
+        self.assertIn("unsupported: unknown model architecture: 'qwen4exp'", table)
         self.assertIn("qwen3.5-9b (vulkan): llama.cpp vs ollama decode +25.0%, prefill +20.0%", table)
 
 

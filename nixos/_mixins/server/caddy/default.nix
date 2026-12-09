@@ -112,9 +112,8 @@ lib.mkIf useCaddy {
         '';
       })
     ];
-    # Moltis runs without a password, so only the tailnet reaches it. The
-    # upstream uses a self-signed certificate. Caddy passes the client Host
-    # through, which keeps the Moltis WebSocket origin check satisfied.
+    # Moltis runs without a password, so only the tailnet reaches it.
+    # `lib/moltis-proxy.nix` makes each request look local to Moltis.
     virtualHosts."${host.name}.${config.noughty.network.tailNet}:13443" =
       lib.mkIf (config.services.tailscale.enable && hasMoltis)
         {
@@ -128,11 +127,9 @@ lib.mkIf useCaddy {
               }
               respond @notTailscale 403
 
-              reverse_proxy https://127.0.0.1:13131 {
-                transport http {
-                  tls_insecure_skip_verify
-                }
-              }
+              ${import ../../../../lib/moltis-proxy.nix {
+                ownOrigin = "https://${host.name}.${config.noughty.network.tailNet}:13443";
+              }}
             }
           '';
           logFormat = ''

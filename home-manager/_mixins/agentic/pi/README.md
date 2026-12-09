@@ -8,15 +8,12 @@ The upstream package comes from `inputs.llm-agents.packages.${system}.pi`, match
 
 - Adds a `pi` wrapper to `home.packages`
 - Adds `pi-fenced`, which runs the standard `pi` wrapper under the shared [Fence](../fence) permission and isolation policy
-- Gates installation with `noughtyLib.userHasTag "developer"`
-- Exports `ANTHROPIC_API_KEY` from the sops-nix runtime secret path only on personal physical computers
-- Exports `GEMINI_API_KEY` (and `GOOGLE_GENERATIVE_AI_API_KEY`) and `BASETEN_API_KEY` from sops-nix runtime secret paths when present
-- Exports `OPENCODE_API_KEY` from its sops-nix runtime secret path on hosts without the `cg` tag
-- Exports `ANTHROPIC_OAUTH_TOKEN` from Claude Code's local OAuth credentials when available, so quota extensions can query Anthropic plan windows
+- Gates installation with `noughtyLib.userHasTag "developer"`, and skips hosts with the `cg` tag
+- Exports `BASETEN_API_KEY` and `OPENCODE_API_KEY` from sops-nix runtime secret paths when present
 - Adds a `pi-npm` wrapper backed by Nixpkgs `nodejs`, with npm's global prefix redirected to `~/.pi/agent/npm-global` and routine npm advisory output disabled
 - Owns Pi config and resource files through Home Manager:
   - `~/.pi/agent/settings.json`
-  - `~/.pi/agent/models.json` on every developer host, with OpenCode credentials only on hosts without the `cg` tag
+  - `~/.pi/agent/models.json`, with the OpenCode credential reference
   - `~/.pi/agent/mcp-adapter.json`
   - `~/.pi/agent/extensions/pi-footer.json`
   - `~/.pi/agent/pi-sub-core-settings.json`
@@ -45,14 +42,6 @@ The managed settings use OpenAI Codex Sol by default:
   "defaultThinkingLevel": "medium",
   "hideThinkingBlock": true,
   "enabledModels": [
-    "anthropic/claude-fable-5-2",
-    "anthropic/claude-haiku-5-5",
-    "anthropic/claude-opus-5-5",
-    "anthropic/claude-sonnet-5-5",
-    "google/gemini-4-neon",
-    "google/gemini-4-carbon",
-    "google/gemini-4-hydrogen",
-    "google/gemini-3.8-flash",
     "openai-codex/gpt-6.2-astra",
     "openai-codex/gpt-6.2-sol",
     "openai-codex/gpt-6.1-terra",
@@ -65,17 +54,9 @@ The managed settings use OpenAI Codex Sol by default:
 }
 ```
 
-`models.json` registers Neon, Carbon and Hydrogen. All three appear in model cycling. Shared specialist routes select high thinking for Neon and Carbon, and retain medium thinking for Hydrogen.
-
-Neon accepts text and images, with a 1,048,576-token context and a 65,536-token output limit that includes thinking. Pi exposes low, medium and high thinking. Its Google adapter does not support Neon's extra-high level. Direct sessions inherit the global medium default unless the caller selects high thinking explicitly.
-
-Neon's input/output/cache-read prices are 3/15/0.15 USD per million tokens. Implicit caching requires the paid Gemini Developer API. The registration does not enable explicit cache writes.
-
 The main coordinator starts on `gpt-6.2-sol` at medium thinking. The `openai-codex` provider uses the ChatGPT subscription login that `/login` stores in `auth.json`, so run `/login` once on each host before the first session. The `openai-codex` models use Pi's built-in catalogue without `models.json` overrides. `gpt-6.2-sol` and `gpt-6.1-terra` have a 500,000-token context window, while `gpt-6.2-astra` and `gpt-6-luna` have a 272,000-token context window. All four models use a 128,000-token `maxTokens` output limit. Compaction uses Pi's default 16,384-token reserve and keeps `keepRecentTokens` at 20,000.
 
-Hydrogen accepts text and images, with a 1,048,576-token context and 65,536-token output limit. Pi exposes its low, medium, and high thinking levels. Pi's Google adapter does not support Hydrogen's extra-high level.
-
-Compaction and retry are enabled. Pi compaction uses the active session model, with no separate model setting. It does not route to Hydrogen independently. Retry settings favour longer backoff for transient provider overloads:
+Compaction and retry are enabled. Pi compaction uses the active session model, with no separate model setting. Retry settings favour longer backoff for transient provider overloads:
 
 ```json
 {
@@ -91,7 +72,7 @@ Compaction and retry are enabled. Pi compaction uses the active session model, w
 }
 ```
 
-Anthropic can return `overloaded_error` during provider-side capacity pressure. These settings give Pi more time to recover before the error reaches chat. Pi still displays provider errors after retries are exhausted, and the failed request remains recorded in the session logs.
+Providers can return overload errors during capacity pressure. These settings give Pi more time to recover before the error reaches chat. Pi still displays provider errors after retries are exhausted, and the failed request remains recorded in the session logs.
 
 `enableSkillCommands` is enabled so shared skills are invocable as `/skill:<name>`.
 
@@ -146,23 +127,23 @@ The other packages use Pi's npm integration. `typescript` supplies the compiler 
  model thinking · Fast state · dir · quota windows · context window · Context N% used
 ```
 
-Quota data comes from [`@marckrenn/pi-sub-core`](https://github.com/marckrenn/pi-sub). `sub-core` auto-detects the active provider from the current model. The local `quota-status` extension publishes the first two quota windows through Pi's extension status API, which `pi-footer` displays when data is available. Anthropic can provide 5h and weekly windows. OpenAI Codex provides its primary and secondary windows.
+Quota data comes from [`@marckrenn/pi-sub-core`](https://github.com/marckrenn/pi-sub). `sub-core` auto-detects the active provider from the current model. The local `quota-status` extension publishes the first two quota windows through Pi's extension status API, which `pi-footer` displays when data is available. OpenAI Codex provides its primary and secondary windows.
 
-On personal physical computers the API key is the only Anthropic credential, so no plan quota exists. The footer shows `pi-footer`'s `cost` widget in the quota slot instead, which is the estimated session spend in USD from Pi's own usage metrics.
+On personal physical computers, the footer also shows `pi-footer`'s `cost` widget after the quota windows. It is the estimated session spend in USD from Pi's own usage metrics, for the per-token Baseten and OpenCode providers.
 
 The footer uses the same Catppuccin colour roles as `ccstatusline`: model and thinking yellow, fast state mauve, current directory green, quotas red, and context peach. A white Pi glyph (`nf-fae-pi`) leads the line so the Pi footer is distinguishable from the Codex status line at a glance.
 
-`quota-status` uses stable window labels where possible and displays remaining quota, not used quota, so Anthropic usually appears as:
+`quota-status` uses stable window labels where possible and displays remaining quota, not used quota, so OpenAI Codex usually appears as:
 
 ```text
- claude-opus-5-5 high · Fast off · project · 5h 93% · weekly 96% · 1.0M window · Context 3.1% used
+ gpt-6.2-sol high · Fast off · project · 5h 93% · weekly 96% · 1.0M window · Context 3.1% used
 ```
 
-Home Manager also owns `~/.pi/agent/pi-sub-core-settings.json` to refresh quota data every five seconds and on turn start. `sub-core` renders cached state first, so the quota segment can appear a few seconds after the footer itself. If Anthropic returns only the 5h window, `quota-status` mirrors the Claude Code statusline helper by treating the missing weekly bucket as 100% remaining. Other providers show only the usable windows they return. `quota-status` keeps the last valid value for the active provider when `sub-core` emits a transient empty update.
+Home Manager also owns `~/.pi/agent/pi-sub-core-settings.json` to refresh quota data every five seconds and on turn start. `sub-core` renders cached state first, so the quota segment can appear a few seconds after the footer itself. Providers show only the usable windows they return. `quota-status` keeps the last valid value for the active provider when `sub-core` emits a transient empty update.
 
-Anthropic quota data requires an OAuth token, not the `ANTHROPIC_API_KEY` used for model calls. The `pi` wrapper reads `~/.claude/.credentials.json` or `$CLAUDE_CONFIG_DIR/.credentials.json` and exports `ANTHROPIC_OAUTH_TOKEN` when the Claude Code login token has the `user:profile` scope. Without that local login, the Anthropic quota segment stays hidden. OpenAI Codex quota data comes from Pi's `auth.json`, Codex environment variables, or the legacy Codex auth file as supported by `sub-core`.
+OpenAI Codex quota data comes from Pi's `auth.json`, Codex environment variables, or the legacy Codex auth file as supported by `sub-core`.
 
-The local `service-tier-status` extension owns `/fast on`, `/fast off`, and `/fast status`. Bare `/fast` shows status. Repeated `on` or `off` commands are safe. Invalid arguments do not change the selection. Changes wait for idle so request betas and bodies agree. The extension edits the request body's `betas` list, not the `anthropic-beta` header, because a header replaces every beta that Pi computes, including `mid-conversation-output-config-2026-07-01` for per-message effort.
+The local `service-tier-status` extension owns `/fast on`, `/fast off`, and `/fast status`. Bare `/fast` shows status. Repeated `on` or `off` commands are safe. Invalid arguments do not change the selection. Changes wait for idle, so a request in progress keeps its tier.
 
 Fast starts off in every session, including children, resume, fork, and `/reload`. Model or provider changes reset Fast off. The selection stays in memory only. The extension does not read or change legacy `~/.pi/agent/service-tier.json`, model selection, or thinking levels. `pi-service-tier` is no longer installed through this configuration. Do not load it separately because its request hooks and commands conflict with this policy.
 
@@ -170,11 +151,10 @@ Fast starts off in every session, including children, resume, fork, and `/reload
 | --- | --- | --- |
 | OpenAI Responses | `service_tier: "default"` | `service_tier: "priority"` |
 | OpenAI Codex | Omit `service_tier` | `service_tier: "priority"` |
-| Anthropic | Remove `speed` and the exact Fast beta token, set `service_tier: "standard_only"` | Add `speed: "fast"` and `fast-mode-2026-02-01`, retain `standard_only` |
 
-Fast requires a registered model and an exact verified ID. OpenAI supports `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. Anthropic supports `claude-opus-5-5`. Pi's catalogue has no speed capability field, so other IDs stay unavailable until verified. Custom endpoints and other providers stay unavailable without a claim that standard speed is enforced.
+Fast requires a registered model and an exact verified ID. OpenAI supports `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. Pi's catalogue has no speed capability field, so other IDs stay unavailable until verified. Custom endpoints and other providers stay unavailable without a claim that standard speed is enforced.
 
-The footer shows `Fast on` for a requested priority tier or Fast mode, and `Fast off` otherwise. It reports the session selection, not the server response or account entitlement. Unsupported models show `Fast off`. `/fast` notifications retain availability details. Codex tier omission follows its native off behaviour, not a verified server guarantee. `auto`, `flex`, and Anthropic service priority are not Fast speed. See the [OpenAI Fast mode contract](https://developers.openai.com/api/docs/guides/fast-mode) and [Anthropic Fast mode contract](https://platform.claude.com/docs/en/build-with-claude/fast-mode).
+The footer shows `Fast on` for a requested priority tier, and `Fast off` otherwise. It reports the session selection, not the server response or account entitlement. Unsupported models show `Fast off`. `/fast` notifications retain availability details. Codex tier omission follows its native off behaviour, not a verified server guarantee. `auto` and `flex` are not Fast speed. See the [OpenAI Fast mode contract](https://developers.openai.com/api/docs/guides/fast-mode).
 
 ## Local extensions
 
@@ -285,15 +265,15 @@ This module writes `~/.pi/agent/themes/catppuccin-mocha.json` from the repositor
 
 ## Authentication
 
-`secrets/ai.yaml` provides `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `BASETEN_API_KEY`, and `OPENCODE_API_KEY`.
+`secrets/ai.yaml` provides `BASETEN_API_KEY` and `OPENCODE_API_KEY`.
 
-Home Manager owns `~/.pi/agent/models.json` on every developer host. On hosts without the `cg` tag, `providers.opencode.apiKey` references `$OPENCODE_API_KEY`. Pi resolves the reference from the wrapper's environment and keeps its built-in models. The configuration contains no secret value. See Pi's [authentication and provider overrides](https://github.com/earendil-works/pi/blob/v1.4.0/packages/coding-agent/docs/models.md).
+Home Manager owns `~/.pi/agent/models.json`. Its `providers.opencode.apiKey` references `$OPENCODE_API_KEY`. Pi resolves the reference from the wrapper's environment and keeps its built-in models. The configuration contains no secret value. See Pi's [authentication and provider overrides](https://github.com/earendil-works/pi/blob/v1.4.0/packages/coding-agent/docs/models.md).
 
 The scoped GLM models use `opencode/glm-5.3-flash` and `opencode/glm-5.3`. These entries control model cycling, not workspace access. The default is `openai-codex/gpt-6.2-sol`. The `opencode` provider is OpenCode Zen, which bills each request. The configuration gives the built-in `opencode-go` provider no API key. See the [OpenCode Pi setup](https://opencode.ai/v2/docs/console/harnesses/pi/).
 
 Stored Pi credentials take priority over `models.json`, and resumed sessions restore their earlier provider choice. If an old credential masks the managed key, use `/logout` for that provider. A resumed session that used `opencode-go` keeps that provider, so select an `opencode` model in it or start a fresh session.
 
-On personal physical computers, the `pi` wrapper reads `config.sops.secrets.ANTHROPIC_API_KEY.path` at runtime and exports the key only for the Pi process. On other hosts, the evaluated wrapper contains neither that secret path nor the `ANTHROPIC_API_KEY` export. When Claude Code OAuth credentials exist locally, every host still exports `ANTHROPIC_OAUTH_TOKEN` for Pi's quota extensions. The managed `settings.json` and all managed Pi resource files contain no literal secret values.
+The managed `settings.json` and all managed Pi resource files contain no literal secret values.
 
 This module does not manage `~/.pi/agent/auth.json`. Pi can still create that file through `/login` for subscription providers or manually entered API keys.
 

@@ -41,12 +41,12 @@ Fence command controls on Darwin are weaker than the Linux controls. The user ac
 
 ### Local model on Skrye and Zannah
 
-`agentic.moltis.localModel` selects the llama-swap chat model on each host: `inkling-2-mini` on Skrye and `qwen3.8-27b` on Zannah. To change a model, edit the default in `default.nix`. The value must be a chat model that the host's llama-swap serves, or evaluation fails. Every Moltis host except Traya must set a local model.
+`agentic.moltis.localModel` selects the llama-swap chat model on each host: `qwen4-35b-a3b` on both Skrye and Zannah. To change a model, edit the default in `default.nix`. The value must be a chat model that the host's llama-swap serves, or evaluation fails. Every Moltis host except Traya must set a local model.
 
 - The `custom-llama-swap` provider points at `http://127.0.0.1:8080/v1` with `fetch_models = false`. Its `api_key` is a fixed placeholder, because Moltis registers a `custom-` provider only with a non-empty key and llama-swap ignores it.
 - Every lane uses `custom-llama-swap::<model>`: `coordinator` (`delegate_only = false`), `review`, the six execution presets, `auxiliary`, `compression`, the three GitHub companion tiers, the Matrix companion, `heartbeat.model`, Telegram and Matrix chat, and title generation, compaction, and vision.
 - Local lanes send no `reasoning_effort` and no `@reasoning-*` suffix. llama-server applies the reasoning settings in the llama-server model policy.
-- `models.<model>.context_window` comes from the llama-server model policy (262,144 tokens for both models), not from Moltis's 128,000-token `qwen3` fallback.
+- `models.<model>.context_window` comes from the llama-server model policy (393,216 tokens for `qwen4-35b-a3b`), not from Moltis's 128,000-token `qwen3` fallback.
 - Moltis has no Gemini provider and no `GEMINI_API_KEY`. Speech-to-text is disabled (`voice.stt.enabled = false`), so Moltis cannot transcribe voice messages.
 - Each model runs with one llama-server slot, so Moltis requests on a host run one at a time. llama-swap loads one chat model at a time, so a request for the other model unloads Moltis's model.
 
@@ -54,7 +54,7 @@ The upstream identities, prompts, iteration limits, and delegation settings of t
 
 ### Shared settings
 
-- `server` binds the gateway to `127.0.0.1:13131`. `auth.disabled = true` runs Moltis without a password, and the tailnet reaches it only at `https://<host>.<tailnet>:13443`. Caddy provides that address on Skrye and Zannah. On Traya, Home Manager activation runs `tailscale serve --bg --https=13443 https+insecure://127.0.0.1:13131` through the Tailscale app. Moltis reads `auth.disabled` only when it creates its database, so on an existing host run `moltis auth reset-password` once and restart Moltis.
+- `server` binds the gateway to `127.0.0.1:13131`, and the tailnet reaches it only at `https://<host>.<tailnet>:13443`. Moltis runs without a password, but it lets a request through without credentials only when the request looks local. The Caddy directives in `lib/moltis-proxy.nix` make each tailnet request look local: they remove the forwarding headers, set `Host` to `127.0.0.1:13131`, and rewrite the host's own tailnet `Origin` only, so Moltis still blocks cross-site requests. On Skrye and Zannah, the system Caddy serves the address. On Traya, Home Manager activation runs `tailscale serve --bg --https=13443 http://127.0.0.1:13444` through the Tailscale app, and the `org.moltis.proxy` launchd agent runs Caddy on that port. `auth.disabled = true` is also set. Moltis reads it only when it creates its database, so on an existing host run `moltis auth reset-password` once and restart Moltis.
 - `identity` sets `name` to `agentName` (`host.name`), and `user` sets `name = "Martin"` and `timezone = "Europe/London"`. `memory.user_profile_write_mode = "off"` stops Moltis writing the sops-rendered `USER.md`.
 - `auxiliary.title_generation` uses the auxiliary model of each host. The `compaction` and `vision` settings select the same model but remain unwired in this Moltis version. `chat.compaction.mode = "structured"` still uses the session provider.
 - `skills.enable_self_improvement` is `false`, and `skills.disabled_bundled_categories` lists every bundled skill category. This repository provides its own skills, and the bundled skills push the catalogue past its 30,000-byte budget, so Moltis would drop every skill description.

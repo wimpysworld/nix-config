@@ -31,8 +31,6 @@ try {
   const bashExecutorPath = path.join(agentsCjsDir, 'tools', 'BashExecutor.cjs');
   const codeExecutorPath = path.join(agentsCjsDir, 'tools', 'CodeExecutor.cjs');
   const agentsIndexPath = path.join(agentsCjsDir, 'index.cjs');
-  const agentsRunPath = path.join(agentsCjsDir, 'run.cjs');
-  const llmInitPath = path.join(agentsCjsDir, 'llm', 'init.cjs');
   const unrelatedIndexPath = path.join(tmpDir, 'other', 'index.cjs');
   const unrelatedBashPath = path.join(tmpDir, 'other', 'tools', 'BashExecutor.cjs');
   const dataProviderPath = path.join(tmpDir, 'packages', 'data-provider', 'index.js');
@@ -113,18 +111,6 @@ module.exports = {
   writeFile(unrelatedIndexPath, `module.exports = require('./tools/BashExecutor.cjs');`);
 
   writeFile(
-    llmInitPath,
-    `
-module.exports = {
-  initializeModel(params) {
-    return params;
-  },
-};
-`,
-  );
-  writeFile(agentsRunPath, `module.exports = require('./llm/init.cjs');`);
-
-  writeFile(
     dataProviderPath,
     `
 module.exports = {
@@ -143,8 +129,8 @@ async function loadEphemeralAgent(params) {
   if (params && params.mode === 'null') return null;
   if (params && params.mode === 'undefined') return undefined;
   return {
-    id: 'anthropic__claude-opus-5-5',
-    provider: 'anthropic',
+    id: 'openAI__gpt-6.2-sol',
+    provider: 'openAI',
     tools: params && Array.isArray(params.tools) ? params.tools : [],
   };
 }
@@ -160,12 +146,7 @@ async function loadAgent(params) {
   };
 }
 module.exports = {
-  maxTokensMap: { openAI: {}, agents: {}, custom: {}, google: {}, azureOpenAI: {} },
-  providerConfigMap: {
-    google(params) {
-      return params;
-    },
-  },
+  maxTokensMap: { openAI: {}, agents: {}, custom: {}, azureOpenAI: {} },
 };
 Object.defineProperty(module.exports, 'loadEphemeralAgent', {
   enumerable: true,
@@ -235,16 +216,8 @@ Object.defineProperty(module.exports, 'loadAgent', {
   const unrelatedMod = require(unrelatedIndexPath);
   assert.ok(unrelatedMod.BashExecutionToolDescription.includes('- No network access available.'));
 
-  // 4. Existing hooks (initializeModel, data-provider, @librechat/api) remain intact.
-  const runInit = require(agentsRunPath);
-  const initResult = runInit.initializeModel({
-    provider: 'google',
-    clientOptions: { model: 'gemini-4-hydrogen', thinkingLevel: 'low' },
-  });
-  assert.strictEqual(initResult.clientOptions.thinkingConfig.thinkingLevel, 'LOW');
-
+  // 4. Existing hooks (data-provider, @librechat/api) remain intact.
   const dataProvider = require(path.join(tmpDir, 'packages', 'data-provider'));
-  assert.strictEqual(dataProvider.providerEndpointMap.google, 'google');
   const cleaned = dataProvider.parseCompactConvo({
     conversation: { maxContextTokens: 1024, title: 'kept' },
   });
@@ -254,15 +227,7 @@ Object.defineProperty(module.exports, 'loadAgent', {
   const apiPkg = require(path.join(tmpDir, 'packages', 'api'));
   const apiPkgAgain = require(path.join(tmpDir, 'packages', 'api'));
   assert.strictEqual(apiPkg, apiPkgAgain, 'Cached @librechat/api wrapper should be identical');
-  assert.strictEqual(apiPkg.maxTokensMap.google['gemini-4-neon'], 1048576);
-  const neonParams = apiPkg.providerConfigMap.google({
-    model_parameters: { model: 'gemini-4-neon' },
-  });
-  assert.strictEqual(neonParams.model_parameters.thinkingLevel, 'high');
-  const carbonParams = apiPkg.providerConfigMap.google({
-    model_parameters: { model: 'gemini-4-carbon' },
-  });
-  assert.strictEqual(carbonParams.model_parameters.thinkingLevel, 'medium');
+  assert.strictEqual(apiPkg.maxTokensMap.custom['gpt-6.1-terra'], 1050000);
 
   // 5. Ephemeral agent hooks enable conversation-scoped stateful_code_sessions when execute_code is present.
   (async () => {

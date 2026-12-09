@@ -95,7 +95,7 @@ assert service.environment.XDG_DATA_DIRS == "/run/opengl-driver/share:/run/openg
 assert builtins.elem inferenceEval.pkgs.llama-swap inferenceEval.config.environment.systemPackages;
 assert builtins.elem package inferenceEval.config.environment.systemPackages;
 assert lib.all (model: lib.hasInfix server model.cmd) (lib.attrValues models);
-assert lib.hasInfix "Mainline_Support/" models.inkling-2-mini.cmd;
+assert lib.hasInfix "Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf" models."qwen4-35b-a3b".cmd;
 assert lib.all (
   model: (lib.hasInfix " --mmproj " model.cmd) == (model.metadata.role != "embedding")
 ) (lib.attrValues models);
@@ -119,7 +119,8 @@ assert lib.hasInfix "--parallel 1 --no-context-shift --spec-type draft-mtp --spe
   vram16Models."qwen3.5-9b".cmd;
 assert lib.hasInfix "--parallel 1 --no-context-shift" models."qwen3.8-27b".cmd;
 assert lib.hasInfix "--spec-type draft-mtp --spec-draft-n-max 3" models."qwen3.8-27b".cmd;
-assert !(lib.hasInfix "--spec-type" models.inkling-2-mini.cmd);
+assert lib.hasInfix "--parallel 1 --no-context-shift" models."qwen4-35b-a3b".cmd;
+assert lib.hasInfix "--spec-type draft-mtp --spec-draft-n-max 2" models."qwen4-35b-a3b".cmd;
 assert lib.hasInfix "--parallel 1 --no-context-shift --spec-type draft-mtp --spec-draft-n-max 4"
   revanModels."qwen3.5-9b".cmd;
 assert lib.hasInfix "--parallel 1 --no-context-shift --spec-type draft-mtp --spec-draft-n-max 4"
@@ -128,7 +129,7 @@ assert !(lib.hasInfix "--spec-type" revanModels."mellum2.1-12b".cmd);
 assert !(lib.hasInfix "--spec-type" maulModels."mellum2.1-12b".cmd);
 assert lib.hasInfix "--parallel 1 --no-context-shift" zannahModels."qwen3.8-27b".cmd;
 assert lib.hasInfix "--spec-type draft-mtp --spec-draft-n-max 3" zannahModels."qwen3.8-27b".cmd;
-assert !(lib.hasInfix "--spec-type" zannahModels.inkling-2-mini.cmd);
+assert lib.hasInfix "--spec-type draft-mtp --spec-draft-n-max 2" zannahModels."qwen4-35b-a3b".cmd;
 assert builtins.elem "embedding" groupNames;
 assert builtins.elem "generation" groupNames;
 assert builtins.elem "llama-models-preseed.service" service.requires;

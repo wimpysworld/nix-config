@@ -1,6 +1,6 @@
 # OpenCode V2 module
 
-Home Manager installs OpenCode V2 on non-server hosts by default. Servers need an explicit `programs.opencode.enable` setting.
+Home Manager installs OpenCode V2 on non-server hosts without the `cg` tag by default. Servers need an explicit `programs.opencode.enable` setting.
 
 The [assistants module](../assistants/README.md) supplies shared agents, commands, skills, and global instructions. This module owns the launcher, native settings, terminal settings, and local plugins.
 
@@ -11,14 +11,6 @@ The module selects `inputs.llm-agents.packages.${system}.opencode2`. The current
 Server settings use native V2 fields in `opencode.json`. Terminal settings use `cli.json`, with native keybinding names and the built-in Catppuccin themes. The V1 Catppuccin generator is disabled. Linux hosts also receive the matching Herdr terminal plugin.
 
 No local model allowlist filters the catalogue. The default model is `opencode/glm-5.3-flash`, served through the pay-as-you-go OpenCode Zen provider. The configuration gives the built-in OpenCode Go provider no API key.
-
-The Google provider explicitly registers `gemini-4-hydrogen`, `gemini-4-neon`, and `gemini-4-carbon`, so their availability does not depend on catalogue downloads. All three Gemini 4 entries default to medium thinking and expose low, medium, and high variants, text and image input, and text output.
-
-Neon and Hydrogen have a 1,048,576-token context and a 65,536-token output limit. Neon's output limit includes thinking. Its input/output/cache-read prices are 3/15/0.15 USD per million tokens. Implicit caching requires the paid Gemini Developer API. The registration does not enable explicit cache writes. Carbon retains its 32,768-token output limit and promotional prices of 2/10/0.10 USD per million tokens until 30 November 2026.
-
-Hosts with the `cg` tag use only models that are approved for work. Their default model and primary `build` agent use `google/gemini-4-neon#medium`. Shared specialist routes select Neon at high thinking. The built-in `title` and `compaction` agents use `google/gemini-4-hydrogen#medium`. V2 has no `small_model` field, so these auxiliary models use native agent settings. `provider.use` deny policies remove the `opencode` and `opencode-go` providers from these hosts. These policies are the V2 form of `disabled_providers`.
-
-Personal hosts retain the GLM default and native auxiliary model selection. A manual switch to Neon uses its medium default, matching Pi, Moltis main, and work hosts. Shared specialist routes still select Neon at high thinking. V2 has no conditional per-model effort override on its primary agent.
 
 OpenCode 2.3.2 natively resolves `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna` with Responses transport and zero-cost subscription accounting. Under OpenAI OAuth, Astra, Sol, and Terra use 500,000 input tokens, 128,000 output tokens, and 628,000 context tokens. Luna uses 272,000 input tokens, 128,000 output tokens, and 400,000 context tokens. Automatic compaction uses V2's resolved input limit and default reserve.
 
@@ -32,9 +24,7 @@ The runtime wrapper reads managed credentials at invocation. Missing credential 
 
 | Credential | Delivery |
 | --- | --- |
-| `GEMINI_API_KEY` | Exported under its own name and `GOOGLE_GENERATIVE_AI_API_KEY`. |
-| `ANTHROPIC_API_KEY` | Exported on personal physical computers. |
-| `OPENCODE_API_KEY` | Exported on hosts without the `cg` tag, for both OpenCode gateways. |
+| `OPENCODE_API_KEY` | Exported for both OpenCode gateways. |
 
 `OPENCODE_API_KEY` is the canonical gateway name. The wrapper does not export the retired `OPENCODE_ZEN_API_KEY` alias.
 

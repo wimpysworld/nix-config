@@ -3,14 +3,12 @@
 // enables conversation-scoped stateful code sessions on ephemeral agents with execute_code,
 // and rewrites the code-interpreter tool network-access description to match
 // the firewall-filtered internet egress policy.
-// Gemini 4 Neon defaults to high thinking, Carbon and Hydrogen to medium.
 'use strict';
 
 const Module = require('module');
 const originalLoad = Module._load;
 
 let patchedDataProvider = false;
-const auxiliaryInitializers = new WeakMap();
 const patchedToolModules = new WeakMap();
 const patchedApiModules = new WeakMap();
 
@@ -55,42 +53,13 @@ function patchApiModule(exported) {
   }
 
   const extraModels = {
-    'gemini-4': 1048576,
-    'gemini-4-neon': 1048576,
-    'gemini-4-carbon': 1048576,
-    'gemini-4-hydrogen': 1048576,
     'gpt-6.1-terra': 1050000,
   };
-  for (const bucket of ['openAI', 'agents', 'custom', 'google', 'azureOpenAI']) {
+  for (const bucket of ['openAI', 'agents', 'custom', 'azureOpenAI']) {
     if (exported.maxTokensMap[bucket] && typeof exported.maxTokensMap[bucket] === 'object') {
       Object.assign(exported.maxTokensMap[bucket], extraModels);
     }
   }
-  if (typeof exported.providerConfigMap?.google === 'function') {
-    const originalInitializeGoogle = exported.providerConfigMap.google;
-    exported.providerConfigMap.google = function initializeGoogleWithDefaults(params, ...args) {
-      const modelParameters = params?.model_parameters;
-      if (
-        /^gemini-4-(neon|carbon|hydrogen)$/.test(modelParameters?.model ?? '') &&
-        modelParameters.thinking !== false &&
-        (modelParameters.thinkingLevel == null || modelParameters.thinkingLevel === '')
-      ) {
-        return originalInitializeGoogle.call(
-          this,
-          {
-            ...params,
-            model_parameters: {
-              ...modelParameters,
-              thinkingLevel: modelParameters.model === 'gemini-4-neon' ? 'high' : 'medium',
-            },
-          },
-          ...args,
-        );
-      }
-      return originalInitializeGoogle.apply(this, arguments);
-    };
-  }
-
   const overrides = Object.create(null);
 
   if (typeof exported.loadEphemeralAgent === 'function') {
@@ -239,50 +208,6 @@ Module._load = function patchedModuleLoad(request, parent, isMain) {
     return wrapExecutorToolModule(exported);
   }
 
-  // Titles discard thinking options, while summaries inherit the main model's options.
-  if (
-    ((request === './llm/init.cjs' &&
-      parent?.filename?.endsWith('/@librechat/agents/dist/cjs/run.cjs')) ||
-      (request === '../llm/init.cjs' &&
-        parent?.filename?.endsWith('/@librechat/agents/dist/cjs/summarization/node.cjs'))) &&
-    typeof exported?.initializeModel === 'function'
-  ) {
-    if (!auxiliaryInitializers.has(exported)) {
-      const originalInitializeModel = exported.initializeModel;
-      auxiliaryInitializers.set(exported, {
-        ...exported,
-        initializeModel(params, ...args) {
-          const options = params?.clientOptions;
-          if (
-            params?.provider === 'google' &&
-            options?.model === 'gemini-4-hydrogen' &&
-            options.thinking !== false &&
-            options.thinkingConfig?.includeThoughts !== false
-          ) {
-            const { thinkingLevel, ...clientOptions } = options;
-            return originalInitializeModel.call(
-              this,
-              {
-                ...params,
-                clientOptions: {
-                  ...clientOptions,
-                  thinkingConfig: {
-                    ...options.thinkingConfig,
-                    thinkingLevel:
-                      thinkingLevel?.toUpperCase() || options.thinkingConfig?.thinkingLevel || 'MEDIUM',
-                  },
-                },
-              },
-              ...args,
-            );
-          }
-          return originalInitializeModel.apply(this, arguments);
-        },
-      });
-    }
-    return auxiliaryInitializers.get(exported);
-  }
-
   if (
     !patchedDataProvider &&
     (request === 'librechat-data-provider' ||
@@ -291,9 +216,6 @@ Module._load = function patchedModuleLoad(request, parent, isMain) {
     typeof exported === 'object'
   ) {
     patchedDataProvider = true;
-    if (exported.providerEndpointMap && typeof exported.providerEndpointMap === 'object') {
-      exported.providerEndpointMap.google = 'google';
-    }
     if (typeof exported.parseCompactConvo === 'function') {
       const origParseCompactConvo = exported.parseCompactConvo;
       exported.parseCompactConvo = function wrappedParseCompactConvo(params) {

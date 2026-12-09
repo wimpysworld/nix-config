@@ -2,19 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import register from "./index.ts";
 
-const beta = "fast-mode-2026-02-01";
-const piBeta = "mid-conversation-output-config-2026-07-01";
 const definitions = {
 	openai: ["openai-responses", "https://api.openai.com/v1", "gpt-6.2-astra"],
 	"openai-codex": [
 		"openai-codex-responses",
 		"https://chatgpt.com/backend-api",
 		"gpt-6.2-astra",
-	],
-	anthropic: [
-		"anthropic-messages",
-		"https://api.anthropic.com",
-		"claude-opus-5-5",
 	],
 };
 function model(provider, id = definitions[provider]?.[2]) {
@@ -87,15 +80,10 @@ for (const provider of Object.keys(definitions)) {
 				speed: "fast",
 				reasoning: { effort: "high" },
 			});
-			if (provider === "anthropic") {
-				assert.equal(result.service_tier, "standard_only");
-				assert.equal(result.speed, on ? "fast" : undefined);
-			} else {
-				assert.equal(
-					result.service_tier,
-					on ? "priority" : provider === "openai" ? "default" : undefined,
-				);
-			}
+			assert.equal(
+				result.service_tier,
+				on ? "priority" : provider === "openai" ? "default" : undefined,
+			);
 			assert.deepEqual(result.reasoning, { effort: "high" });
 			assert.equal(h.ctx.model, original);
 			assert.equal(h.ctx.thinkingLevel, "high");
@@ -164,7 +152,6 @@ test("model, provider, endpoint, and unannounced changes reset Fast", async () =
 	const h = harness();
 	for (const next of [
 		model("openai", "gpt-6.2-sol"),
-		model("anthropic"),
 		model("openai-codex"),
 	]) {
 		await h.command("on");
@@ -180,46 +167,6 @@ test("model, provider, endpoint, and unannounced changes reset Fast", async () =
 	h.ctx.model = { ...h.ctx.model, baseUrl: "https://example.com" };
 	assert.deepEqual(h.request(), {});
 	assert.equal(h.status(), "Fast off");
-});
-test("Anthropic pairs beta/body controls and preserves unrelated values", async () => {
-	const h = harness(model("anthropic"));
-	for (const command of ["off", "on", "off"]) {
-		await h.command(command);
-		const input = Object.freeze({
-			betas: Object.freeze(["other-beta", beta, `${beta}-extra`, piBeta]),
-			speed: "fast",
-			service_tier: "auto",
-			messages: [{ role: "user", content: "test" }],
-			thinking: { type: "adaptive" },
-		});
-		const output = h.request(input);
-		assert.deepEqual(output.betas, [
-			"other-beta",
-			`${beta}-extra`,
-			piBeta,
-			...(command === "on" ? [beta] : []),
-		]);
-		assert.equal(output.speed, command === "on" ? "fast" : undefined);
-		assert.equal(output.service_tier, "standard_only");
-		assert.equal(output.messages, input.messages);
-		assert.equal(output.thinking, input.thinking);
-	}
-	assert.equal("betas" in h.request({ betas: [beta] }), false);
-	assert.equal("betas" in h.request({}), false);
-});
-test("Anthropic requests keep Pi's betas without a beta header hook", async () => {
-	// Pi rebuilds betas from any anthropic-beta header, so a header hook drops
-	// the betas that its per-message output_config needs.
-	for (const id of ["claude-haiku-5-5", "claude-opus-5-5"]) {
-		const h = harness(model("anthropic", id));
-		for (const command of ["off", "on"]) {
-			await h.command(command);
-			assert.ok(h.request({ betas: [piBeta] }).betas.includes(piBeta));
-			const headers = { "x-test": "keep" };
-			h.emit("before_provider_headers", { headers });
-			assert.deepEqual(headers, { "x-test": "keep" });
-		}
-	}
 });
 test("unknown providers and APIs remain untouched and unavailable", async () => {
 	for (const selected of [
@@ -243,12 +190,6 @@ test("unsupported and unregistered models cannot enable Fast", async () => {
 	for (const selected of [
 		model("openai", "gpt-future"),
 		model("openai-codex", "gpt-future"),
-		...[
-			"claude-opus-5-5-fast",
-			"claude-fable-5-2",
-			"claude-sonnet-5-5",
-			"claude-haiku-5-5",
-		].map((id) => model("anthropic", id)),
 	]) {
 		const h = harness(selected);
 		await h.command("on");
@@ -256,8 +197,6 @@ test("unsupported and unregistered models cannot enable Fast", async () => {
 		assert.match(h.notifications.at(-1), /Fast unavailable/);
 		assert.notEqual(h.request().service_tier, "priority");
 		assert.equal(h.request().speed, undefined);
-		if (selected.provider === "anthropic")
-			assert.deepEqual(h.request({ betas: [piBeta, beta] }).betas, [piBeta]);
 	}
 	const h = harness();
 	h.ctx.modelRegistry.find = () => undefined;
@@ -265,20 +204,18 @@ test("unsupported and unregistered models cannot enable Fast", async () => {
 	assert.equal(h.status(), "Fast off");
 	assert.match(h.notifications.at(-1), /Fast unavailable/);
 });
-test("Fast changes wait until paired request hooks finish", async () => {
-	const h = harness(model("anthropic"));
+test("Fast changes wait until in-flight requests finish", async () => {
+	const h = harness();
 	let finish;
 	h.ctx.waitForIdle = () =>
 		new Promise((resolve) => {
 			finish = resolve;
 		});
 	const pending = h.command("on");
-	assert.equal(h.request().betas, undefined);
-	assert.equal(h.request().speed, undefined);
+	assert.equal(h.request().service_tier, "default");
 	finish();
 	await pending;
-	assert.deepEqual(h.request().betas, [beta]);
-	assert.equal(h.request().speed, "fast");
+	assert.equal(h.request().service_tier, "priority");
 });
 test("all verified exact IDs enable Fast", async () => {
 	for (const provider of ["openai", "openai-codex"]) {
@@ -292,12 +229,6 @@ test("all verified exact IDs enable Fast", async () => {
 			await h.command("on");
 			assert.equal(h.request().service_tier, "priority");
 		}
-	}
-	for (const id of ["claude-opus-5-5"]) {
-		const h = harness(model("anthropic", id));
-		await h.command("on");
-		assert.equal(h.request().speed, "fast");
-		assert.deepEqual(h.request().betas, [beta]);
 	}
 });
 test("malformed payloads are unchanged and no-UI operation is safe", () => {

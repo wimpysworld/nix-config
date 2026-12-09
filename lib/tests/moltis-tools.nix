@@ -117,7 +117,7 @@ let
   };
   companionWrapper = pkgs.callPackage ../../home-manager/_mixins/agentic/moltis/matrix-companion {
     agentName = "skrye";
-    mainModel = "custom-llama-swap::inkling-2-mini";
+    mainModel = "custom-llama-swap::qwen4-35b-a3b";
     passwordPath = "/synthetic/matrix-password";
     dataDir = "/synthetic/moltis";
     stateDir = "/synthetic/state";
@@ -126,9 +126,9 @@ let
     pkgs.callPackage ../../home-manager/_mixins/agentic/moltis/github-companion
       {
         agentName = "skrye";
-        updateModel = "custom-llama-swap::inkling-2-mini";
-        sweepModel = "custom-llama-swap::inkling-2-mini";
-        codeModel = "custom-llama-swap::inkling-2-mini";
+        updateModel = "custom-llama-swap::qwen4-35b-a3b";
+        sweepModel = "custom-llama-swap::qwen4-35b-a3b";
+        codeModel = "custom-llama-swap::qwen4-35b-a3b";
         passwordPath = "/synthetic/matrix-password";
         telegramBotTokenPath = "/synthetic/telegram-bot-token";
         telegramAllowedUsersPath = "/synthetic/telegram-allowed-users";
@@ -336,7 +336,7 @@ let
         gpt-6-luna.context_window = 272000;
       }
       // lib.optionalAttrs local {
-        ${c.agentic.moltis.localModel}.context_window = 262144;
+        ${c.agentic.moltis.localModel}.context_window = 393216;
       };
     assert
       !local

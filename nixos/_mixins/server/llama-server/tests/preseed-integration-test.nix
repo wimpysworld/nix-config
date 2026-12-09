@@ -18,13 +18,20 @@ let
     "qwen3-embedding-0.6b"
   ];
 in
-assert vram64 == vram32;
 assert
   builtins.attrNames vram64 == [
-    "inkling-2-mini"
+    "qwen3-embedding-0.6b"
+    "qwen3.8-27b"
+    "qwen4-35b-a3b"
+  ];
+assert
+  builtins.attrNames vram32 == [
+    "mellum2.1-12b"
     "qwen3-embedding-0.6b"
     "qwen3.8-27b"
   ];
+assert vram32."mellum2.1-12b" == vram22."mellum2.1-12b";
+assert vram64."qwen3.8-27b" == vram32."qwen3.8-27b";
 assert
   builtins.attrNames vram22 == [
     "mellum2.1-12b"
@@ -43,9 +50,16 @@ assert vram22."mellum2.1-12b".downloadPaths == [ "Mellum2.1-12B-A2.5B-Thinking-Q
 assert vram16."mellum2.1-12b".downloadPaths == [ "Mellum2.1-12B-A2.5B-Thinking-Q6_K.gguf" ];
 assert vram22."qwen3.5-9b" == vram16."qwen3.5-9b";
 assert vram64."qwen3-embedding-0.6b" == vram16."qwen3-embedding-0.6b";
-assert lib.all (
-  entry:
-  (builtins.elem "mmproj-BF16.gguf" entry.downloadPaths)
-  == !(builtins.elem entry.publicName textOnlyModels)
-) (builtins.attrValues vram64 ++ builtins.attrValues vram22 ++ builtins.attrValues vram16);
+assert lib.all
+  (
+    entry:
+    (builtins.elem "mmproj-BF16.gguf" entry.downloadPaths)
+    == !(builtins.elem entry.publicName textOnlyModels)
+  )
+  (
+    builtins.attrValues vram64
+    ++ builtins.attrValues vram32
+    ++ builtins.attrValues vram22
+    ++ builtins.attrValues vram16
+  );
 true

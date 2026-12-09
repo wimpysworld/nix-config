@@ -11,16 +11,10 @@ let
   inherit (config.noughty) host;
   inherit (pkgs.stdenv.hostPlatform) system;
   cfg = config.agentic.antigravity;
-  isDeveloper = noughtyLib.userHasTag "developer";
   fencedEnabled = !host.is.server;
   reaMcpEnabled = config.agentic.rea.enable;
   reaCommand = lib.getExe config.agentic.rea.package;
   agyConfigDir = "${config.home.homeDirectory}/.gemini/config";
-  supportedSystems = [
-    "x86_64-linux"
-    "aarch64-linux"
-    "aarch64-darwin"
-  ];
   aiSopsFile = ../../../../secrets/ai.yaml;
 
   antigravityUpstreamPackage = inputs.llm-agents.packages.${system}.antigravity-cli;
@@ -439,7 +433,7 @@ in
   options.agentic.antigravity = {
     enable = lib.mkOption {
       type = lib.types.bool;
-      default = isDeveloper && !host.is.server && lib.elem system supportedSystems;
+      default = noughtyLib.hostHasTag "cg";
       description = "Whether to enable Google Antigravity CLI integration.";
     };
 

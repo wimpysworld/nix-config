@@ -14,7 +14,6 @@ let
   importDirectory = name: import (currentDir + "/${name}");
   inherit (pkgs.stdenv.hostPlatform) system;
   agentPackages = inputs.llm-agents.packages.${system};
-  aiSopsFile = ../../../secrets/ai.yaml;
   isDeveloper = noughtyLib.userHasTag "developer";
   isPersonalComputer =
     noughtyLib.isUser [ "martin" ] && host.kind == "computer" && !(noughtyLib.hostHasTag "cg");
@@ -35,13 +34,6 @@ in
   };
 
   config = lib.mkMerge [
-    (lib.mkIf config.agentic.personalComputer {
-      sops.secrets.ANTHROPIC_API_KEY = {
-        sopsFile = aiSopsFile;
-        mode = "0400";
-      };
-    })
-
     (lib.mkIf isDeveloper {
       home.packages = [
         pkgs.tcount

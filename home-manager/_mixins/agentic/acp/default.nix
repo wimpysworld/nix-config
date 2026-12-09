@@ -19,7 +19,7 @@ let
   antigravityAcpEnabled = zedAcpEnabled && config.agentic.antigravity.enable;
   codexAcpEnabled = zedAcpEnabled && config.programs.codex.enable;
   # The Pi mixin has no `programs.pi` option; it gates on this user tag.
-  piAcpEnabled = noughtyLib.userHasTag "developer";
+  piAcpEnabled = noughtyLib.userHasTag "developer" && !noughtyLib.hostHasTag "cg";
 
   # `agent_servers` table emitted into Zed's userSettings. Each entry is
   # gated on its agent mixin being enabled; disabling the mixin removes

@@ -51,7 +51,7 @@ function toWindows(value: unknown): RateWindow[] {
 // the model name, for example "GPT-5.3-Codex-Spark 5h", and are excluded.
 const ACCOUNT_WINDOW_LABELS = new Set(["", "5h", "daily", "weekly"]);
 
-function formatUsage(provider: string | undefined, usage: UsageSnapshot | undefined): string | undefined {
+function formatUsage(usage: UsageSnapshot | undefined): string | undefined {
 	const windows = toWindows(usage?.windows);
 	const parts = windows
 		.map((window) => ({
@@ -60,16 +60,6 @@ function formatUsage(provider: string | undefined, usage: UsageSnapshot | undefi
 		}))
 		.filter((part): part is { label: string; text: string } => part.text !== undefined)
 		.filter((part) => ACCOUNT_WINDOW_LABELS.has(part.label.toLowerCase()));
-
-	const hasWeeklyWindow = parts.some((part) => part.label === "weekly");
-	const hasAnthropicFiveHourWindow = provider === "anthropic" && parts.some((part) => part.label === "5h");
-
-	if (hasAnthropicFiveHourWindow && !hasWeeklyWindow) {
-		parts.splice(1, 0, {
-			label: "weekly",
-			text: "weekly 100%",
-		});
-	}
 
 	const visibleParts = parts.slice(0, 2).map((part) => part.text);
 	return visibleParts.length > 0 ? visibleParts.join(" · ") : undefined;
@@ -86,7 +76,7 @@ export default function registerQuotaStatus(pi: ExtensionAPI): void {
 
 	function handleState(state: SubCoreState | undefined): void {
 		const provider = typeof state?.provider === "string" ? state.provider : currentProvider;
-		const status = formatUsage(provider, state?.usage);
+		const status = formatUsage(state?.usage);
 
 		if (provider && status) {
 			currentProvider = provider;

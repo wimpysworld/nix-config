@@ -920,7 +920,7 @@ def run_ollama_case(
             shutil.rmtree(tmp_ollama, ignore_errors=True)
 
 
-def cached_model_path(snapshot: Path, root: Path, projector: str | None) -> Path | None:
+def cached_model_path(snapshot: Path, root: Path, required: list[str]) -> Path | None:
     preseed_cache = os.environ["BENCHMARK_MODELS_PRESEED_CACHE"]
     user_cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
     hf_home = Path(os.environ.get("HF_HOME") or user_cache / "huggingface")
@@ -936,7 +936,7 @@ def cached_model_path(snapshot: Path, root: Path, projector: str | None) -> Path
             if (
                 path.is_file()
                 and os.access(path, os.R_OK)
-                and (not projector or (snapshot_dir / projector).is_file())
+                and all((snapshot_dir / extra).is_file() for extra in required)
             ):
                 matches[snapshot_dir.name] = path
         if len(matches) > 1:
@@ -956,13 +956,13 @@ def ensure_model_path(model: str, profile: dict[str, object], root: Path) -> Pat
     snapshot = profile.get("snapshot")
     if not snapshot:
         raise RuntimeError(f"{model} is not configured for this host's video memory tier.")
-    projector = profile.get("projectorPath")
-    path = cached_model_path(Path(str(snapshot)), root, str(projector) if projector else None)
+    download_paths = profile.get("downloadPaths")
+    required = [str(p) for p in download_paths] if isinstance(download_paths, list) else []
+    path = cached_model_path(Path(str(snapshot)), root, required)
     if path is not None:
         return path
 
     hf_repo = profile.get("hfRepo")
-    download_paths = profile.get("downloadPaths")
     if not hf_repo or not isinstance(download_paths, list) or not download_paths:
         raise RuntimeError(f"no readable cached GGUF for {model}: {snapshot}")
 
@@ -989,7 +989,7 @@ def ensure_model_path(model: str, profile: dict[str, object], root: Path) -> Pat
     if result.returncode != 0:
         raise RuntimeError(f"hf download failed for {model} (exit {result.returncode})")
 
-    path = cached_model_path(Path(str(snapshot)), root, str(projector) if projector else None)
+    path = cached_model_path(Path(str(snapshot)), root, required)
     if path is None:
         raise RuntimeError(f"downloaded {model} but GGUF was not found at {snapshot}")
     return path

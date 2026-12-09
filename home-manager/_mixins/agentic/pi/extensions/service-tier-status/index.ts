@@ -4,7 +4,6 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 
 const STATUS_KEY = "agent-service-tier:status";
-const FAST_BETA = "fast-mode-2026-02-01";
 // Pi's catalogue has no speed capability field. Keep these exact IDs in step
 // with the provider references in ../../README.md, not model-name prefixes.
 const OPENAI_FAST_MODELS = new Set([
@@ -13,8 +12,7 @@ const OPENAI_FAST_MODELS = new Set([
 	"gpt-6.1-terra",
 	"gpt-6-luna",
 ]);
-const ANTHROPIC_FAST_MODELS = new Set(["claude-opus-5-5"]);
-type Adapter = "openai" | "openai-codex" | "anthropic";
+type Adapter = "openai" | "openai-codex";
 
 function adapterFor(model: ExtensionContext["model"]): Adapter | undefined {
 	if (!model) return;
@@ -30,12 +28,6 @@ function adapterFor(model: ExtensionContext["model"]): Adapter | undefined {
 		model.baseUrl === "https://chatgpt.com/backend-api"
 	)
 		return "openai-codex";
-	if (
-		model.provider === "anthropic" &&
-		model.api === "anthropic-messages" &&
-		model.baseUrl === "https://api.anthropic.com"
-	)
-		return "anthropic";
 }
 
 function supportsFast(
@@ -45,9 +37,7 @@ function supportsFast(
 	const model = ctx.model;
 	if (!model || !adapter || !ctx.modelRegistry.find(model.provider, model.id))
 		return false;
-	return (
-		adapter === "anthropic" ? ANTHROPIC_FAST_MODELS : OPENAI_FAST_MODELS
-	).has(model.id);
+	return OPENAI_FAST_MODELS.has(model.id);
 }
 
 export default function registerServiceTierStatus(pi: ExtensionAPI): void {
@@ -72,17 +62,8 @@ export default function registerServiceTierStatus(pi: ExtensionAPI): void {
 	function status(ctx: ExtensionContext): string {
 		const adapter = sync(ctx);
 		if (!adapter) return "Fast unavailable; standard not enforced";
-		const tier =
-			adapter === "anthropic"
-				? "standard_only"
-				: adapter === "openai"
-					? "default"
-					: "omitted";
-		const request = fast
-			? adapter === "anthropic"
-				? "fast; tier standard_only"
-				: "priority"
-			: `standard; tier ${tier}`;
+		const tier = adapter === "openai" ? "default" : "omitted";
+		const request = fast ? "priority" : `standard; tier ${tier}`;
 		const availability = supportsFast(ctx, adapter) ? "" : "; Fast unavailable";
 		return `Requested ${request}${availability}`;
 	}
@@ -103,7 +84,7 @@ export default function registerServiceTierStatus(pi: ExtensionAPI): void {
 					ctx.ui.notify("Usage: /fast on|off|status. No change.", "warning");
 				return;
 			}
-			// Apply changes between requests so Anthropic betas and body agree.
+			// Apply changes between requests, not during one.
 			if (command === "on" || command === "off") await ctx.waitForIdle();
 			const adapter = sync(ctx);
 			if (command === "on") fast = supportsFast(ctx, adapter);
@@ -137,19 +118,7 @@ export default function registerServiceTierStatus(pi: ExtensionAPI): void {
 		)
 			return;
 		const payload = { ...event.payload } as Record<string, unknown>;
-		if (adapter === "anthropic") {
-			// Edit Pi's computed betas in the body. An anthropic-beta header
-			// replaces them all, including those that Pi's request fields need.
-			const betas = (Array.isArray(payload.betas) ? payload.betas : []).filter(
-				(token) => token !== FAST_BETA,
-			);
-			if (fast) betas.push(FAST_BETA);
-			if (betas.length) payload.betas = betas;
-			else delete payload.betas;
-			payload.service_tier = "standard_only";
-			delete payload.speed;
-			if (fast) payload.speed = "fast";
-		} else if (adapter === "openai-codex") {
+		if (adapter === "openai-codex") {
 			delete payload.service_tier;
 			if (fast) payload.service_tier = "priority";
 		} else {

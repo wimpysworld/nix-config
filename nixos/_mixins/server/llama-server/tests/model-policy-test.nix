@@ -7,11 +7,8 @@ let
   runtime = import ../runtime.nix { inherit lib; };
 
   inherit (modelPolicy) modelMatrix modelTiers;
-  inklingTiers = [
-    modelMatrix.vram64
-    modelMatrix.vram32
-  ];
   mellumTiers = [
+    modelMatrix.vram32
     modelMatrix.vram22
     modelMatrix.vram16
   ];
@@ -356,14 +353,11 @@ assert lib.all maxContextIsSane allModels;
 assert lib.all (model: generationShape model.generation) allModels;
 assert argsComposeCorrectly;
 assert argsAreAllStrings;
-assert lib.all (
-  tier:
-  tier.models.moe.singleSlot
-  && tier.models.moe.microBatchSize == 128
-  && tier.models.moe.reasoning == null
-  && tier.models.moe.reasoningEffort == null
-  && tier.models.moe.mtpDraftTokens == null
-) inklingTiers;
+assert modelMatrix.vram64.models.moe.singleSlot;
+assert modelMatrix.vram64.models.moe.microBatchSize == null;
+assert modelMatrix.vram64.models.moe.reasoning == null;
+assert modelMatrix.vram64.models.moe.reasoningEffort == null;
+assert modelMatrix.vram64.models.moe.mtpDraftTokens == 2;
 assert lib.all (
   tier:
   tier.models.moe.singleSlot
@@ -425,7 +419,7 @@ assert !builtins.elem "--temp" vulkanEmbedding.runtimeArgs;
 assert !builtins.elem "--reasoning" vulkanEmbedding.runtimeArgs;
 assert !builtins.elem "--reasoning-effort" vulkanEmbedding.runtimeArgs;
 assert
-  lib.take 4 (lib.reverseList vulkanMoe.runtimeArgs) == [
+  lib.take 4 (lib.reverseList lowerVulkanRuntime.selectedRuntimeModels.moe.runtimeArgs) == [
     "none"
     "--load-mode"
     "on"
@@ -464,14 +458,14 @@ assert cudaDense.generation.temperature == 0.7;
 assert cudaDense.generation.topP == 0.8;
 assert cudaDense.generation.presencePenalty == 1.5;
 assert vulkanDense.supportsMtp;
-assert !vulkanMoe.supportsMtp;
+assert vulkanMoe.supportsMtp;
+assert hasMtpArgs 2 vulkanMoe;
 assert hasMtpArgs 3 vulkanDense;
 assert hasMtpArgs 3 lowerVulkanRuntime.selectedRuntimeModels.dense;
 assert hasMtpArgs 3 highCudaRuntime.selectedRuntimeModels.dense;
 assert hasMtpArgs 4 midCudaDense;
 assert hasMtpArgs 4 cudaDense;
 assert hasMtpArgs 4 lowVulkanDense;
-assert !usesMtp vulkanMoe;
 assert !usesMtp midCudaMoe;
 assert !usesMtp cudaMoe;
 assert !usesMtp rocmRuntime.selectedRuntimeModels.dense;

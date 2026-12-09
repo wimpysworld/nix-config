@@ -44,8 +44,8 @@ let
     };
 
   validation = validateModelDownloads selectedRefs modelDownloads;
-  inklingDownloads = lib.filterAttrs (
-    _: download: download.publicName == "inkling-2-mini"
+  qwen4Downloads = lib.filterAttrs (
+    _: download: download.publicName == "qwen4-35b-a3b"
   ) modelDownloads;
   mellumDownloads = lib.filterAttrs (
     _: download: download.publicName == "mellum2.1-12b"
@@ -53,16 +53,16 @@ let
   pinnedDownloads = lib.filterAttrs (
     _: download:
     builtins.elem download.publicName [
-      "inkling-2-mini"
       "qwen3.8-27b"
+      "qwen4-35b-a3b"
     ]
   ) modelDownloads;
   visionDownloads = lib.filterAttrs (
     _: download:
     builtins.elem download.publicName [
-      "inkling-2-mini"
       "qwen3.5-9b"
       "qwen3.8-27b"
+      "qwen4-35b-a3b"
     ]
   ) modelDownloads;
   textOnlyDownloads = lib.filterAttrs (
@@ -84,11 +84,20 @@ in
 assert validation.missingRefs == [ ];
 assert validation.invalidRefs == [ ];
 assert lib.subtractLists selectedRefs (builtins.attrNames modelDownloads) == [ ];
+# llama.cpp loads the second shard from the primary path's directory, so both
+# shards and the projector must download.
 assert lib.all (
   download:
-  lib.hasPrefix "Mainline_Support/" download.primaryPath
-  && lib.hasSuffix ".gguf_file" download.primaryPath
-) (lib.attrValues inklingDownloads);
+  lib.hasSuffix "-00001-of-00002.gguf" download.primaryPath
+  &&
+    download.downloadPaths == [
+      download.primaryPath
+      (lib.replaceStrings [ "-00001-of-" ] [ "-00002-of-" ] download.primaryPath)
+      download.projectorPath
+    ]
+  && download.supportsMtp
+) (lib.attrValues qwen4Downloads);
+assert qwen4Downloads != { };
 assert builtins.length (lib.attrValues mellumDownloads) == 2;
 assert lib.all (
   download:

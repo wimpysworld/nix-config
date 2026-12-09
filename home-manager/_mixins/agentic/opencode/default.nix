@@ -9,7 +9,7 @@
 let
   inherit (config.noughty) host;
   inherit (pkgs.stdenv.hostPlatform) system;
-  defaultOpenCodeEnabled = !host.is.server;
+  defaultOpenCodeEnabled = !host.is.server && !noughtyLib.hostHasTag "cg";
   fencedEnabled = !host.is.server;
   reaMcpEnabled = config.agentic.rea.enable;
   reaCommand = lib.getExe config.agentic.rea.package;
@@ -24,8 +24,6 @@ let
     };
   };
   aiSopsFile = ../../../../secrets/ai.yaml;
-  gatewayEnabled = !noughtyLib.hostHasTag "cg";
-  workModelsOnly = noughtyLib.hostHasTag "cg";
   herdrIntegrations = pkgs.herdr-integrations;
   trustedProjectConfigRoots = [
     "${config.home.homeDirectory}/Chainguard"
@@ -61,22 +59,7 @@ let
         ))
       ]
       (builtins.readFile ./plugins/agent-guard.ts);
-  geminiKeyPath = config.sops.secrets.GEMINI_API_KEY.path;
   opencodeApiKeyShell = ''
-    if [ -r "${geminiKeyPath}" ]; then
-      GEMINI_API_KEY="$(cat "${geminiKeyPath}")"
-      export GEMINI_API_KEY
-      GOOGLE_GENERATIVE_AI_API_KEY="$GEMINI_API_KEY"
-      export GOOGLE_GENERATIVE_AI_API_KEY
-    fi
-  ''
-  + lib.optionalString config.agentic.personalComputer ''
-    if [ -r "${config.sops.secrets.ANTHROPIC_API_KEY.path}" ]; then
-      ANTHROPIC_API_KEY="$(cat "${config.sops.secrets.ANTHROPIC_API_KEY.path}")"
-      export ANTHROPIC_API_KEY
-    fi
-  ''
-  + lib.optionalString gatewayEnabled ''
     if [ -r "${config.sops.secrets.OPENCODE_API_KEY.path}" ]; then
       OPENCODE_API_KEY="$(cat "${config.sops.secrets.OPENCODE_API_KEY.path}")"
       export OPENCODE_API_KEY
@@ -152,7 +135,6 @@ let
             inherit (config.programs.opencode.settings) permissions;
             inherit (config.programs.opencode.settings) model;
             agents = config.programs.opencode.settings.agents or { };
-            googleProvider = config.programs.opencode.settings.providers.google;
           }
         )
       }
@@ -224,11 +206,7 @@ let
   };
 in
 {
-  sops.secrets.GEMINI_API_KEY = lib.mkIf config.programs.opencode.enable {
-    sopsFile = aiSopsFile;
-    mode = "0400";
-  };
-  sops.secrets.OPENCODE_API_KEY = lib.mkIf (config.programs.opencode.enable && gatewayEnabled) {
+  sops.secrets.OPENCODE_API_KEY = lib.mkIf config.programs.opencode.enable {
     sopsFile = aiSopsFile;
     mode = "0400";
   };
@@ -298,93 +276,9 @@ in
               effect = "deny";
             }
           ];
-          model = if workModelsOnly then "google/gemini-4-neon#medium" else "opencode/glm-5.3-flash";
-          # V2 has no small_model field. Its legacy migration moves small_model
-          # to the built-in title agent, so set that agent's model directly.
-          agents = lib.mkIf workModelsOnly {
-            build.model = "google/gemini-4-neon#medium";
-            title.model = "google/gemini-4-hydrogen#medium";
-            compaction.model = "google/gemini-4-hydrogen#medium";
-          };
-          # V2 replaces disabled_providers with provider.use deny policies.
-          policies = lib.mkIf workModelsOnly (
-            map
-              (provider: {
-                action = "provider.use";
-                resource = provider;
-                effect = "deny";
-              })
-              [
-                "opencode"
-                "opencode-go"
-              ]
-          );
+          model = "opencode/glm-5.3-flash";
           providers = {
-            google = {
-              settings = {
-                thinkingLevel = "medium";
-                thinkingSummaries = "auto";
-              };
-              models =
-                lib.mapAttrs
-                  (_: model: {
-                    inherit (model) name cost;
-                    settings.thinkingLevel = model.thinkingLevel;
-                    capabilities = {
-                      tools = true;
-                      input = [
-                        "text"
-                        "image"
-                      ];
-                      output = [ "text" ];
-                      reasoning = {
-                        supported = true;
-                        effort = [
-                          "low"
-                          "medium"
-                          "high"
-                        ];
-                      };
-                    };
-                    limit = {
-                      context = 1048576;
-                      output = model.maxTokens;
-                    };
-                  })
-                  {
-                    gemini-4-hydrogen = {
-                      name = "Gemini 4 Hydrogen";
-                      thinkingLevel = "medium";
-                      cost = {
-                        input = 1.50;
-                        output = 7.50;
-                        cache.read = 0.075;
-                      };
-                      maxTokens = 65536;
-                    };
-                    gemini-4-neon = {
-                      name = "Gemini 4 Neon";
-                      thinkingLevel = "medium";
-                      cost = {
-                        input = 3;
-                        output = 15;
-                        cache.read = 0.15;
-                      };
-                      maxTokens = 65536;
-                    };
-                    gemini-4-carbon = {
-                      name = "Gemini 4 Carbon";
-                      thinkingLevel = "medium";
-                      cost = {
-                        input = 2;
-                        output = 10;
-                        cache.read = 0.10;
-                      };
-                      maxTokens = 32768;
-                    };
-                  };
-            };
-            opencode = lib.mkIf gatewayEnabled { settings.apiKey = "{env:OPENCODE_API_KEY}"; };
+            opencode.settings.apiKey = "{env:OPENCODE_API_KEY}";
           };
           # V2 uses the resolved input limit, then its default reserve. Keep the
           # model limits without imposing a new buffer on unrelated providers.

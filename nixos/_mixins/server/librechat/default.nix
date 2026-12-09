@@ -227,7 +227,7 @@ let
       node = "skrye";
       baseURL = "http://skrye.${tailNet}:8080/v1";
       allowedAddress = "skrye.${tailNet}:8080";
-      models = [ "inkling-2-mini" ];
+      models = [ "qwen4-35b-a3b" ];
     }
     {
       node = "zannah";
@@ -435,7 +435,6 @@ let
         let
           agentDir = assistantsRoot + "/agents/${name}";
           header = assistantsCompose.readHeader agentDir;
-          claudeModel = header.routing.claude.model or "";
         in
         {
           id = "agent_${name}";
@@ -443,8 +442,8 @@ let
           description = header.common.description;
           instructions =
             lib.trim (builtins.readFile (agentDir + "/prompt.md")) + "\n\n" + assistantsCompose.houseStyleBody;
-          provider = "anthropic";
-          model = if claudeModel == "claude-opus-5-5" then "claude-opus-5-5" else "claude-sonnet-5-5";
+          provider = "OpenAI (Codex)";
+          model = header.routing.codex.model;
           tools = [
             "execute_code"
             "memory"
@@ -1029,22 +1028,6 @@ in
       librechat-log = "journalctl _SYSTEMD_UNIT=librechat.service";
     };
 
-    sops.secrets.ANTHROPIC_API_KEY = {
-      sopsFile = ../../../../secrets/ai.yaml;
-      path = "/run/secrets/ANTHROPIC_API_KEY";
-      owner = "root";
-      group = "root";
-      mode = "0400";
-    };
-
-    sops.secrets.GEMINI_API_KEY = {
-      sopsFile = ../../../../secrets/ai.yaml;
-      path = "/run/secrets/GEMINI_API_KEY";
-      owner = "root";
-      group = "root";
-      mode = "0400";
-    };
-
     sops.secrets.CONTEXT7_API_KEY = {
       sopsFile = ../../../../secrets/mcp.yaml;
       path = "/run/secrets/CONTEXT7_API_KEY";
@@ -1255,7 +1238,6 @@ in
         # stateful_code_sessions agents do not trip optsOutOfAttachedCodeEnvironment.
         CODE_ENVIRONMENT_DECISION_VERSION = lib.mkDefault "1";
         CODEAPI_AUTH_PROVIDER = lib.mkDefault "librechat-jwt";
-        GOOGLE_MODELS = lib.mkDefault "gemini-4-neon,gemini-4-carbon,gemini-4-hydrogen,gemini-3.8-flash";
         HOST = lib.mkDefault "127.0.0.1";
         LIBRECHAT_CODE_BASEURL = lib.mkDefault "http://127.0.0.1:3082";
         LIBRECHAT_CODE_BASEURL_STATEFUL = lib.mkDefault "http://127.0.0.1:3082";
@@ -1265,14 +1247,11 @@ in
         NODE_OPTIONS = lib.mkDefault "--require ${./preload-tokens.cjs}";
       };
       credentials = {
-        ANTHROPIC_API_KEY = config.sops.secrets.ANTHROPIC_API_KEY.path;
         CLOUDFLARE_API_TOKEN = lib.mkIf hasCloudflareSopsFile config.sops.secrets.CLOUDFLARE_API_TOKEN.path;
         CODEAPI_JWT_PRIVATE_KEY_BASE64 = "/var/lib/librechat-codeapi-keys/private.pem.b64";
         CONTEXT7_API_KEY = config.sops.secrets.CONTEXT7_API_KEY.path;
         CREDS_IV = config.sops.secrets.CREDS_IV.path;
         CREDS_KEY = config.sops.secrets.CREDS_KEY.path;
-        GEMINI_API_KEY = config.sops.secrets.GEMINI_API_KEY.path;
-        GOOGLE_KEY = config.sops.secrets.GEMINI_API_KEY.path;
         JWT_REFRESH_SECRET = config.sops.secrets.JWT_REFRESH_SECRET.path;
         JWT_SECRET = config.sops.secrets.JWT_SECRET.path;
         LINEAR_API_KEY = config.sops.secrets.LINEAR_API_KEY.path;
@@ -1290,43 +1269,14 @@ in
           prioritize = true;
           list = [
             {
-              name = "opus-5-5-medium";
-              label = "Opus 5.5 (medium)";
-              default = true;
-              executeCode = true;
-              memory = true;
-              mcpServers = sharedMcpServerNames;
-              skills = sharedSkillNames;
-              preset = {
-                endpoint = "anthropic";
-                model = "claude-opus-5-5";
-                thinking = true;
-                effort = "medium";
-              };
-            }
-            {
-              name = "gemini-4-neon-high";
-              label = "Gemini 4 Neon (high)";
-              executeCode = true;
-              memory = true;
-              mcpServers = sharedMcpServerNames;
-              skills = sharedSkillNames;
-              preset = {
-                endpoint = "google";
-                model = "gemini-4-neon";
-                thinking = true;
-                thinkingLevel = "high";
-              };
-            }
-            {
-              name = "inkling-2-mini";
-              label = "Inkling 2 Mini";
+              name = "qwen4-35b-a3b";
+              label = "Qwen 4 35B A3B";
               executeCode = true;
               memory = true;
               mcpServers = sharedMcpServerNames;
               preset = {
                 endpoint = "LlamaSwap (skrye)";
-                model = "inkling-2-mini";
+                model = "qwen4-35b-a3b";
               };
             }
             {
@@ -1354,9 +1304,8 @@ in
         };
         summarization = {
           enabled = true;
-          provider = "google";
-          model = "gemini-4-hydrogen";
-          parameters.thinkingLevel = "medium";
+          provider = "LlamaSwap (revan)";
+          model = "qwen3.5-9b";
         };
         endpoints = {
           allowedAddresses = [
@@ -1391,12 +1340,6 @@ in
               "tools"
               "chain"
               "ocr"
-            ];
-          };
-          anthropic = {
-            models = [
-              "claude-sonnet-5-5"
-              "claude-opus-5-5"
             ];
           };
           custom = map mkLlamaSwapEndpoint llamaSwapTargets;

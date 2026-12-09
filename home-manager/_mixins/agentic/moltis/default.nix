@@ -37,6 +37,25 @@ let
   # llama-server sets reasoning for a local model, so local lanes send no effort.
   reasoningEffort = effort: lib.optionalAttrs (!isLocal) { reasoning_effort = effort; };
   stateDir = "${config.xdg.stateHome}/moltis";
+  # On Darwin, Tailscale Serve sends tailnet requests to this loopback Caddy,
+  # which passes them to Moltis. The listener matches any `Host`, because Serve
+  # keeps the client's tailnet name.
+  darwinProxyPort = 13444;
+  darwinProxyCaddyfile = pkgs.writeText "moltis-proxy.Caddyfile" ''
+    {
+      admin off
+      auto_https off
+    }
+
+    http://:${toString darwinProxyPort} {
+      bind 127.0.0.1
+      route {
+        ${import ../../../../lib/moltis-proxy.nix {
+          ownOrigin = "https://${host.name}.${config.noughty.network.tailNet}:13443";
+        }}
+      }
+    }
+  '';
   mcporterConfig = "${config.xdg.configHome}/moltis/mcporter.json";
   mcpServerDefs = import ../mcp/servers.nix { inherit config pkgs; };
   mcpRequiredSecrets = lib.remove "LINEAR_API_KEY" (
@@ -1168,8 +1187,8 @@ in
       type = lib.types.nullOr lib.types.str;
       default =
         {
-          skrye = "inkling-2-mini";
-          zannah = "qwen3.8-27b";
+          skrye = "qwen4-35b-a3b";
+          zannah = "qwen4-35b-a3b";
         }
         .${agentName} or null;
       description = "llama-swap chat model behind every Moltis chat, agent, companion, and auxiliary request on this host. Required on every host except traya, which uses OpenAI Codex.";
@@ -1376,16 +1395,19 @@ in
       );
 
       # nix-darwin has no Caddy module, so the Tailscale app offers Moltis to
-      # the tailnet. Tailscale keeps the Serve setting in its own state, and
-      # this step reapplies it. The timeout stops activation from waiting when
-      # the app is not running or the tailnet has not approved Serve.
+      # the tailnet, through the `moltis-proxy` Caddy agent. Serve always adds
+      # `X-Forwarded-For` and keeps the client `Host`, so it cannot make a
+      # request look local to Moltis by itself. Tailscale keeps the Serve
+      # setting in its own state, and this step reapplies it. The timeout
+      # stops activation from waiting when the app is not running or the
+      # tailnet has not approved Serve.
       home.activation.moltisTailscaleServe = lib.mkIf host.is.darwin (
-        lib.hm.dag.entryAfter [ "restartMoltis" ] ''
+        lib.hm.dag.entryAfter [ "restartMoltis" "setupLaunchAgents" ] ''
           tailscaleCli=/Applications/Tailscale.app/Contents/MacOS/Tailscale
           if [[ ! -x "$tailscaleCli" ]]; then
             echo "Moltis: the Tailscale app is not installed, so Serve is not set." >&2
           elif ! run ${pkgs.coreutils}/bin/timeout 20 "$tailscaleCli" serve --bg \
-            --https=13443 https+insecure://127.0.0.1:13131 >/dev/null; then
+            --https=13443 http://127.0.0.1:${toString darwinProxyPort} >/dev/null; then
             echo "Moltis: Tailscale Serve failed. Start the Tailscale app and run activation again." >&2
           fi
         ''
@@ -1425,6 +1447,31 @@ in
             ThrottleInterval = 30;
             StandardOutPath = "${stateDir}/daemon.stdout.log";
             StandardErrorPath = "${stateDir}/daemon.stderr.log";
+          };
+        };
+        moltis-proxy = {
+          enable = true;
+          config = {
+            Label = "org.moltis.proxy";
+            ProgramArguments = [
+              (lib.getExe pkgs.caddy)
+              "run"
+              "--config"
+              "${darwinProxyCaddyfile}"
+              "--adapter"
+              "caddyfile"
+            ];
+            EnvironmentVariables = {
+              HOME = homeDir;
+              XDG_CONFIG_HOME = "${stateDir}/proxy";
+              XDG_DATA_HOME = "${stateDir}/proxy";
+            };
+            WorkingDirectory = homeDir;
+            RunAtLoad = true;
+            KeepAlive = true;
+            ThrottleInterval = 30;
+            StandardOutPath = "${stateDir}/proxy.stdout.log";
+            StandardErrorPath = "${stateDir}/proxy.stderr.log";
           };
         };
       };

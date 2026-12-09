@@ -15,8 +15,6 @@ let
   reaMcpEnabled = config.agentic.rea.enable;
   reaCommand = lib.getExe config.agentic.rea.package;
   piMcpConfigPath = "${config.home.homeDirectory}/.pi/agent/mcp-adapter.json";
-  # Work hosts carry the "cg" tag and exclude the personal OpenCode key.
-  opencodeEnabled = !noughtyLib.hostHasTag "cg";
   # Use Node mode to retain the SDK modules that pi-subagents imports.
   piPackage = (inputs.llm-agents.packages.${system}.pi.override { useBun = false; }).overrideAttrs {
     # Retain the SDK dependency tree for native background sessions.
@@ -86,16 +84,6 @@ let
   piAssistant = config.agentic.assistants.pi;
   communicationRules = config.agentic.communicationRules;
   mcpServerDefs = import ../mcp/servers.nix { inherit config pkgs; };
-  anthropicApiKeyShell = lib.optionalString config.agentic.personalComputer ''
-    anthropic_api_key_path="${config.sops.secrets.ANTHROPIC_API_KEY.path}"
-    if [ ! -r "$anthropic_api_key_path" ]; then
-      echo "pi: Anthropic API key secret is missing or unreadable: $anthropic_api_key_path" >&2
-      exit 1
-    fi
-
-    ANTHROPIC_API_KEY="$(cat "$anthropic_api_key_path")"
-    export ANTHROPIC_API_KEY
-  '';
   piThemeName = "catppuccin-${catppuccinPalette.flavor}";
   piCatppuccinTheme =
     let
@@ -220,43 +208,10 @@ let
     runtimeInputs = [
       piPackage
       pkgs.coreutils
-      pkgs.jq
     ];
     text = ''
       # Reinforce telemetry-off at runtime; the env var overrides the setting.
       export PI_TELEMETRY=0
-
-      ${anthropicApiKeyShell}
-
-      # pi-sub-core reads Anthropic quota data from the OAuth usage endpoint.
-      # Reuse Claude Code's login token when available; API keys cannot query
-      # the plan quota windows.
-      claude_config_dir="''${CLAUDE_CONFIG_DIR:-${config.home.homeDirectory}/.claude}"
-      claude_credentials_path="$claude_config_dir/.credentials.json"
-      if [ -z "''${ANTHROPIC_OAUTH_TOKEN:-}" ] && [ -r "$claude_credentials_path" ]; then
-        anthropic_oauth_token="$(
-          jq --raw-output '
-            (.claudeAiOauth.scopes // []) as $scopes
-            | .claudeAiOauth.accessToken? as $token
-            | if (($scopes | index("user:profile")) and ($token | type == "string") and ($token | length > 0))
-              then $token
-              else empty
-              end
-          ' "$claude_credentials_path" 2>/dev/null || true
-        )"
-        if [ -n "$anthropic_oauth_token" ]; then
-          ANTHROPIC_OAUTH_TOKEN="$anthropic_oauth_token"
-          export ANTHROPIC_OAUTH_TOKEN
-        fi
-      fi
-
-      gemini_api_key_path="${config.sops.secrets.GEMINI_API_KEY.path}"
-      if [ -r "$gemini_api_key_path" ]; then
-        GEMINI_API_KEY="$(cat "$gemini_api_key_path")"
-        export GEMINI_API_KEY
-        GOOGLE_GENERATIVE_AI_API_KEY="$GEMINI_API_KEY"
-        export GOOGLE_GENERATIVE_AI_API_KEY
-      fi
 
       baseten_api_key_path="${config.sops.secrets.BASETEN_API_KEY.path}"
       if [ -r "$baseten_api_key_path" ]; then
@@ -264,8 +219,8 @@ let
         export BASETEN_API_KEY
       fi
 
-      opencode_api_key_path="${if opencodeEnabled then config.sops.secrets.OPENCODE_API_KEY.path else ""}"
-      if [ -n "$opencode_api_key_path" ] && [ -r "$opencode_api_key_path" ]; then
+      opencode_api_key_path="${config.sops.secrets.OPENCODE_API_KEY.path}"
+      if [ -r "$opencode_api_key_path" ]; then
         OPENCODE_API_KEY="$(cat "$opencode_api_key_path")"
         export OPENCODE_API_KEY
       fi
@@ -454,14 +409,6 @@ let
     };
     hideThinkingBlock = true;
     enabledModels = [
-      "anthropic/claude-fable-5-2"
-      "anthropic/claude-haiku-5-5"
-      "anthropic/claude-opus-5-5"
-      "anthropic/claude-sonnet-5-5"
-      "google/gemini-4-neon"
-      "google/gemini-4-carbon"
-      "google/gemini-4-hydrogen"
-      "google/gemini-3.8-flash"
       "openai-codex/gpt-6.2-astra"
       "openai-codex/gpt-6.2-sol"
       "openai-codex/gpt-6.1-terra"
@@ -499,7 +446,6 @@ let
       };
     };
     markdown.codeBlockIndent = " ";
-    warnings.anthropicExtraUsage = true;
 
     # Declarative pi-cc-header configuration. `readOnlyConfig` stops the
     # extension writing this settings file, which Home Manager owns, so header
@@ -675,17 +621,9 @@ let
             fg = piFooterColors.cwd;
           })
         ]
-        # Personal computers authenticate with the API key only, so no plan
-        # quota exists. Show the estimated session spend from Pi's own usage
-        # metrics in the same slot. Work hosts keep the subscription quota.
-        ++ lib.optionals config.agentic.personalComputer [
-          (piFooterWidget "cost" "cost" {
-            icon = " · ";
-            fg = piFooterColors.cost;
-            costFormatStyle = "default";
-          })
-        ]
-        ++ lib.optionals (!config.agentic.personalComputer) [
+        # Every host uses the OpenAI Codex subscription, so show its plan quota.
+        # The widget hides itself when the active provider reports no quota.
+        ++ [
           (piFooterWidget "quota" "external-status" {
             icon = " · ";
             fg = piFooterColors.quota;
@@ -693,6 +631,15 @@ let
             hideWhenEmpty = true;
             trimValue = 0;
             preserveTrimStyles = true;
+          })
+        ]
+        # Personal computers also show the estimated session spend from Pi's
+        # own usage metrics, for the per-token Baseten and OpenCode providers.
+        ++ lib.optionals config.agentic.personalComputer [
+          (piFooterWidget "cost" "cost" {
+            icon = " · ";
+            fg = piFooterColors.cost;
+            costFormatStyle = "default";
           })
         ]
         ++ [
@@ -836,7 +783,7 @@ let
     };
   };
 in
-lib.mkIf (noughtyLib.userHasTag "developer") {
+lib.mkIf (noughtyLib.userHasTag "developer" && !noughtyLib.hostHasTag "cg") {
   assertions = [
     {
       assertion = herdrIntegrations.version == pkgs.herdr.version;
@@ -844,17 +791,12 @@ lib.mkIf (noughtyLib.userHasTag "developer") {
     }
   ];
 
-  sops.secrets.GEMINI_API_KEY = {
-    sopsFile = aiSopsFile;
-    mode = "0400";
-  };
-
   sops.secrets.BASETEN_API_KEY = {
     sopsFile = aiSopsFile;
     mode = "0400";
   };
 
-  sops.secrets.OPENCODE_API_KEY = lib.mkIf opencodeEnabled {
+  sops.secrets.OPENCODE_API_KEY = {
     sopsFile = aiSopsFile;
     mode = "0400";
   };
@@ -887,101 +829,11 @@ lib.mkIf (noughtyLib.userHasTag "developer") {
     ++ lib.optional fencedEnabled piFencedPackage
     ++ lib.optional (fencedEnabled && reaMcpEnabled) piFencedReaPackage;
     file = {
-      # Register models absent from Pi's bundled catalogue. Overrides alone
-      # cannot add unknown IDs. Both OpenCode providers use the workspace key
-      # on non-cg hosts.
+      # Both OpenCode providers use the workspace key.
       ".pi/agent/models.json" = {
-        text = builtins.toJSON (
-          lib.recursiveUpdate
-            {
-              providers.google.models = [
-                {
-                  id = "gemini-4-neon";
-                  name = "Gemini 4 Neon";
-                  reasoning = true;
-                  thinkingLevelMap = {
-                    off = null;
-                    minimal = null;
-                    low = "LOW";
-                    medium = "MEDIUM";
-                    high = "HIGH";
-                    xhigh = null;
-                    max = null;
-                  };
-                  input = [
-                    "text"
-                    "image"
-                  ];
-                  cost = {
-                    input = 3;
-                    output = 15;
-                    cacheRead = 0.15;
-                    cacheWrite = 0;
-                  };
-                  contextWindow = 1048576;
-                  maxTokens = 65536;
-                }
-                {
-                  id = "gemini-4-hydrogen";
-                  name = "Gemini 4 Hydrogen";
-                  reasoning = true;
-                  thinkingLevelMap = {
-                    off = null;
-                    minimal = null;
-                    low = "LOW";
-                    medium = "MEDIUM";
-                    high = "HIGH";
-                    xhigh = null;
-                    max = null;
-                  };
-                  input = [
-                    "text"
-                    "image"
-                  ];
-                  cost = {
-                    input = 1.50;
-                    output = 7.50;
-                    cacheRead = 0.075;
-                    cacheWrite = 0;
-                  };
-                  contextWindow = 1048576;
-                  maxTokens = 65536;
-                }
-                {
-                  id = "gemini-4-carbon";
-                  name = "Gemini 4 Carbon";
-                  reasoning = true;
-                  thinkingLevelMap = {
-                    off = null;
-                    minimal = null;
-                    low = "LOW";
-                    medium = "MEDIUM";
-                    high = "HIGH";
-                    xhigh = null;
-                    max = null;
-                  };
-                  input = [
-                    "text"
-                    "image"
-                  ];
-                  # On 1 December 2026, input/output/cacheRead rates become 4/20/0.20 USD per million tokens.
-                  cost = {
-                    input = 2;
-                    output = 10;
-                    cacheRead = 0.10;
-                    cacheWrite = 0;
-                  };
-                  contextWindow = 1048576;
-                  maxTokens = 32768;
-                }
-              ];
-            }
-            (
-              lib.optionalAttrs opencodeEnabled {
-                providers.opencode.apiKey = "$OPENCODE_API_KEY";
-              }
-            )
-        );
+        text = builtins.toJSON {
+          providers.opencode.apiKey = "$OPENCODE_API_KEY";
+        };
       };
       ".pi/agent/settings.json".text = builtins.toJSON piSettings;
       ".pi/agent/keybindings.json".text = builtins.toJSON piKeybindings;

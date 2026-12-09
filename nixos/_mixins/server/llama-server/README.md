@@ -21,17 +21,18 @@ All inference hosts share [model-policy.nix](model-policy.nix) and [model-downlo
 
 | Tier | moe | dense (vision) | embedding (qwen3-embedding-0.6b) |
 | --- | --- | --- | --- |
-| `vram64` (`skrye`, `zannah`) | `inkling-2-mini` (vision), `UD-Q4_K_XL`, 256K, `ubatch 128` (~23.3 GiB) | `qwen3.8-27b`, `UD-Q4_K_XL`, 256K, `mtp 3`, `reasoning medium` (~28.8 GiB) | `Q8_0`, 8K (~0.9 GiB) |
-| `vram32` (`bane`, `ravi`, `traya`) | `inkling-2-mini` (vision), `UD-Q4_K_XL`, 256K, `ubatch 128` (~23.3 GiB) | `qwen3.8-27b`, `UD-Q4_K_XL`, 256K, `mtp 3`, `reasoning medium` (~28.8 GiB) | `Q8_0`, 8K (~0.9 GiB) |
+| `vram64` (`skrye`, `zannah`) | `qwen4-35b-a3b` (vision), `UD-Q4_K_XL`, 384K, `mtp 2` (~34.6 GiB weights) | `qwen3.8-27b`, `UD-Q4_K_XL`, 256K, `mtp 3`, `reasoning medium` (~28.8 GiB) | `Q8_0`, 8K (~0.9 GiB) |
+| `vram32` (`bane`, `ravi`, `traya`) | `mellum2.1-12b` (text-only), `Q8_0`, 128K (~14.9 GiB) | `qwen3.8-27b`, `UD-Q4_K_XL`, 256K, `mtp 3`, `reasoning medium` (~28.8 GiB) | `Q8_0`, 8K (~0.9 GiB) |
 | `vram22` (`maul`) | `mellum2.1-12b` (text-only), `Q8_0`, 128K (~14.9 GiB) | `qwen3.5-9b`, `UD-Q4_K_XL`, 256K, `mtp 4`, `reasoning off` (~13.5 GiB) | `Q8_0`, 8K (~0.9 GiB) |
 | `vram16` (`revan`) | `mellum2.1-12b` (text-only), `Q6_K`, 128K (~13.0 GiB) | `qwen3.5-9b`, `UD-Q4_K_XL`, 128K, `mtp 4`, `reasoning off` (~11.4 GiB) | `Q8_0`, 8K (~0.9 GiB) |
 
 Policy rules that apply across tiers:
 
-- **Quantisation and context floor:** every generation model runs with at least 128K context and `q8_0` KV cache. `inkling-2-mini`, `qwen3.8-27b`, and `qwen3.5-9b` use `UD-Q4_K_XL`. `mellum2.1-12b` (`JetBrains/Mellum2.1-12B-A2.5B-Thinking-GGUF`, Apache 2.0, 12B total and 2.5B active MoE) uses `Q8_0` (12.04 GiB) on `vram22` and `Q6_K` (10.13 GiB) on `vram16`. Its 128K (`131072`) context is its native 16x layer-selective YaRN ceiling (7 full-attention GQA layers and 21 sliding-window 1,024 layers). Do not push it to 256K.
-- **Vision and text-only models:** `inkling-2-mini`, `qwen3.8-27b`, and `qwen3.5-9b` download and load `mmproj-BF16.gguf` on GPU. `mellum2.1-12b` is text-only and loads no vision projector.
-- **Slot allocation and tuning:** every generation model runs with single-slot serving (`--parallel 1 --no-context-shift`). `inkling-2-mini` adds `--ubatch-size 128` on `vram64` and `vram32`. `mellum2.1-12b` omits MTP speculative decoding (JetBrains measured 1.00x to 1.10x at `n_max=1` and slowdowns at `>=2`). MTP applies on both Vulkan and CUDA when `mtpDraftTokens` is set: `qwen3.8-27b` enables `--spec-type draft-mtp --spec-draft-n-max 3` on Vulkan (`vram64` and `vram32`), and `qwen3.5-9b` (`unsloth/Qwen3.5-9B-MTP-GGUF`) enables `--reasoning off` and `--spec-type draft-mtp --spec-draft-n-max 4` on CUDA (`vram22` and `vram16`). On `revan` (RTX 2000e Ada, CUDA), `mtp 4` lifts `qwen3.5-9b` decode from 29.6 to 48.1 tok/s (+62.5%) for roughly 0.6 to 0.7 GiB extra VRAM (prefill 1,413.0 versus 1,471.4 tok/s).
-- **Pinned snapshots:** `inkling-2-mini` (`unsloth/Inkling-2-Mini-GGUF`, `Mainline_Support/` path) pins revision `45fd08764f2b0bf16b03a5483a80e5c7aaec8772`, and `qwen3.8-27b` (`unsloth/Qwen3.8-27B-GGUF`) pins revision `4af51b3542f775b0a8e4b310bfb3f17e01c306c9`.
+- **Quantisation and context floor:** every generation model runs with at least 128K context and `q8_0` KV cache. `qwen4-35b-a3b`, `qwen3.8-27b`, and `qwen3.5-9b` use `UD-Q4_K_XL`. `mellum2.1-12b` (`JetBrains/Mellum2.1-12B-A2.5B-Thinking-GGUF`, Apache 2.0, 12B total and 2.5B active MoE) uses `Q8_0` (12.04 GiB) on `vram32` and `vram22` and `Q6_K` (10.13 GiB) on `vram16`. Its 128K (`131072`) context is its native 16x layer-selective YaRN ceiling (7 full-attention GQA layers and 21 sliding-window 1,024 layers). Do not push it to 256K.
+- **Vision and text-only models:** `qwen4-35b-a3b`, `qwen3.8-27b`, and `qwen3.5-9b` download and load `mmproj-BF16.gguf` on GPU. `mellum2.1-12b` is text-only and loads no vision projector.
+- **Slot allocation and tuning:** every generation model runs with single-slot serving (`--parallel 1 --no-context-shift`). `mellum2.1-12b` omits MTP speculative decoding (JetBrains measured 1.00x to 1.10x at `n_max=1` and slowdowns at `>=2`). MTP applies on both Vulkan and CUDA when `mtpDraftTokens` is set: `qwen4-35b-a3b` enables `--spec-type draft-mtp --spec-draft-n-max 2` on Vulkan (`vram64`), `qwen3.8-27b` enables `--spec-type draft-mtp --spec-draft-n-max 3` on Vulkan (`vram64` and `vram32`), and `qwen3.5-9b` (`unsloth/Qwen3.5-9B-MTP-GGUF`) enables `--reasoning off` and `--spec-type draft-mtp --spec-draft-n-max 4` on CUDA (`vram22` and `vram16`). On `revan` (RTX 2000e Ada, CUDA), `mtp 4` lifts `qwen3.5-9b` decode from 29.6 to 48.1 tok/s (+62.5%) for roughly 0.6 to 0.7 GiB extra VRAM (prefill 1,413.0 versus 1,471.4 tok/s).
+- **Pinned snapshots:** `qwen4-35b-a3b` (`unsloth/Qwen4-35B-A3B-GGUF`) pins revision `3260a77d6f04ad2a5b227b1915b6a1d148140fad`, and `qwen3.8-27b` (`unsloth/Qwen3.8-27B-GGUF`) pins revision `4af51b3542f775b0a8e4b310bfb3f17e01c306c9`.
+- **Split GGUF:** `qwen4-35b-a3b` ships `UD-Q4_K_XL` as two shards under `UD-Q4_K_XL/`. Pre-seeding and `benchmark-models` download both shards, and `llama-server` loads the second shard from the directory of the first.
 - **Embeddings:** every tier serves `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` at 8,192 tokens with `--batch-size 8192 --ubatch-size 8192 --embedding --pooling last` and no sampler.
 
 ### Generation sampler policy
@@ -40,7 +41,7 @@ Policy rules that apply across tiers:
 
 | Model | Temp | Top-p | Top-k | Min-p | Repeat penalty | Extra flags |
 |---|---:|---:|---:|---:|---:|---|
-| `inkling-2-mini` | `1.0` | `1.0` | `0` | `0.0` | `1.0` | None |
+| `qwen4-35b-a3b` | `1.0` | `0.95` | `20` | `0.0` | `1.0` | `--presence-penalty 0.0` |
 | `mellum2.1-12b` | `0.6` | `0.95` | `20` | `0.0` | `1.0` | None |
 | `qwen3.8-27b` | `1.0` | `0.95` | `20` | `0.0` | `1.0` | `--presence-penalty 0.0 --reasoning-effort medium` |
 | `qwen3.5-9b` | `0.7` | `0.8` | `20` | `0.0` | `1.0` | `--presence-penalty 1.5 --reasoning off` |
@@ -109,7 +110,8 @@ benchmark-models --purge
 ```
 
 - `benchmark-models-all` benchmarks every generation model from tiers up to the host's VRAM tier at the highest fitting quantisation, and defaults to `--runs 3`.
-  - `vram64` and `vram32`: `inkling-2-mini` (`UD-Q4_K_XL`), `qwen3.8-27b` (`UD-Q4_K_XL`), `mellum2.1-12b` (`Q8_0`), and `qwen3.5-9b` (`UD-Q4_K_XL`).
+  - `vram64`: `qwen4-35b-a3b` (`UD-Q4_K_XL`), `qwen3.8-27b` (`UD-Q4_K_XL`), `mellum2.1-12b` (`Q8_0`), and `qwen3.5-9b` (`UD-Q4_K_XL`).
+  - `vram32`: `qwen3.8-27b` (`UD-Q4_K_XL`), `mellum2.1-12b` (`Q8_0`), and `qwen3.5-9b` (`UD-Q4_K_XL`).
   - `vram22`: `mellum2.1-12b` (`Q8_0`) and `qwen3.5-9b` (`UD-Q4_K_XL`).
   - `vram16`: `mellum2.1-12b` (`Q6_K`) and `qwen3.5-9b` (`UD-Q4_K_XL`).
 - `benchmark-models` benchmarks one model from the host's supported list. Generation models in the host's tier suite run the shared Python harness (`focused.py`, default 3 runs), and requests for models above the host's VRAM tier exit with an unsupported-model error. Opt-in `qwen3-embedding-0.6b` uses the shell runner (default 5 runs).
@@ -126,7 +128,7 @@ The Python suite in `focused.py` enforces parity between `llama.cpp` and Ollama:
 - **Backend selection:** NVIDIA hosts benchmark `cuda` only (avoiding Vulkan binding to an Intel integrated GPU on hybrid hosts such as `revan`), while AMD hosts benchmark `vulkan` and `rocm`.
 - **Vulkan iGPU enablement:** Ollama receives `OLLAMA_VULKAN=1` and `OLLAMA_IGPU_ENABLE=1` on Vulkan so it does not drop AMD integrated GPUs.
 - **Unified GPU memory reporting:** on AMD hosts, a 200 ms sampler sums `mem_info_vram_used + mem_info_gtt_used` from `amdgpu` sysfs. On NVIDIA hosts without `amdgpu` counters, the sampler polls `nvidia-smi` (`memory.used`) every 200 ms. Both paths report `Peak GPU Mem` and `Delta GPU Mem` (`peak - pre-load baseline`).
-- **Default MTP matrix:** for models whose GGUF carries MTP tensors (`qwen3.8-27b` and `qwen3.5-9b`), the default sweep tests `off`, `mtp2`, `mtp3`, and `mtp4` on Vulkan, `off`, `mtp2`, `mtp3`, `mtp4`, `mtp5`, and `mtp6` on CUDA, and `off`, `mtp2`, and `mtp3` on ROCm.
+- **Default MTP matrix:** for models whose GGUF carries MTP tensors (`qwen4-35b-a3b`, `qwen3.8-27b`, and `qwen3.5-9b`), the default sweep tests `off`, `mtp2`, `mtp3`, and `mtp4` on Vulkan, `off`, `mtp2`, `mtp3`, `mtp4`, `mtp5`, and `mtp6` on CUDA, and `off`, `mtp2`, and `mtp3` on ROCm.
 
 Results, per-case JSONL streams, logs, and `summary.json` save under `~/Volatile/benchmark-models/suite-*` (or `<model>-*`).
 
@@ -134,10 +136,10 @@ Results, per-case JSONL streams, logs, and `summary.json` save under `~/Volatile
 
 ### Packages and service layout
 
-- **Package pins ([overlays/default.nix](../../../../overlays/default.nix)):** `pkgs.llama-swap` and `pkgs.huggingface-cli` track `nixpkgs-unstable`. On Linux, `pkgs.llama-cpp` pins upstream `b12628` (`8a97fa9`) until `nixpkgs-unstable` includes Inkling model support. Darwin uses the cached `nixpkgs-unstable` package.
+- **Package pins ([overlays/default.nix](../../../../overlays/default.nix)):** `pkgs.llama-swap`, `pkgs.huggingface-cli` and `pkgs.llama-cpp` track `nixpkgs-unstable` on every platform. `llama.cpp` 1.1.1 (build 12977) and later support Qwen4 (`qwen4exp`), and cache.nixos.org serves the Vulkan build.
 - **`llama-swap` service ([swap.nix](swap.nix)):** listens on port `8080`, allocates backend ports from `10001`, sets `globalTTL = 0` and `healthCheckTimeout = 500`, and builds `pkgs.llama-cpp` with `vulkanSupport`, `cudaSupport`, or `rocmSupport` from `host.gpu.compute.acceleration`.
 - **Process groups:** `embedding` sets `exclusive = false` and `swap = false` so `qwen3-embedding-0.6b` stays resident. `generation` sets `exclusive = false` and `swap = true` so generation models load on demand and replace each other without unloading embeddings.
-- **Accelerator flags ([runtime.nix](runtime.nix)):** Vulkan hosts add `--flash-attn on --load-mode none`, expose `/run/opengl-driver` libraries and ICD data, and run in the `render` and `video` groups. CUDA hosts (`maul`, `revan`) omit `--flash-attn on --load-mode none`. Both Vulkan and CUDA hosts emit `--spec-type draft-mtp --spec-draft-n-max <N>` when `mtpDraftTokens` is set (`mtp 3` on `qwen3.8-27b`, `mtp 4` on `qwen3.5-9b`).
+- **Accelerator flags ([runtime.nix](runtime.nix)):** Vulkan hosts add `--flash-attn on --load-mode none`, expose `/run/opengl-driver` libraries and ICD data, and run in the `render` and `video` groups. CUDA hosts (`maul`, `revan`) omit `--flash-attn on --load-mode none`. Both Vulkan and CUDA hosts emit `--spec-type draft-mtp --spec-draft-n-max <N>` when `mtpDraftTokens` is set (`mtp 2` on `qwen4-35b-a3b`, `mtp 3` on `qwen3.8-27b`, `mtp 4` on `qwen3.5-9b`).
 - **Pre-seeding ([preseed.nix](preseed.nix)):** `llama-models-preseed.service` runs before `llama-swap.service`, downloads the host's selected files via `hf download` into `/var/lib/llama-models/huggingface`, and prunes retired repositories (`LLAMA_PRESEED_PRUNE=1`) only after every selected file passes verification.
 
 ### Strix Halo host configuration
@@ -162,7 +164,7 @@ Active services in this repository consume `llama-swap` directly over localhost 
 
 | Service | Host | Endpoint | Models used |
 |---|---|---|---|
-| LibreChat | `revan` | `http://127.0.0.1:8080/v1`, `http://skrye.<tailnet>:8080/v1`, `http://zannah.<tailnet>:8080/v1` | `qwen3.5-9b` on `revan` (titles, activity labels, memory), `inkling-2-mini` on `skrye`, `qwen3.8-27b` on `zannah` |
+| LibreChat | `revan` | `http://127.0.0.1:8080/v1`, `http://skrye.<tailnet>:8080/v1`, `http://zannah.<tailnet>:8080/v1` | `qwen3.5-9b` on `revan` (titles, activity labels, memory), `qwen4-35b-a3b` on `skrye`, `qwen3.8-27b` on `zannah` |
 | Silo | `revan` | `http://127.0.0.1:8080/v1` | `qwen3-embedding-0.6b` (media recommendations) |
 | Moltis | `skrye`, `zannah`, `traya` | `http://127.0.0.1:8080/v1` | `qwen3-embedding-0.6b` (agent memory) |
 | Homepage | `revan` | `http://127.0.0.1:8080/health`, `/running`, Tailscale `8080` links | Health and loaded-model monitoring across `revan`, `skrye`, and `zannah` |

@@ -3,6 +3,7 @@ let
     {
       hfRepo,
       path,
+      extraPaths ? [ ],
       projectorPath ? null,
       publicName,
       revision ? null,
@@ -17,16 +18,12 @@ let
         supportsMtp
         ;
       primaryPath = path;
-      downloadPaths = [ path ] ++ (if projectorPath == null then [ ] else [ projectorPath ]);
+      downloadPaths = [
+        path
+      ]
+      ++ extraPaths
+      ++ (if projectorPath == null then [ ] else [ projectorPath ]);
     };
-
-  inkling = modelFiles {
-    hfRepo = "unsloth/Inkling-2-Mini-GGUF";
-    path = "Mainline_Support/Inkling-2-Mini-UD-Q4_K_XL.gguf_file";
-    projectorPath = "mmproj-BF16.gguf";
-    publicName = "inkling-2-mini";
-    revision = "45fd08764f2b0bf16b03a5483a80e5c7aaec8772";
-  };
 
   mellum =
     quant:
@@ -44,12 +41,22 @@ let
     revision = "4af51b3542f775b0a8e4b310bfb3f17e01c306c9";
     supportsMtp = true;
   };
+
+  qwen4 = modelFiles {
+    hfRepo = "unsloth/Qwen4-35B-A3B-GGUF";
+    path = "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf";
+    extraPaths = [ "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf" ];
+    projectorPath = "mmproj-BF16.gguf";
+    publicName = "qwen4-35b-a3b";
+    revision = "3260a77d6f04ad2a5b227b1915b6a1d148140fad";
+    supportsMtp = true;
+  };
 in
 {
-  "unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL" = inkling;
   "JetBrains/Mellum2.1-12B-A2.5B-Thinking-GGUF:Q8_0" = mellum "Q8_0";
   "JetBrains/Mellum2.1-12B-A2.5B-Thinking-GGUF:Q6_K" = mellum "Q6_K";
   "unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL" = qwen;
+  "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL" = qwen4;
   "unsloth/Qwen3.5-9B-MTP-GGUF:UD-Q4_K_XL" = modelFiles {
     hfRepo = "unsloth/Qwen3.5-9B-MTP-GGUF";
     path = "Qwen3.5-9B-UD-Q4_K_XL.gguf";

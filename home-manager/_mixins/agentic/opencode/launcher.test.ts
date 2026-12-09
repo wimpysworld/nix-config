@@ -132,12 +132,6 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
       permissions: delivery.permissions,
       model: delivery.model,
       agents: delivery.agents,
-      providers: {
-        google: {
-          ...delivery.googleProvider,
-          settings: { ...delivery.googleProvider.settings, apiKey: "offline-test" },
-        },
-      },
     }));
     const child = spawn(process.env.OPENCODE_TEST_BINARY!, ["--print-logs", "serve", "--hostname", "127.0.0.1", "--port", "0"], {
       cwd: project,
@@ -185,7 +179,6 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
         integrationID: "openai", label: "Offline browser fixture", activate: true,
         value: { type: "oauth", methodID: "chatgpt-browser", access: "offline-test", refresh: "offline-test", expires: Date.now() + 86400000 },
       });
-      const googleModelIDs = Object.keys(delivery.googleProvider.models);
       const openaiModelIDs = ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"];
       // OpenCode 2.4+ removed the startup plugin-activation barrier from /api/model
       // (anomalyco/opencode#63814, tracked in #66110), so poll until background
@@ -196,29 +189,16 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
         let plugins: any[] = [];
         while (true) {
           [models, plugins] = await Promise.all([api("/api/model"), api("/api/plugin")]);
-          const googleReady = googleModelIDs.every((id) => models.some((model: any) => model.providerID === "google" && model.id === id));
           const openaiReady = openaiModelIDs.every((id) => models.some((model: any) => model.providerID === "openai" && model.id === id));
           const pluginsReady = layout === "escaping-entrypoint"
             || expected.every((id) => plugins.some((entry: any) => entry.id === id && entry.state?.status === "active"));
-          if ((googleReady && openaiReady && pluginsReady) || Date.now() >= deadline) {
+          if ((openaiReady && pluginsReady) || Date.now() >= deadline) {
             return { models, plugins };
           }
           await Bun.sleep(50);
         }
       }
       const { models, plugins } = await waitForStartup();
-      for (const [id, configured] of Object.entries(delivery.googleProvider.models) as [string, any][]) {
-        const resolved = models.find((model: any) => model.providerID === "google" && model.id === id);
-        assert.ok(resolved, `The offline catalogue must retain configured model ${id}`);
-        assert.deepEqual(resolved.limit, configured.limit);
-        assert.equal(resolved.settings.thinkingLevel, configured.settings.thinkingLevel,
-          "Per-model thinking must override the provider default");
-        assert.deepEqual(resolved.variants.map((variant: any) => variant.id).sort(), configured.capabilities.reasoning.effort.toSorted());
-        for (const variant of resolved.variants) {
-          assert.equal(variant.settings.thinkingLevel, variant.id,
-            "Explicit variants must override per-model thinking defaults");
-        }
-      }
       const agents = await api("/api/agent");
       for (const [id, configured] of Object.entries(delivery.agents) as [string, any][]) {
         if (!configured.model) continue;

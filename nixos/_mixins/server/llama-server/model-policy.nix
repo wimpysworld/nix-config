@@ -85,25 +85,6 @@ let
       ];
     };
 
-  mkInkling =
-    {
-      maxContext,
-    }:
-    mkModel {
-      inherit maxContext;
-      modelRef = "unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL";
-      microBatchSize = 128;
-      singleSlot = true;
-      # Use the sampling settings from Unsloth's Inkling 2 Mini guide.
-      generation = {
-        temperature = 1.0;
-        topP = 1.0;
-        topK = 0;
-        minP = 0.0;
-        repetitionPenalty = 1.0;
-      };
-    };
-
   mkMellum =
     {
       quant,
@@ -133,6 +114,26 @@ let
       reasoningEffort = "medium";
       singleSlot = true;
       # Use the thinking-mode sampling settings from Unsloth's Qwen3.8 guide.
+      generation = {
+        temperature = 1.0;
+        topP = 0.95;
+        topK = 20;
+        minP = 0.0;
+        presencePenalty = 0.0;
+        repetitionPenalty = 1.0;
+      };
+    };
+
+  mkQwen4 =
+    {
+      maxContext,
+    }:
+    mkModel {
+      inherit maxContext;
+      modelRef = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL";
+      mtpDraftTokens = 2;
+      singleSlot = true;
+      # Use the thinking-mode sampling settings from Unsloth's Qwen4 guide.
       generation = {
         temperature = 1.0;
         topP = 0.95;
@@ -186,7 +187,7 @@ let
       minVramGiB = 64;
       name = "vram64";
       models = standardModels // {
-        moe = mkInkling { maxContext = 262144; };
+        moe = mkQwen4 { maxContext = 393216; };
         dense = mkQwen { maxContext = 262144; };
       };
     };
@@ -195,7 +196,7 @@ let
       minVramGiB = 32;
       name = "vram32";
       models = standardModels // {
-        moe = mkInkling { maxContext = 262144; };
+        moe = mkMellum { quant = "Q8_0"; };
         dense = mkQwen { maxContext = 262144; };
       };
     };
