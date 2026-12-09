@@ -92,6 +92,8 @@ let
   tailnetHosts = lib.attrNames (lib.filterAttrs isNixOSTailnetHost registry);
   syncthingHosts = lib.filter (node: builtins.hasAttr node syncDefs.devices) tailnetHosts;
   roamgateHosts = hostsWithTag "roamgate";
+  # Caddy offers Moltis to the tailnet only on NixOS hosts.
+  moltisHosts = lib.filter (node: lib.elem node tailnetHosts) (hostsWithTag "moltis");
   roamgateTunnelIds = {
     skrye = "070f7266-acd1-445c-9128-90ebda04a95e";
     zannah = "2fc365ae-359c-46fa-9f02-301946b8db15";
@@ -453,7 +455,15 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
                 key = "{{HOMEPAGE_VAR_CLOUDFLARE_API_TOKEN}}";
               };
             };
-          }) roamgateHosts);
+          }) roamgateHosts)
+          ++ (map (node: {
+            "Moltis (${node})" = {
+              icon = "mdi-robot-outline";
+              href = "https://${node}.${tailNet}:13443";
+              description = "Moltis agent on ${node}";
+              siteMonitor = "https://${node}.${tailNet}:13443/health";
+            };
+          }) moltisHosts);
         }
         {
           "Monitoring & Infrastructure" = [

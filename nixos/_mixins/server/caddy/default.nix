@@ -10,6 +10,8 @@ let
   username = config.noughty.user.name;
   basePath = "/syncthing";
   hasReframe = noughtyLib.hostHasTag "reframe";
+  # Home Manager runs Moltis on hosts with this tag, bound to loopback.
+  hasMoltis = noughtyLib.hostHasTag "moltis";
   # Home Manager runs Syncthing only on hosts listed here, so Caddy proxies its
   # web UI only on those hosts.
   syncDefs = import ../../../../home-manager/_mixins/filesync/syncthing-devices.nix;
@@ -43,10 +45,10 @@ let
       file_server
     }
   '';
-  # Enable Caddy for tailnet routes (Syncthing or ReFrame) or for a public web
-  # service.
+  # Enable Caddy for tailnet routes (Syncthing, ReFrame, or Moltis) or for a
+  # public web service.
   useCaddy =
-    (config.services.tailscale.enable && (isSyncthingHost || hasReframe))
+    (config.services.tailscale.enable && (isSyncthingHost || hasReframe || hasMoltis))
     || noughtyLib.hostHasAnyTag [
       "gotosocial"
       "matrix"
@@ -110,5 +112,32 @@ lib.mkIf useCaddy {
         '';
       })
     ];
+    # Moltis runs without a password, so only the tailnet reaches it. The
+    # upstream uses a self-signed certificate. Caddy passes the client Host
+    # through, which keeps the Moltis WebSocket origin check satisfied.
+    virtualHosts."${host.name}.${config.noughty.network.tailNet}:13443" =
+      lib.mkIf (config.services.tailscale.enable && hasMoltis)
+        {
+          extraConfig = ''
+            tls {
+              get_certificate tailscale
+            }
+            route {
+              @notTailscale {
+                not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+              }
+              respond @notTailscale 403
+
+              reverse_proxy https://127.0.0.1:13131 {
+                transport http {
+                  tls_insecure_skip_verify
+                }
+              }
+            }
+          '';
+          logFormat = ''
+            output file /var/log/caddy/tailscale.log
+          '';
+        };
   };
 }

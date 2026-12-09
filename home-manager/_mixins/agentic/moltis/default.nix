@@ -1481,6 +1481,12 @@ in
           bind = "127.0.0.1";
         };
 
+        # Run without a password on the Linux hosts. Moltis binds to
+        # loopback, and Caddy offers it to the tailnet only, on port 13443.
+        # Moltis reads this value only when it creates its database, so an
+        # existing host needs `moltis auth reset-password` once.
+        auth.disabled = !isTraya;
+
         identity = {
           name = agentName;
         };

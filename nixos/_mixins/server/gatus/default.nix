@@ -213,6 +213,14 @@ let
       group = "AI Infra";
       url = "http://${node}.${tailNet}:8080/health";
     };
+  moltis =
+    node:
+    tailnetService {
+      name = "Moltis (${node})";
+      about = "Moltis agent";
+      group = "AI Infra";
+      url = "https://${node}.${tailNet}:13443/health";
+    };
   reframe =
     node:
     tailnetService {
@@ -353,6 +361,10 @@ let
   # maul is offline until it is rebuilt. Add it back when it returns.
   ++ map llamaSwap [
     "revan"
+    "skrye"
+    "zannah"
+  ]
+  ++ map moltis [
     "skrye"
     "zannah"
   ]

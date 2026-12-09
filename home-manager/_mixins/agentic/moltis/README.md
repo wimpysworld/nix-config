@@ -54,6 +54,7 @@ The upstream identities, prompts, iteration limits, and delegation settings of t
 
 ### Shared settings
 
+- `server` binds the gateway to `127.0.0.1:13131`. On Skrye and Zannah, `auth.disabled = true` runs Moltis without a password, and Caddy offers it to the tailnet only at `https://<host>.<tailnet>:13443`. Moltis reads `auth.disabled` only when it creates its database, so on an existing host run `moltis auth reset-password` once and restart Moltis.
 - `identity` sets `name` to `agentName` (`host.name`), and `user` sets `name = "Martin"` and `timezone = "Europe/London"`. `memory.user_profile_write_mode = "off"` stops Moltis writing the sops-rendered `USER.md`.
 - `auxiliary.title_generation` uses the auxiliary model of each host. The `compaction` and `vision` settings select the same model but remain unwired in this Moltis version. `chat.compaction.mode = "structured"` still uses the session provider.
 - `skills.enable_self_improvement` is `false`, and `skills.disabled_bundled_categories` lists every bundled skill category. This repository provides its own skills, and the bundled skills push the catalogue past its 30,000-byte budget, so Moltis would drop every skill description.
