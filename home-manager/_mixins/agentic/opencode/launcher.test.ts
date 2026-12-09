@@ -189,7 +189,9 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
         let plugins: any[] = [];
         while (true) {
           [models, plugins] = await Promise.all([api("/api/model"), api("/api/plugin")]);
-          const openaiReady = openaiModelIDs.every((id) => models.some((model: any) => model.providerID === "openai" && model.id === id));
+          // The OAuth login zeroes the catalogue cost after the models appear, so wait for it.
+          const openaiReady = openaiModelIDs.every((id) => models.some((model: any) => model.providerID === "openai" && model.id === id
+            && Array.isArray(model.cost) && model.cost.length === 0));
           const pluginsReady = layout === "escaping-entrypoint"
             || expected.every((id) => plugins.some((entry: any) => entry.id === id && entry.state?.status === "active"));
           if ((openaiReady && pluginsReady) || Date.now() >= deadline) {
