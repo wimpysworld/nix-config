@@ -1,16 +1,37 @@
 #!/usr/bin/env bash
 
 # Check the health and status of the CrowdStrike Falcon sensor on NixOS.
-# Displays service status, sensor configuration, cloud connectivity,
-# and Reduced Functionality Mode (RFM) state.
+# Displays service status, sensor configuration, the running backend,
+# Reduced Functionality Mode (RFM), and sensor switch failures.
 
 INSTALL_DIR="/opt/CrowdStrike"
 FALCONCTL="${INSTALL_DIR}/falconctl"
 PASS="PASS"
 FAIL="FAIL"
-WARN="WARN"
 INFO="INFO"
 ERRORS=0
+WARNINGS=0
+
+warn() {
+	printf '  WARN: %s\n' "$1"
+	WARNINGS=$((WARNINGS + 1))
+}
+
+running_bpf() (
+	local group pid_file pid executable
+	group=$(systemctl show falcon-sensor.service --property=ControlGroup --value) || return 1
+	[[ "${group}" == /* && "${group}" != / ]] || return 1
+
+	# Falcon moves its worker into a child control group.
+	shopt -s globstar nullglob
+	for pid_file in "/sys/fs/cgroup${group}"/**/cgroup.procs; do
+		while IFS= read -r pid; do
+			executable=$(readlink "/proc/${pid}/exe") || continue
+			[[ "${executable##*/}" == falcon-sensor-bpf ]] && return 0
+		done 2>/dev/null <"${pid_file}"
+	done
+	return 1
+)
 
 # Root is required to query falconctl. Self-elevate so a plain
 # falcon-sensor-check works.
@@ -64,7 +85,7 @@ AID_OUTPUT=$("${FALCONCTL}" -g --aid 2>&1) || true
 if [[ "${AID_OUTPUT}" == *"aid="* && "${AID_OUTPUT}" != *"aid=\"\"" ]]; then
 	echo "  ${PASS}: ${AID_OUTPUT}"
 else
-	echo "  ${WARN}: Agent ID not yet assigned (sensor may still be registering)"
+	warn "Agent ID not yet assigned (sensor may still be registering)"
 fi
 echo ""
 
@@ -79,7 +100,7 @@ elif [[ "${RFM_OUTPUT}" == *"rfm-state=true"* ]]; then
 	echo "         Check kernel compatibility and BPF backend status."
 	ERRORS=$((ERRORS + 1))
 else
-	echo "  ${WARN}: Unable to determine RFM state"
+	warn "Unable to determine RFM state"
 	echo "         ${RFM_OUTPUT}"
 fi
 
@@ -89,16 +110,12 @@ if [[ "${RFM_REASON}" == *"rfm-reason="* && "${RFM_REASON}" != *"rfm-reason=\"\"
 fi
 echo ""
 
-# Check backend mode.
+# Recent Falcon versions ignore the configured backend query.
 echo "--- Backend ---"
-BACKEND_OUTPUT=$("${FALCONCTL}" -g --backend 2>&1) || true
-if [[ "${BACKEND_OUTPUT}" == *"backend=bpf"* ]]; then
-	echo "  ${PASS}: Using BPF backend (recommended for NixOS)"
-elif [[ "${BACKEND_OUTPUT}" == *"backend="* ]]; then
-	echo "  ${WARN}: ${BACKEND_OUTPUT}"
-	echo "         BPF backend is recommended for NixOS."
+if running_bpf; then
+	echo "  ${PASS}: BPF backend is running"
 else
-	echo "  ${WARN}: Unable to determine backend"
+	warn "Running backend could not be verified"
 fi
 echo ""
 
@@ -115,7 +132,7 @@ if [[ "${PROTECTION_OUTPUT}" == *"Armed=True"* ]]; then
 elif [[ -n "${PROTECTION_OUTPUT}" ]]; then
 	echo "  ${INFO}: ${PROTECTION_OUTPUT}"
 else
-	echo "  ${WARN}: Unable to determine protection status"
+	warn "Unable to determine protection status"
 fi
 echo ""
 
@@ -127,10 +144,25 @@ if [[ -f "${STAGE_DIR}/.stage-complete" ]]; then
 	echo "  ${INFO}: Update to ${STAGED_VERSION} is staged"
 	echo "         It is applied at the next boot, before the sensor starts."
 elif [[ -d "${STAGE_DIR}" ]]; then
-	echo "  ${WARN}: Incomplete stage at ${STAGE_DIR}"
+	warn "Incomplete stage at ${STAGE_DIR}"
 	echo "         Re-run: falcon-sensor-install"
 else
 	echo "  ${INFO}: No update staged"
+fi
+echo ""
+
+# Report the latest failed cloud sensor switch, not the current sensor state.
+echo "--- Cloud Sensor Update ---"
+SWITCH_FAILURE=$(LC_ALL=C journalctl --boot --unit=falcon-sensor.service --no-pager \
+	--reverse --lines=1 --output=short-iso \
+	--grep='Error switching to new sensor: [[:xdigit:]]+' 2>/dev/null) || true
+SWITCH_PATTERN='^([^[:space:]]+) .*Error switching to new sensor: ([[:xdigit:]]+)'
+if [[ "${SWITCH_FAILURE}" =~ ${SWITCH_PATTERN} ]]; then
+	warn "Latest sensor switch failure this boot: ${BASH_REMATCH[1]} (${BASH_REMATCH[2]})"
+elif [[ "${SWITCH_FAILURE}" == '-- No entries --' ]]; then
+	echo "  ${INFO}: No sensor switch failure found in this boot's journal"
+else
+	warn "Unable to check this boot's journal for sensor switch failures"
 fi
 echo ""
 
@@ -163,7 +195,7 @@ fi
 if systemctl is-enabled --quiet falcon-sensor; then
 	echo "  ${PASS}: falcon-sensor.service is enabled"
 else
-	echo "  ${WARN}: falcon-sensor.service is not enabled"
+	warn "falcon-sensor.service is not enabled"
 fi
 echo ""
 
@@ -181,22 +213,22 @@ if [[ -L /var/log/falconctl.log ]]; then
 		echo "         all output is captured by journald."
 		echo "         View with: journalctl -u falcon-sensor"
 	else
-		echo "  ${WARN}: /var/log/falconctl.log is a symlink to an unexpected target"
+		warn "/var/log/falconctl.log is a symlink to an unexpected target"
 		echo "         Target: ${target}"
 	fi
 elif [[ -f /var/log/falconctl.log ]]; then
 	echo "  ${PASS}: /var/log/falconctl.log exists as a regular file"
 else
-	echo "  ${WARN}: /var/log/falconctl.log does not exist"
+	warn "/var/log/falconctl.log does not exist"
 fi
 echo ""
 
 # Summary.
 echo "===================================="
-if [[ "${ERRORS}" -eq 0 ]]; then
+if [[ "${ERRORS}" -eq 0 && "${WARNINGS}" -eq 0 ]]; then
 	echo " All checks passed"
 else
-	echo " ${ERRORS} check(s) failed"
+	printf ' Failures: %d, warnings: %d\n' "${ERRORS}" "${WARNINGS}"
 fi
 echo "===================================="
 exit "${ERRORS}"
