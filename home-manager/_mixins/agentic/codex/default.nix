@@ -648,23 +648,12 @@ let
     # codex writes new trust decisions back to config.toml at runtime. The
     # file is writable so those writes succeed during a session, and activation
     # preserves runtime [projects] entries while declarative entries here win.
+    # Activation also trusts each work repository that it finds on disk.
     projects = {
       "${config.home.homeDirectory}/Chainguard" = {
         trust_level = "trusted";
       };
       "${config.home.homeDirectory}/Chainguard/_worktrees" = {
-        trust_level = "trusted";
-      };
-      "${config.home.homeDirectory}/Chainguard/mono" = {
-        trust_level = "trusted";
-      };
-      "${config.home.homeDirectory}/Chainguard/stereo" = {
-        trust_level = "trusted";
-      };
-      "${config.home.homeDirectory}/Chainguard/cg-github" = {
-        trust_level = "trusted";
-      };
-      "${config.home.homeDirectory}/Chainguard/infra" = {
         trust_level = "trusted";
       };
       "${config.home.homeDirectory}/Development" = {
@@ -701,6 +690,7 @@ let
   codexConfigMergeScriptFixed = pkgs.writeText "merge-codex-config.py" (
     builtins.concatStringsSep "\n" [
       "import copy"
+      "import json"
       "import pathlib"
       "import sys"
       "import tomllib"
@@ -773,8 +763,13 @@ let
       ""
       "    return merged"
       ""
-      "desired_path, target_path = sys.argv[1:3]"
+      "desired_path, target_path, work_repositories = sys.argv[1:4]"
       "desired = load_toml(desired_path)"
+      "# Trust each work repository that activation found, unless the"
+      "# declarative configuration already sets that path."
+      "projects = desired.setdefault(\"projects\", {})"
+      "for path in json.loads(work_repositories):"
+      "    projects.setdefault(path, {\"trust_level\": \"trusted\"})"
       "existing = load_toml(target_path)"
       "merged = merge_config(existing, desired)"
       ""
@@ -819,10 +814,11 @@ let
       if [ -L "$target_dir/config.toml" ]; then
         rm "$target_dir/config.toml"
       fi
-      ${tomlMergePython}/bin/python ${codexConfigMergeScriptFixed} ${codexConfigToml} "$target_dir/config.toml"
+      ${tomlMergePython}/bin/python ${codexConfigMergeScriptFixed} ${codexConfigToml} "$target_dir/config.toml" "$work_repositories"
       chmod 644 "$target_dir/config.toml"
     }
 
+    ${import ../work-repositories.nix { inherit config pkgs; }}
     mkdir -p "${codexDir}"
     mkdir -p "${config.xdg.cacheHome}/nix/fetcher-locks"
     # Keep all plausible Codex homes seeded. The active home depends on

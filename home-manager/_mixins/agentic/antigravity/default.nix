@@ -343,10 +343,6 @@ let
   trustedWorkspaces = [
     "${config.home.homeDirectory}/Chainguard"
     "${config.home.homeDirectory}/Chainguard/_worktrees"
-    "${config.home.homeDirectory}/Chainguard/mono"
-    "${config.home.homeDirectory}/Chainguard/stereo"
-    "${config.home.homeDirectory}/Chainguard/cg-github"
-    "${config.home.homeDirectory}/Chainguard/infra"
     "${config.home.homeDirectory}/Development"
     "${config.home.homeDirectory}/Development/_worktrees"
     "${config.home.homeDirectory}/Volatile"
@@ -371,10 +367,12 @@ let
       existing_json="$(${pkgs.coreutils}/bin/cat "$settings_file")"
     fi
 
+    ${import ../work-repositories.nix { inherit config pkgs; }}
     tmp="$(${pkgs.coreutils}/bin/mktemp "$settings_file.XXXXXX")"
     if printf '%s\n' "$existing_json" | "$jq" \
       --argjson desired ${lib.escapeShellArg (builtins.toJSON declarativeSettings)} \
       --argjson roots ${lib.escapeShellArg (builtins.toJSON trustedWorkspaces)} \
+      --argjson workRepositories "$work_repositories" \
       '
         . as $existing
         | ($existing * $desired)
@@ -385,7 +383,7 @@ let
               else
                 []
               end
-            ) + $roots
+            ) + $roots + $workRepositories
             | unique
           )
       ' > "$tmp"; then

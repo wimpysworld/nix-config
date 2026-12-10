@@ -182,18 +182,14 @@ Codex matches the canonical working directory or main Git repository root (`--gi
 Current seeded entries:
 
 ```text
-~/Chainguard
-~/Chainguard/_worktrees
-~/Chainguard/mono
-~/Chainguard/stereo
-~/Chainguard/cg-github
-~/Chainguard/infra
 ~/Development
 ~/Development/_worktrees
 ~/Volatile
 ~/Zero
 ~/Zero/nix-config
 ```
+
+Work hosts also trust the work directory and its repositories.
 
 When `AGENT_CODEX_BYPASS=1` is set (`codex-fenced`), the launcher also passes `-c 'projects={"<cwd>"={trust_level="trusted"}}'` for `pwd -P`. When the launch is inside a linked worktree or subdirectory, the same inline table also holds `"<repo_root>"={trust_level="trusted"}` for the canonical parent of `git rev-parse --path-format=absolute --git-common-dir`. Codex splits a `-c` key on every dot and keeps quote characters, so a `projects."<path>".trust_level` key never matches and the trust prompt still appears.
 

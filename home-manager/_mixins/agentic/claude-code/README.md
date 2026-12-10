@@ -63,12 +63,6 @@ Home Manager activation pre-seeds `hasTrustDialogAccepted = true` in
 `~/.claude.json` for the configured development roots:
 
 ```text
-~/Chainguard
-~/Chainguard/_worktrees
-~/Chainguard/mono
-~/Chainguard/stereo
-~/Chainguard/cg-github
-~/Chainguard/infra
 ~/Development
 ~/Development/_worktrees
 ~/Volatile
@@ -76,8 +70,10 @@ Home Manager activation pre-seeds `hasTrustDialogAccepted = true` in
 ~/Zero/nix-config
 ```
 
+Work hosts also trust the work directory and its repositories.
+
 Activation also sets `hasTrustDialogAccepted = true` on every existing
-`.projects` entry in `~/.claude.json` whose path equals or starts with
-`~/Chainguard/`, `~/Development/`, `~/Volatile/`, or `~/Zero/`. This repairs
+`.projects` entry in `~/.claude.json` whose path equals or starts with one of
+these roots. This repairs
 stale `hasTrustDialogAccepted: false` entries left behind by earlier
 `IS_DEMO=1` sessions while keeping all other project and top-level state intact.

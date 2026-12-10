@@ -1031,18 +1031,16 @@ in
       # Skip silently if the file is unreadable as JSON (corrupt or empty).
       # This step shares one script with every other activation step, so it
       # must not exit.
+      ${import ../work-repositories.nix { inherit config pkgs; }}
       if "$jq" -e . "$claude_config" >/dev/null 2>&1; then
         tmp="$(${pkgs.coreutils}/bin/mktemp "$claude_config.XXXXXX")"
         if "$jq" \
+          --argjson workRepositories "$work_repositories" \
           --argjson roots ${
             lib.escapeShellArg (
               builtins.toJSON [
                 "${config.home.homeDirectory}/Chainguard"
                 "${config.home.homeDirectory}/Chainguard/_worktrees"
-                "${config.home.homeDirectory}/Chainguard/mono"
-                "${config.home.homeDirectory}/Chainguard/stereo"
-                "${config.home.homeDirectory}/Chainguard/cg-github"
-                "${config.home.homeDirectory}/Chainguard/infra"
                 "${config.home.homeDirectory}/Development"
                 "${config.home.homeDirectory}/Development/_worktrees"
                 "${config.home.homeDirectory}/Volatile"
@@ -1070,7 +1068,7 @@ in
                   .
                 end
             ))
-            | reduce $roots[] as $r (.; .projects[$r].hasTrustDialogAccepted = true)
+            | reduce ($roots + $workRepositories)[] as $r (.; .projects[$r].hasTrustDialogAccepted = true)
           ' "$claude_config" > "$tmp"; then
           ${pkgs.coreutils}/bin/mv "$tmp" "$claude_config"
         else
