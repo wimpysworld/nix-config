@@ -227,13 +227,19 @@ let
       node = "skrye";
       baseURL = "http://skrye.${tailNet}:8080/v1";
       allowedAddress = "skrye.${tailNet}:8080";
-      models = [ "qwen4-35b-a3b" ];
+      models = [
+        "qwen4-35b-a3b"
+        "inkling-2-mini"
+      ];
     }
     {
       node = "zannah";
       baseURL = "http://zannah.${tailNet}:8080/v1";
       allowedAddress = "zannah.${tailNet}:8080";
-      models = [ "qwen3.8-27b" ];
+      models = [
+        "qwen3.8-27b"
+        "inkling-2-mini"
+      ];
     }
   ];
   mkLlamaSwapEndpoint =
@@ -249,6 +255,7 @@ let
         (llamaRuntime.mkRuntime {
           acceleration = entry.gpu.compute.acceleration or null;
           hostVramGiB = entry.gpu.compute.vram or 0;
+          strixHalo = lib.elem "strix-halo" (entry.tags or [ ]);
         }).selectedRuntimeModels;
       exposedRoles = lib.filterAttrs (_role: model: lib.elem model.publicName models) runtimeModels;
       exposedModels = map (
@@ -267,7 +274,7 @@ let
           value = {
             prompt = 0;
             completion = 0;
-            context = model.maxContext;
+            context = if model.engine == "gufo" then model.gufo.context else model.maxContext;
           };
         }) exposedRoles
       );
@@ -1288,6 +1295,28 @@ in
               preset = {
                 endpoint = "LlamaSwap (zannah)";
                 model = "qwen3.8-27b";
+              };
+            }
+            {
+              name = "inkling-2-mini-skrye";
+              label = "Inkling 2 Mini (skrye)";
+              executeCode = true;
+              memory = true;
+              mcpServers = sharedMcpServerNames;
+              preset = {
+                endpoint = "LlamaSwap (skrye)";
+                model = "inkling-2-mini";
+              };
+            }
+            {
+              name = "inkling-2-mini-zannah";
+              label = "Inkling 2 Mini (zannah)";
+              executeCode = true;
+              memory = true;
+              mcpServers = sharedMcpServerNames;
+              preset = {
+                endpoint = "LlamaSwap (zannah)";
+                model = "inkling-2-mini";
               };
             }
           ];
