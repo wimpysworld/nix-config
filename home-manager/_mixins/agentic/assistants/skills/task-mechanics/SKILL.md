@@ -9,7 +9,7 @@ Decide from the task reference that the caller supplies. Never decide from the r
 
 | Input form | Tracker | Reference |
 | ---------- | ------- | --------- |
-| Issue key such as `FUL-123` or `WW-7`, or a `linear.app` URL | Linear | `references/linear.md` |
+| Issue key such as `WW-7`, or a `linear.app` URL | Linear | `references/linear.md` |
 | Linear project name (for `create-task`) | Linear | `references/linear.md` |
 | `owner/repo#N`, a `github.com/<owner>/<repo>/issues/<n>` URL | GitHub Projects | `references/github-projects.md` |
 | `github.com/orgs/<org>/projects/<n>` or `github.com/users/<user>/projects/<n>` URL (for `create-task`) | GitHub Projects | `references/github-projects.md` |

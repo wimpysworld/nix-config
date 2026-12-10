@@ -112,7 +112,7 @@ Filling it in:
 - Summarise, never paste. A task written by `create-task` carries an `Out of scope` list under `Scope` that maps onto `Out of scope`. Restate it in the reviewer's terms, one line. Never copy the issue body across.
 - `Out of scope` names follow-on work only where a tracked issue exists. Link it the same way as `Tracking`. Say nothing where no follow-on is tracked.
 - Control leaks. These pull requests land on repositories that may be public. Drop anything naming an internal system, a customer, a colleague, a roadmap item, or a dated plan. Omit any line that cannot be written without one of those. An omitted line is a clean outcome; a leaked one is not.
-- Every issue is a link, and its text is the bare key. For Linear, write `[FUL-1](https://linear.app/<workspace>/issue/FUL-1)`: that URL resolves, while the slugged URL Linear hands you ends in the issue title and publishes it on a repository that may be public. Never paste a slugged Linear URL. For a GitHub issue in this repository write `#123`, and `owner/repo#123` for one elsewhere; GitHub links both itself, so neither takes a URL.
+- Every issue is a link, and its text is the bare key. For Linear, write `[WW-1](https://linear.app/<workspace>/issue/WW-1)`: that URL resolves, while the slugged URL Linear hands you ends in the issue title and publishes it on a repository that may be public. Never paste a slugged Linear URL. For a GitHub issue in this repository write `#123`, and `owner/repo#123` for one elsewhere; GitHub links both itself, so neither takes a URL.
 - Derive `Verified` from the branch's committed diff and what this session ran, not from the issue. Never claim a check that was not run.
 - Omit an empty bullet. Never stub one with "N/A" or "None".
 - Omit the why line when it would only restate the pull request title. Skip the details block when no bullet adds anything; noise trains reviewers to collapse it unread. Say in the report what was skipped, and why.
@@ -134,11 +134,11 @@ Work and personal pull requests only, as decided in **Repository classification*
 
 The review request and the label are repository metadata. Never write either into the pull request body.
 
-- On `work`, add `--reviewer <base owner>/fulfillment-automation-team-write --label ai-review`. Never hard-code an organisation, because a work repository can sit under more than one, and a bare team name does not resolve.
+- On `work`, add `--reviewer <base owner>/<team> --label ai-review`, where `<team>` is the reviewer team in the work profile, `~/Chainguard/.agents/work-profile.md`. Never hard-code an organisation, because a work repository can sit under more than one, and a bare team name does not resolve.
 - On `personal`, add `--reviewer sith-skrye,sith-traya,sith-zannah`. Never pass `--label ai-review`.
 - When `gh pr create` fails on `--reviewer` or `--label` and the lookup finds no pull request, retry `gh pr create` once without the failing argument. Report the dropped argument and the reason. Never retry while the outcome is unclear.
 - To repair an existing pull request, run one `gh pr edit <url>` with `--add-reviewer` for every missing reviewer, comma-separated, and `--add-label ai-review` when the label is missing on `work`. Skip a personal reviewer who already appears in `reviews`. When that call fails on one reviewer or the label, repeat it once without that one.
-- On `work`, the label matches when `ai-review` appears in `labels`. The team request matches when a `Team` entry in `reviewRequests` carries the `slug` `fulfillment-automation-team-write`. A team has `name` and `slug` and never a `login`, so a match on `login` reports a false failure.
+- On `work`, the label matches when `ai-review` appears in `labels`. The team request matches when a `Team` entry in `reviewRequests` carries the work profile's reviewer team as its `slug`. A team has `name` and `slug` and never a `login`, so a match on `login` reports a false failure.
 - On `personal`, a reviewer matches when a `User` entry in `reviewRequests` or an `author` in `reviews` has the `login` `sith-skrye`, `sith-traya`, or `sith-zannah`. GitHub moves a login from `reviewRequests` to `reviews` after that account reviews.
 - End repairs after one pass and the final lookup, and record each reviewer or label that is still missing.
 - A metadata failure never rewrites the branch, force-pushes, closes the pull request, or rolls a tracker issue back. The pull request is the deliverable and stays open.
@@ -177,7 +177,7 @@ Pull request: <url>
 Title: <title>
 Template: <base repository and template file name, or none>
 Reviewer orientation: <why line and block included, or what was skipped and the reason>
-Review requested: <fulfillment-automation-team-write on work, or sith-skrye, sith-traya, sith-zannah on personal, applied or failed with reason>
+Review requested: <the work profile's reviewer team on work, or sith-skrye, sith-traya, sith-zannah on personal, applied or failed with reason>
 Label: ai-review, applied or failed with reason
 Tracker:
 - <issue key or reference and its new status, the reason it was skipped, or none>

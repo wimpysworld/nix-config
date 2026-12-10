@@ -18,9 +18,9 @@ Tracker mechanics for tasks held in Linear. Use the Linear MCP for every read an
 
 ## Identity and lookup
 
-A task is an issue key such as `FUL-123` or a `linear.app` issue URL. Read the issue and its sub-issues with the Linear MCP. For `create-task`, the target is a project name: list Linear projects and fuzzy match. `create-task` decides whether the match needs confirming.
+A task is an issue key such as `WW-123` or a `linear.app` issue URL. Read the issue and its sub-issues with the Linear MCP. For `create-task`, the target is a project name: list Linear projects and fuzzy match. `create-task` decides whether the match needs confirming.
 
-Workspace guard, for commands that also read Git: classify `git config user.email`. An address on the `chainguard.dev` domain means work, anything else means personal. The connected Linear instance is personal when the `WW` team, Wimpy's World, is visible, and work when `FUL`, Fulfillment Automation, is visible. If the classification and the visible instance disagree, skip the Linear write and report one line saying the profile does not match the repository. Never touch a work issue from the personal workspace or the reverse.
+Workspace guard, for commands that also read Git: classify `git config user.email`. An address on the email domain in the work profile, `~/Chainguard/.agents/work-profile.md`, means work, anything else means personal. The connected Linear instance is personal when the `WW` team, Wimpy's World, is visible, and work when the work profile's Linear team is visible. When the work profile is absent, nothing is work. If the classification and the visible instance disagree, skip the Linear write and report one line saying the profile does not match the repository. Never touch a work issue from the personal workspace or the reverse.
 
 ## Status roles
 
@@ -67,12 +67,12 @@ An explicit user assignee or explicit no-assignee instruction takes precedence o
 Resolve named assignees and the authenticated user at run time. Never hard-code a user identifier.
 
 Resolve the destination workspace and team before creation. If the destination is ambiguous, resolve it before writing.
-Classify the resolved destination from visible Linear teams: `FUL` is work and `WW` is personal.
+Classify the resolved destination from visible Linear teams: the work profile's Linear team is work and `WW` is personal.
 Repository email alone never determines assignment. Keep the `Identity and lookup` workspace mismatch guard.
 
 | Destination | Default at creation |
 | ----------- | ------------------- |
-| Work (`FUL`) | Unassigned. Omit the `assignee` field |
+| Work (the work profile's team) | Unassigned. Omit the `assignee` field |
 | Personal (`WW`) | Set `assignee` to the authenticated Linear user |
 | Resolved but unclassified | Unassigned. Omit `assignee` and report the fallback |
 
@@ -96,13 +96,13 @@ Where the research exceeds roughly 6,000 characters, or will outlive the work, c
 
 ## branch link
 
-Two things link an issue, and nothing else does: the branch name, when it contains the issue key (a branch named `ful-123` links FUL-123), and a `Refs: <ISSUE-KEY>` trailer on any commit in `main..HEAD`. Never take a key from the pull request body or a commit subject. A key mentioned in prose is not a link.
+Two things link an issue, and nothing else does: the branch name, when it contains the issue key (a branch named `ww-123` links WW-123), and a `Refs: <ISSUE-KEY>` trailer on any commit in `main..HEAD`. Never take a key from the pull request body or a commit subject. A key mentioned in prose is not a link.
 
 `implement-task` names the branch with the bare lowercased issue key, such as `ful-123`, or the parent's key for a cohort. Linear links and auto-closes the issue when the branch name contains its key, so add nothing to the key. Each commit carries a `Refs: <ISSUE-KEY>` footer.
 
 `make-pr` and `finish-pr` collect keys only from complete issue-key tokens in the head branch, at non-alphanumeric boundaries, and exact `Refs:` trailers parsed from the commits in `main..HEAD` or the resolved PR. A branch token counts only when its prefix matches a team key visible in the connected workspace, so a GitHub branch such as `42-fix-the-thing` or `development-42` never becomes a Linear lookup. Deduplicate case-insensitively. Do not scan other prose or metadata for keys.
 
-In a pull request body, write `[FUL-1](https://linear.app/<workspace>/issue/FUL-1)`: that URL resolves, while the slugged URL Linear hands you ends in the issue title and publishes it on a repository that may be public. Never paste a slugged Linear URL.
+In a pull request body, write `[WW-1](https://linear.app/<workspace>/issue/WW-1)`: that URL resolves, while the slugged URL Linear hands you ends in the issue title and publishes it on a repository that may be public. Never paste a slugged Linear URL.
 
 ## Limits
 

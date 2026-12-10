@@ -23,7 +23,7 @@ One definition of the T-shirt scale. Size on what the work looks like, never on 
 
 ## Telling the workspaces apart
 
-The `WW` team, Wimpy's World, is personal. The `FUL` team, Fulfillment Automation, is work.
+The `WW` team, Wimpy's World, is personal. The Linear team in the work profile, `~/Chainguard/.agents/work-profile.md`, is work.
 
 ## Sprint loading
 
