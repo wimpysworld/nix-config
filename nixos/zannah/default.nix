@@ -38,8 +38,10 @@ in
   };
 
   boot.extraModprobeConfig = ''
-    # Expand GTT pool to ~120 GB (4 KiB pages: 120 * 1024^3 / 4096 = 31457280).
-    options ttm pages_limit=31457280
+    # Gufo's docs/install.md gives the GPU all of MemTotal except 4 GiB:
+    # (128082 - 4096) MiB = 123986 MiB of GTT, or 123986 * 256 = 31740416 pages.
+    options amdgpu gttsize=123986
+    options ttm pages_limit=31740416
   '';
 
   hardware.mwProCapture.enable = true;
