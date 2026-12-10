@@ -41,6 +41,9 @@ jobs:
           - id: go-linear
             name: go-linear
             changelog: https://github.com/chainguard-sandbox/go-linear/releases
+          - id: gufo
+            name: Gufo
+            changelog: https://github.com/gufo-org/gufo/releases
           - id: handy
             name: Handy
             changelog: https://github.com/cjpais/Handy/releases
