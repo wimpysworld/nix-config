@@ -11,6 +11,8 @@ let
       batchSize ? null,
       microBatchSize ? null,
       mtpDraftTokens ? null,
+      engine ? "llama-cpp",
+      gufo ? null,
     }:
     let
       kvCache = {
@@ -43,7 +45,9 @@ let
     {
       inherit
         batchSize
+        engine
         generation
+        gufo
         kvCache
         maxContext
         microBatchSize
@@ -228,6 +232,39 @@ let
   ];
 
   fallbackTier = modelMatrix.vram16;
+
+  # Gufo serves the chat models on Strix Halo hosts, and the embedding model
+  # stays on llama.cpp. To roll a Qwen model back, set its engine to "llama-cpp".
+  strixHaloModels = {
+    moe = {
+      engine = "gufo";
+      gufo = {
+        speculative = "mtp";
+        sessions = 1;
+        context = 393216;
+      };
+    };
+    dense = {
+      engine = "gufo";
+      gufo = {
+        speculative = "dflash2";
+        sessions = 1;
+        context = 262144;
+      };
+    };
+    # Only Gufo serves Inkling 2 Mini.
+    inkling = mkModel {
+      maxContext = 262144;
+      modelRef = "unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_XL";
+      singleSlot = true;
+      engine = "gufo";
+      gufo = {
+        speculative = "dflash2";
+        sessions = 1;
+        context = 262144;
+      };
+    };
+  };
 in
 {
   inherit modelMatrix modelTiers;
@@ -239,12 +276,19 @@ in
   mkSelection =
     {
       hostVramGiB ? 0,
+      strixHalo ? false,
     }:
     let
       selectedModelTier = lib.findFirst (tier: hostVramGiB >= tier.minVramGiB) fallbackTier modelTiers;
     in
+    # The Strix Halo settings name the vram64 models.
+    assert strixHalo -> selectedModelTier.name == "vram64";
     {
       inherit modelMatrix modelTiers selectedModelTier;
-      selectedModels = selectedModelTier.models;
+      selectedModels =
+        selectedModelTier.models
+        // lib.optionalAttrs strixHalo (
+          lib.mapAttrs (role: settings: (selectedModelTier.models.${role} or { }) // settings) strixHaloModels
+        );
     };
 }

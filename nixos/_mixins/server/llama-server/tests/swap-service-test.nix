@@ -11,6 +11,7 @@ let
     }:
     nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
+      specialArgs = { inherit (flake) inputs; };
       modules = [
         ../../../../../lib/noughty
         {
@@ -34,6 +35,15 @@ let
   inferenceEval = evalFor {
     acceleration = "vulkan";
     hostTags = [ "inference" ];
+    hostVramGiB = 96;
+  };
+
+  strixHaloEval = evalFor {
+    acceleration = "vulkan";
+    hostTags = [
+      "inference"
+      "strix-halo"
+    ];
     hostVramGiB = 96;
   };
 
@@ -62,7 +72,15 @@ let
   vram16Models = vram16Eval.config.services.llama-swap.settings.models;
   revanModels = flake.nixosConfigurations.revan.config.services.llama-swap.settings.models;
   maulModels = flake.nixosConfigurations.maul.config.services.llama-swap.settings.models;
-  zannahModels = flake.nixosConfigurations.zannah.config.services.llama-swap.settings.models;
+  strixHaloModels = strixHaloEval.config.services.llama-swap.settings.models;
+  gufoModels = map (name: strixHaloModels.${name}) [
+    "inkling-2-mini"
+    "qwen3.8-27b"
+    "qwen4-35b-a3b"
+  ];
+  gufo = builtins.unsafeDiscardStringContext (
+    lib.getExe' flake.inputs.gufo.packages.x86_64-linux.default "gufo"
+  );
   package = inferenceEval.pkgs.llama-cpp.override { vulkanSupport = true; };
   server = builtins.unsafeDiscardStringContext (lib.getExe' package "llama-server");
   groupNames = builtins.attrNames swapConfig.settings.groups;
@@ -126,9 +144,15 @@ assert lib.hasInfix "--parallel 1 --no-context-shift --spec-type draft-mtp --spe
   maulModels."qwen3.5-9b".cmd;
 assert !(lib.hasInfix "--spec-type" revanModels."mellum2.1-12b".cmd);
 assert !(lib.hasInfix "--spec-type" maulModels."mellum2.1-12b".cmd);
-assert lib.hasInfix "--parallel 1 --no-context-shift" zannahModels."qwen3.8-27b".cmd;
-assert lib.hasInfix "--spec-type draft-mtp --spec-draft-n-max 3" zannahModels."qwen3.8-27b".cmd;
-assert lib.hasInfix "--spec-type draft-mtp --spec-draft-n-max 2" zannahModels."qwen4-35b-a3b".cmd;
+assert lib.all (model: lib.hasInfix " ${gufo} " model.cmd) gufoModels;
+assert lib.all (model: lib.hasInfix " --host 127.0.0.1 " model.cmd) gufoModels;
+assert lib.all (model: lib.hasInfix " --served-model-name ${model.name} " model.cmd) gufoModels;
+assert lib.all (
+  model: model.useModelName == model.name && model.checkEndpoint == "/ready"
+) gufoModels;
+assert lib.hasInfix server strixHaloModels."qwen3-embedding-0.6b".cmd;
+assert strixHaloEval.config.systemd.services.llama-swap.serviceConfig.LimitMEMLOCK == "infinity";
+assert strixHaloModels ? "inkling-2-mini" && !(models ? "inkling-2-mini");
 assert builtins.elem "embedding" groupNames;
 assert builtins.elem "generation" groupNames;
 assert builtins.elem "llama-models-preseed.service" service.requires;
