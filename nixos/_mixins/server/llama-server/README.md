@@ -48,6 +48,24 @@ Policy rules that apply across tiers:
 
 Override `qwen3.8-27b` reasoning effort per request with `reasoning_effort` in the request body.
 
+## Gufo on Strix Halo
+
+On hosts tagged `strix-halo` (`skrye`, `zannah`), [Gufo](https://github.com/gufo-org/gufo) serves the chat models behind the same `llama-swap` port, model IDs and groups. `qwen3-embedding-0.6b` stays on `llama-server`.
+
+| Model | Engine | Speculative mode | Sessions | Context |
+|---|---|---|---:|---:|
+| `qwen4-35b-a3b` | `gufo` | `mtp` (built in) | 1 | 393,216 |
+| `qwen3.8-27b` | `gufo` | `dflash2` (`z-lab/Qwen3.8-27B-DFlash2-GGUF`) | 1 | 262,144 |
+| `inkling-2-mini` | `gufo` | `dflash2` (`gufo-org/Inkling-2-Mini-DFlash2-GGUF`) | 1 | 262,144 |
+| `qwen3-embedding-0.6b` | `llama-cpp` | none | 1 | 8,192 |
+
+- **Package:** the `gufo` flake input (`packages.x86_64-linux.default`) does not follow `nixpkgs`, because Gufo builds against its own ROCm 10.1 fork and only `gufo.cachix.org` holds those binaries. Strix Halo hosts and the builder workflow trust that cache. The freshener bumps the input on its Tuesday and Thursday schedule, opens the pull request only when Cachix has the new build, and leaves auto-merge off, because Gufo releases often change the command line.
+- **Settings:** `strixHaloModels` in [model-policy.nix](model-policy.nix) holds each model's `engine`, `speculative`, `sessions` and `context` in one place.
+- **Service:** `gufo-launch` resolves the Hugging Face cache paths like the `llama-server` launcher, then runs `gufo serve --host 127.0.0.1` with `--served-model-name`. Gufo has no authentication, so it binds loopback only. Each `llama-swap` entry sets `useModelName` and `checkEndpoint: /ready`, and the service sets `LimitMEMLOCK=infinity`.
+- **MTP depth:** Gufo ignores `--draft-tokens` and adapts the draft length per step, so there is no depth to tune. Compare speculative modes instead.
+- **Weights:** the Qwen GGUF files are the same files that `llama.cpp` uses. Strix Halo hosts also pre-seed the three DFlash2 drafters and `unsloth/Inkling-2-Mini-GGUF` (`Inkling-2-Mini-UD-Q4_K_XL.gguf` and `mmproj-BF16.gguf`), about 18.6 GiB in total.
+- **Rollback:** set `engine = "llama-cpp"` for a model in `strixHaloModels` and switch the host. `inkling-2-mini` has no `llama.cpp` configuration, so remove it instead.
+
 ## November 2026 Strix Halo benchmarks
 
 Both Strix Halo workstations ran the full suite with `llama.cpp` `b12628` and `ollama` from `nixpkgs-unstable`, testing the same local pre-seeded GGUF files (`prompt=4096 tok, output=512 tok, runs=3`, `ctx=8192`, `q8_0` KV cache, shared sampler policy, medians over three measured runs after one warm-up).
@@ -99,6 +117,29 @@ Both Strix Halo workstations ran the full suite with `llama.cpp` `b12628` and `o
 - **`llama.cpp` stays ahead of Ollama:** setting `OLLAMA_IGPU_ENABLE=1` on Vulkan places Ollama slightly ahead of `llama.cpp` `mode=off` on `qwen3.8-27b`, but production requires `llama.cpp` because `qwen3.8-27b` with `mtp3` runs 2.4x faster than Ollama (`27.7` to `29.4` tok/s versus `11.6` to `12.0` tok/s), Ollama rejects `inkling-2-mini` with `unknown model architecture: 'inkling2_loop'`, and `llama.cpp` serves `mmproj-BF16.gguf` vision projectors directly for `inkling-2-mini`, `qwen3.8-27b`, and `qwen3.5-9b`.
 - **Hardware variance and desktop GPU baseline:** `zannah` runs roughly 5% to 7% faster than `skrye` on `qwen3.8-27b`. Across every case, `skrye` records 5.4 to 6.4 GiB higher `Peak GPU Mem` than `zannah` because of its active dual-display desktop GPU baseline (two 2560x2880 displays), not higher model allocation.
 
+## December 2026 Gufo benchmark on `zannah` (`suite-kgeb23p6`)
+
+The default `--gufo` profile ran Gufo at `e771d31` against the production `llama.cpp` Vulkan configuration, with 2,048 new prompt tokens and 256 output tokens, one warm-up and two timed runs. Values are medians in tokens per second at 1 session.
+
+| Model | Engine | Mode | PP depth 0 | Gen depth 0 | PP depth 16K | Gen depth 16K | Draft acceptance |
+|---|---|---|---:|---:|---:|---:|---|
+| `qwen4-35b-a3b` | `llama.cpp` | `mtp2` | 968.2 | 77.1 | 787.1 | 76.8 | 92% to 99% |
+| `qwen4-35b-a3b` | `gufo` | `off` | 3352.9 | 57.8 | 3053.8 | 57.6 | - |
+| `qwen4-35b-a3b` | `gufo` | `mtp` | 3214.2 | 169.4 | 2849.4 | 162.6 | 86% to 87% |
+| `qwen4-35b-a3b` | `gufo` | `dflash2` | 3284.2 | 169.4 | 2993.4 | 142.2 | 79% to 91% |
+| `qwen3.8-27b` | `llama.cpp` | `mtp3` | 373.3 | 30.0 | 318.3 | 32.0 | 73% to 91% |
+| `qwen3.8-27b` | `gufo` | `off` | 623.0 | 12.2 | 532.0 | 11.6 | - |
+| `qwen3.8-27b` | `gufo` | `dflash2` | 577.1 | 56.3 | 498.1 | 59.9 | 82% to 85% |
+| `inkling-2-mini` | `gufo` | `off` | 2666.9 | 49.6 | 2273.7 | 44.0 | - |
+| `inkling-2-mini` | `gufo` | `dflash2` | 2570.2 | 98.7 | 2155.5 | 104.1 | 73% to 86% |
+
+- Gufo generates 2.2x faster than `llama.cpp` on `qwen4-35b-a3b` and 1.9x faster on `qwen3.8-27b`, and processes prompts 3.3x and 1.5x faster.
+- `qwen4-35b-a3b` uses `mtp`: it ties `dflash2` at depth 0 and holds 162.6 against 142.2 tok/s at 16K, with a smaller spread.
+- A second session cuts per-request generation by about 45% (`qwen4-35b-a3b` `mtp`: 92.8 tok/s), so production keeps one session, as `llama.cpp` did.
+- Each chosen mode passed the tool-call gate 3/3, and each model reached `/ready` at its production context in 5 to 7 s.
+- The repetitive code-like prompt text can raise draft acceptance above real agent traffic.
+- The run took 1,197 s. `qwen3.8-27b` passed its 600 s budget, so its last three two-session `gufo` cells were skipped.
+
 ## Benchmarking with `benchmark-models`
 
 Linux inference hosts install `benchmark-models` and `benchmark-models-all` from [home-manager/_mixins/scripts/benchmark-models/default.nix](../../../../home-manager/_mixins/scripts/benchmark-models/default.nix).
@@ -116,6 +157,7 @@ benchmark-models --purge
   - `vram16`: `mellum2.1-12b` (`Q6_K`) and `qwen3.5-9b` (`UD-Q4_K_XL`).
 - `benchmark-models` benchmarks one model from the host's supported list. Generation models in the host's tier suite run the shared Python harness (`focused.py`, default 3 runs), and requests for models above the host's VRAM tier exit with an unsupported-model error. Opt-in `qwen3-embedding-0.6b` uses the shell runner (default 5 runs).
 - `benchmark-models --purge` removes `~/Volatile/benchmark-models` without touching `/var/lib/llama-models/huggingface`.
+- `benchmark-models-all --gufo` (Strix Halo hosts only) sweeps Gufo speculative modes (`off`, `mtp` for `qwen4-35b-a3b`, `dflash2`) for `qwen4-35b-a3b`, `qwen3.8-27b` and `inkling-2-mini`, and compares them with the production `llama.cpp` configuration. Each cell sends 2,048 new prompt tokens and generates 256 tokens after one warm-up, and reports prompt and generation rates with median, spread and draft acceptance. The default profile runs sessions 1 and 2 at depths 0 and 16,384 with two timed runs, within 600 s per model and 1,800 s per host. Weight downloads count towards neither budget. Add `--deep` for sessions 1, 2 and 4 at depths up to 65,536 with three timed runs and no budget. The fastest mode per model must then pass three native tool-call requests with `reasoning_content`.
 - Set `BENCHMARK_MODELS_ROOT` to move caches and logs (default `~/Volatile/benchmark-models`) or `BENCHMARK_MODELS_OLLAMA_HOST` for the shell runner's temporary Ollama port (default `127.0.0.1:11435`).
 
 ### Suite methodology
@@ -144,16 +186,16 @@ Results, per-case JSONL streams, logs, and `summary.json` save under `~/Volatile
 
 ### Strix Halo host configuration
 
-Both `skrye` and `zannah` import `nixos-hardware.nixosModules.framework-desktop-amd-ai-max-300-series` and expand the GTT pool to ~120 GiB in [nixos/skrye/default.nix](../../../skrye/default.nix) and [nixos/zannah/default.nix](../../../zannah/default.nix):
+Both `skrye` and `zannah` import `nixos-hardware.nixosModules.framework-desktop-amd-ai-max-300-series` and give the GPU all of `MemTotal` except 4 GiB, as Gufo's `docs/install.md` requires, in [nixos/skrye/default.nix](../../../skrye/default.nix) and [nixos/zannah/default.nix](../../../zannah/default.nix):
 
 ```nix
 boot.extraModprobeConfig = ''
-  # Expand GTT pool to ~120 GB (4 KiB pages: 120 * 1024^3 / 4096 = 31457280).
-  options ttm pages_limit=31457280
+  options amdgpu gttsize=123986
+  options ttm pages_limit=31740416
 '';
 ```
 
-- Use `ttm.pages_limit` only, because `amdgpu.gttsize` is deprecated.
+- `zannah` reports a `MemTotal` of 128,082 MiB, so the GTT pool is 123,986 MiB (31,740,416 pages of 4 KiB). `gufo diagnose` recommends exactly these values. `skrye` uses the same values, because it has the same hardware.
 - Set BIOS `UMA Frame Buffer Size` to `512 MB` (`Advanced -> AMD CBS -> NBIO -> GFX Configuration`) so the OS keeps system RAM and TTM claims GPU memory dynamically.
 - Leave GPU clock management on `auto` DPM and omit IOMMU kernel parameters. The iGPU boosts automatically under load without overrides.
 - Monitor Strix Halo clocks, power, and memory with `amdgpu_top`.
@@ -164,7 +206,7 @@ Active services in this repository consume `llama-swap` directly over localhost 
 
 | Service | Host | Endpoint | Models used |
 |---|---|---|---|
-| LibreChat | `revan` | `http://127.0.0.1:8080/v1`, `http://skrye.<tailnet>:8080/v1`, `http://zannah.<tailnet>:8080/v1` | `qwen3.5-9b` on `revan` (titles, activity labels, memory), `qwen4-35b-a3b` on `skrye`, `qwen3.8-27b` on `zannah` |
+| LibreChat | `revan` | `http://127.0.0.1:8080/v1`, `http://skrye.<tailnet>:8080/v1`, `http://zannah.<tailnet>:8080/v1` | `qwen3.5-9b` on `revan` (titles, activity labels, memory), `qwen4-35b-a3b` on `skrye`, `qwen3.8-27b` on `zannah`, `inkling-2-mini` on both |
 | Silo | `revan` | `http://127.0.0.1:8080/v1` | `qwen3-embedding-0.6b` (media recommendations) |
 | Moltis | `skrye`, `zannah`, `traya` | `http://127.0.0.1:8080/v1` | `qwen3-embedding-0.6b` (agent memory) |
 | Homepage | `revan` | `http://127.0.0.1:8080/health`, `/running`, Tailscale `8080` links | Health and loaded-model monitoring across `revan`, `skrye`, and `zannah` |
