@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Gate: the flake check checks.x86_64-linux.llama-server-preseed-models runs this test.
 
 set -euo pipefail
 
@@ -11,8 +12,9 @@ create_hf_mock() {
 	local mock_root="$1"
 
 	mkdir -p "${mock_root}"
-	cat >"${mock_root}/hf" <<'EOF'
-#!/usr/bin/env bash
+	# The Nix build sandbox has no /usr/bin/env, so use the running Bash.
+	printf '#!%s\n' "${BASH}" >"${mock_root}/hf"
+	cat >>"${mock_root}/hf" <<'EOF'
 set -euo pipefail
 
 log_file="${HF_MOCK_LOG:-}"

@@ -1,6 +1,7 @@
 # Eval-time suite for the llama-server model policy and its runtime wiring.
-# Run directly with nix eval to check tier boundaries, argument composition,
-# and cache paths without evaluating a host configuration.
+# It checks tier boundaries, argument composition, and cache paths without
+# evaluating a host configuration.
+# Gate: the flake check checks.x86_64-linux.llama-server-model-policy runs this test.
 { lib }:
 let
   modelPolicy = import ../model-policy.nix { inherit lib; };

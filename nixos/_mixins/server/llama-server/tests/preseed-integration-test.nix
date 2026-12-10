@@ -1,3 +1,4 @@
+# Gate: the flake check checks.x86_64-linux.llama-server-preseed-integration runs this test.
 { lib }:
 let
   runtime = import ../runtime.nix { inherit lib; };
