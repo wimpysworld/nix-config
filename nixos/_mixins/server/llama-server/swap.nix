@@ -8,6 +8,7 @@
 let
   inherit (config.noughty) host;
   isInference = noughtyLib.hostHasTag "inference";
+  isStrixHalo = noughtyLib.hostHasTag "strix-halo";
   accel = host.gpu.compute.acceleration;
   listenPort = 8080;
 
@@ -171,6 +172,14 @@ let
 in
 {
   config = lib.mkIf isInference {
+    # Only gufo.cachix.org has Gufo and its ROCm closure prebuilt.
+    nix.settings = lib.mkIf isStrixHalo {
+      extra-substituters = [ "https://gufo.cachix.org" ];
+      extra-trusted-public-keys = [
+        "gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE="
+      ];
+    };
+
     environment.systemPackages = [
       llamaPackage
       pkgs.llama-swap

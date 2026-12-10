@@ -54,6 +54,8 @@ jobs:
           extra-conf: |
             build-dir = /nix/build
             eval-cores = 0
+            extra-substituters = https://gufo.cachix.org
+            extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
       - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
       - name: Inventory
         id: inventory
@@ -124,6 +126,8 @@ jobs:
           extra-conf: |
             ${{ runner.os == 'Linux' && 'build-dir = /nix/build' || '' }}
             eval-cores = 0
+            extra-substituters = https://gufo.cachix.org
+            extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
       - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
       - name: Build checks, devShells & formatter
         env:
@@ -219,6 +223,8 @@ jobs:
           extra-conf: |
             ${{ runner.os == 'Linux' && 'build-dir = /nix/build' || '' }}
             eval-cores = 0
+            extra-substituters = https://gufo.cachix.org
+            extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
       - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
       - name: Build packages
         env:
@@ -312,6 +318,8 @@ jobs:
           extra-conf: |
             build-dir = /nix/build
             eval-cores = 0
+            extra-substituters = https://gufo.cachix.org
+            extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
       - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
       - name: Build NixOS ${{ matrix.target.name }}
         run: |
@@ -336,6 +344,8 @@ jobs:
         with:
           extra-conf: |
             eval-cores = 0
+            extra-substituters = https://gufo.cachix.org
+            extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
       - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
       - name: Build checks, devShells & formatter
         if: needs.inventory.outputs.darwin_devshells != '[]'
@@ -558,6 +568,8 @@ jobs:
           extra-conf: |
             ${{ runner.os == 'Linux' && 'build-dir = /nix/build' || '' }}
             eval-cores = 0
+            extra-substituters = https://gufo.cachix.org
+            extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
       - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
       - name: Build Home ${{ matrix.target.name }}
         run: |
@@ -594,6 +606,8 @@ jobs:
         with:
           extra-conf: |
             eval-cores = 0
+            extra-substituters = https://gufo.cachix.org
+            extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
       - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       - name: Derive version
@@ -631,6 +645,8 @@ jobs:
         with:
           extra-conf: |
             eval-cores = 0
+            extra-substituters = https://gufo.cachix.org
+            extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
       - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
       - uses: DeterminateSystems/flakehub-push@e001ee821cdb763ef120c01f1048bfb2f938bb9c # v7
         with:
@@ -676,6 +692,8 @@ jobs:
           extra-conf: |
             build-dir = /nix/build
             eval-cores = 0
+            extra-substituters = https://gufo.cachix.org
+            extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
       - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
         if: steps.check-release.outputs.exists == 'false'
       - name: Build ISO 💿️
