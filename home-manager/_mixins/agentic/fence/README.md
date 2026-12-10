@@ -283,7 +283,7 @@ Keep shared paths on the same device as `/`. The agent share directory is
 `~/.cache/fence-share` for this reason. The Wayland bridge and the Chromium
 wrapper both use `/tmp`, which the policy already tmpfs-mounts on purpose.
 
-Commits in work repositories under `~/Chainguard` are signed with Sigstore
+Commits in work repositories are signed with Sigstore
 through gitsign. The `gitsign-credential-cache` daemon runs on the host. On
 Linux, its socket is at `~/.cache/sigstore/gitsign/cache.sock` and the TUF root
 is `~/.cache/sigstore/root`. On Darwin, the matching paths are
@@ -293,20 +293,20 @@ writable TUF state through `TUF_ROOT`. What crosses the socket is an ephemeral
 signing key and a Fulcio certificate that expires after ten minutes, so no
 long-lived secret enters the fence: no SSH key, no GPG key, and no Google ID
 token. Signing is scoped by a
-`gitdir:~/Chainguard/*/` include in the Git configuration, so it applies to the
+`gitdir:` include in the Git configuration, so it applies to the
 nested work clones and nowhere else. The fenced wrappers point
 `GIT_CONFIG_GLOBAL` at a Fence-owned global file. That file includes the real
 global configuration, turns `commit.gpgSign` and `tag.gpgSign` off, then turns
-them back on under the same `gitdir:~/Chainguard/*/` condition. Signing is off
+them back on under the same `gitdir:` condition. Signing is off
 by default because the base configuration signs with an SSH key that Fence
 read-denies. Git evaluates the condition per repository, every time it runs, so
 the launch directory does not matter, and neither does a later `cd`, `git -C`,
 or `GIT_DIR`. An agent launched from a directory in no repository at all still
 signs correctly once it reaches a work clone. A linked worktree of a work clone
 checked out anywhere also signs with gitsign, because its Git directory lives
-under the main clone. `~/Chainguard` itself is a personal repository and takes
-the unsigned path, because the condition needs a path component between
-Chainguard and the Git directory. `GIT_CONFIG_*` cannot express this: those
+under the main clone. A repository at the top of the work directory takes the
+unsigned path, because the condition needs a path component between the work
+directory and the Git directory. `GIT_CONFIG_*` cannot express this: those
 variables carry `command line:` origin, which outranks every configuration file
 including a conditional include, so an injected `commit.gpgSign=false` would
 win inside work clones too.

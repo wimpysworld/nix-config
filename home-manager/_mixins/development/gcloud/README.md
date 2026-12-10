@@ -37,7 +37,7 @@ The about check alone does not prove full Drive consent.
 Both HTTP checks have connection and total time limits. The helper suppresses response bodies and tokens.
 
 A missing Drive scope triggers consent repair. Network failures, API failures, and malformed scope responses stop the flow without automatic login retries.
-The helper runs these gcloud checks after the Chainguard, MCP, and cgr.dev Docker steps.
+The helper runs these gcloud checks after the work, MCP, and Docker steps.
 After login, the helper verifies ADC and Drive access again, then configures the gcr.io Docker helper.
 If consent remains absent, check organisation policy with your administrator.
 If an API check fails, check connectivity and API availability before you retry.

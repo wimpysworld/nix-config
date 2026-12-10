@@ -1,6 +1,6 @@
 # MCP Servers
 
-Four unconditional MCP servers provide reference material and Linear access. `cloudflare-api` adds authenticated Cloudflare access for Martin's developer accounts. Six Chainguard servers are emitted only on hosts tagged `cg`. Definitions live once in `servers.nix`. Per-consumer renderers deliver native MCP configuration to enabled Claude Code, OpenCode, Zed, Codex, and Pi Agent clients. Moltis uses a dedicated MCPorter configuration.
+Four unconditional MCP servers provide reference material and Linear access. `cloudflare-api` adds authenticated Cloudflare access for Martin's developer accounts. Six work servers are emitted only on hosts tagged `cg`. Definitions live once in `servers.nix`. Per-consumer renderers deliver native MCP configuration to enabled Claude Code, OpenCode, Zed, Codex, and Pi Agent clients. Moltis uses a dedicated MCPorter configuration.
 
 The Nix composition is the delivery mechanism, not the strategy. Most servers here are information retrieval tools: documentation search, web reading, and package lookup. The practical reason: a language model with a training cutoff hallucinates library APIs that changed after the cutoff. A model that fetches live documentation does not need to guess.
 
@@ -88,7 +88,7 @@ The same pattern applies to Zed: `servers.context7.consumers.zed.enabled = false
 
 ## Servers
 
-Four unconditional servers, one conditional Cloudflare server, and six conditional Chainguard servers. `On` means enabled by default. `Off` means rendered as disabled where the client supports that state. `Omitted` means the client receives no entry.
+Four unconditional servers, one conditional Cloudflare server, and six conditional work servers. `On` means enabled by default. `Off` means rendered as disabled where the client supports that state. `Omitted` means the client receives no entry.
 
 | Server       | Transport | Auth   | Claude Code | Codex | OpenCode | Pi      | Zed       | Purpose                                      |
 | ------------ | --------- | ------ | ----------- | ----- | -------- | ------- | --------- | -------------------------------------------- |
@@ -97,9 +97,9 @@ Four unconditional servers, one conditional Cloudflare server, and six condition
 | `context7`   | HTTP      | bearer | On          | On    | On       | On      | Extension | Live library documentation                   |
 | `exa`        | HTTP      | -      | On          | On    | On       | On      | On        | Web search and URL content extraction        |
 | `linear`     | HTTP      | bearer | On          | On    | On       | On      | On        | Linear issues, projects, and comments        |
-| `cg-*`, `agent-trace-mcp*` | stdio | chainctl | Omitted | On | On | On | On | Conditional Chainguard servers through `cg-mcp-proxy` |
+| `cg-*`, `agent-trace-mcp*` | stdio | chainctl | Omitted | On | On | On | On | Conditional work servers through `cg-mcp-proxy` |
 
-The unconditional servers use remote HTTP. The Chainguard servers are conditional additions: `cg-apk`, `cg-oci`, `cg-versions`, `cg-build-logs`, `agent-trace-mcp`, and `agent-trace-mcp-stage`. Each runs `cg-mcp-proxy --endpoints <file> <name>`, which reads the server URL from a map that sops-nix renders from `secrets/chainguard.yaml`, and gets the token from chainctl. Claude Code omits them because Chainguard repositories define them at project scope.
+The unconditional servers use remote HTTP. The work servers are conditional additions. Each runs `cg-mcp-proxy --endpoints <file> <name>`, which reads the server URL from a map that sops-nix renders, and gets the token from chainctl. Claude Code omits them because work repositories define them at project scope.
 
 Workspace Slack access uses the `agent-slack` CLI installed by `home-manager/_mixins/development/slack` rather than an MCP server.
 

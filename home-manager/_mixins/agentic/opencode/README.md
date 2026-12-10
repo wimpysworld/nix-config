@@ -42,7 +42,7 @@ Outside Fence, an explicit `--server` selects an external server. That server ow
 
 Inside Fence, the provider-router plugin changes permission results from `ask` to `allow`. Explicit denies remain denied, including the web-tool and shared MCP denies. The wrapper does not use the unsupported V1 `OPENCODE_PERMISSION` override.
 
-The launcher disables model-catalogue downloads. It disables project configuration outside `~/Chainguard`, `~/Development`, `~/Volatile`, and `~/Zero`. Directory checks use canonical paths, including an explicit root directory and the target of `session import --directory`.
+The launcher disables model-catalogue downloads. It disables project configuration outside the work directory, `~/Development`, `~/Volatile`, and `~/Zero`. Directory checks use canonical paths, including an explicit root directory and the target of `session import --directory`.
 
 ## Agent Tripwire
 

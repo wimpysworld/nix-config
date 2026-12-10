@@ -90,7 +90,6 @@ let
     custom_words = [
       "Catppuccin"
       "CGO"
-      "Chainguard"
       "Ebitengine"
       "FFmpeg"
       "ffmpeg-statigo"
@@ -129,7 +128,6 @@ let
       "Vulkan"
       "Waybar"
       "Wayfire"
-      "Wolfi"
       "xcover"
       "Zannah"
     ];

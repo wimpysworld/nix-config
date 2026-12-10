@@ -193,7 +193,7 @@ The `review-code` skill is the single entry point for code review. It takes a ta
 
 `make-commit`, `make-pr`, `draft-commit-message`, and `draft-pr-message` run in the caller's context and inherit the caller's model. Only the coordinator can delegate a commit to Garfield for a large staged diff that the session did not author.
 
-`make-pr` returns as soon as it verifies the pull request URL. It never starts `babysit-pr`. On owned, managed, and Chainguard repositories, it prints `/babysit-pr <url>` as the next action. It asks no ownership question, and handles an unknown owner as a community repository. The receiving repository decides, not a fork, email address, or write permission. The shared classification policy lives in [fragments/repository-classification.md](fragments/repository-classification.md), which both `make-pr` and `babysit-pr` include at build time.
+`make-pr` returns as soon as it verifies the pull request URL. It never starts `babysit-pr`. On owned, managed, and work repositories, it prints `/babysit-pr <url>` as the next action. It asks no ownership question, and handles an unknown owner as a community repository. The receiving repository decides, not a fork, email address, or write permission. The shared classification policy lives in [fragments/repository-classification.md](fragments/repository-classification.md), which both `make-pr` and `babysit-pr` include at build time.
 
 Babysitting starts only when the user invokes `babysit-pr`. It preserves clean-tree, author, draft, and work-signing checks. Flake filing requires an existing tracker project. These are prompt instructions, not a runtime guarantee that every model follows the workflow.
 

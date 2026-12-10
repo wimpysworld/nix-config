@@ -2,7 +2,7 @@
 
 The assistants consumer projects agents, skills, and global instructions into `~/.moltis` for Moltis (tag 20261023.01). The shared gate requires user `martin`, Linux or Darwin, and host tag `moltis`: `skrye`, `zannah`, and `traya`. Traya replaces Malak as a Moltis host. Atrius hosts the [private Matrix server](../../../../nixos/_mixins/server/private-matrix/README.md).
 
-The owned-files deployer tracks `~/.moltis` as an ownership root. Personal, command-derived, sops-rendered secret, and Chainguard skills deploy there as regular files.
+The owned-files deployer tracks `~/.moltis` as an ownership root. Personal, command-derived, sops-rendered secret, and work skills deploy there as regular files.
 
 > [!IMPORTANT]
 > This change prepares configuration only. Do not activate services, create accounts, change DNS, write secrets, or sign in without separate approval.
@@ -343,7 +343,7 @@ Quiet Tuesday to Friday mornings with zero waiting items stay silent. `skrye` al
 
 Generated agent frontmatter contains `name`, `theme`, and `deny_tools`. Moltis has no `description` field, so `theme` carries the agent description (Moltis `AgentFrontmatter`, `crates/config/src/agent_defs.rs`). The body becomes the preset's `system_prompt_suffix`.
 
-Moltis's `read_skill` tool (`crates/tools/src/skill_tools/read_ops.rs`) rejects symlinked skill directories and rejects sidecar files whose canonical path resolves outside the skill directory. Therefore, all skills under `~/.moltis/skills/<name>/` (project `SKILL.md` files, recursive sidecar files, command-derived skills, sops-rendered secret skills, and optional Chainguard skills) deploy through `ownedFiles` as real directories and regular files (`kind = "file"`, mode `0600`).
+Moltis's `read_skill` tool (`crates/tools/src/skill_tools/read_ops.rs`) rejects symlinked skill directories and rejects sidecar files whose canonical path resolves outside the skill directory. Therefore, all skills under `~/.moltis/skills/<name>/` (project `SKILL.md` files, recursive sidecar files, command-derived skills, sops-rendered secret skills, and optional work skills) deploy through `ownedFiles` as real directories and regular files (`kind = "file"`, mode `0600`).
 
 ## Tool instructions and ownership
 
