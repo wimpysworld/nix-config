@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import hashlib
 import http.client
@@ -22,6 +23,7 @@ import sys
 from tempfile import mkdtemp
 from threading import Event, Thread
 import time
+import urllib.request
 
 
 PROMPT_TOKENS = 4096
@@ -515,20 +517,14 @@ def delta_gpu_bytes(peak_bytes: int | None, baseline_bytes: int | None) -> int |
     return max(0, peak_bytes - baseline_bytes)
 
 
-def run_llama_case(
-    output: Path,
-    model: str,
+def llama_command(
+    server: str,
     model_path: Path,
     backend: str,
-    server: str,
     width: int,
-    runs: int,
     profile: dict[str, object],
-    emit_json: bool,
-    prompt_hints: dict[str, int] | None = None,
-) -> dict[str, object]:
-    mode = f"mtp{width}" if width else "off"
-    label = f"{model}-llama-{backend}-{mode}"
+    ctx_size: int,
+) -> list[str]:
     microbatch = str(profile.get("microBatchSize") or 512)
     command = [
         str(server),
@@ -543,15 +539,13 @@ def run_llama_case(
         "--load-mode", "none",
         "--cache-type-k", "q8_0",
         "--cache-type-v", "q8_0",
-        "--ctx-size", str(CTX_SIZE),
+        "--ctx-size", str(ctx_size),
         "--parallel", "1",
         "--batch-size", "2048",
         "--ubatch-size", microbatch,
         "--jinja",
         "--no-warmup",
         "--no-mmproj",
-        "--no-cache-prompt",
-        "--cache-ram", "0",
         "--spec-type", "draft-mtp" if width else "none",
     ]
     if profile.get("reasoning") is not None:
@@ -560,6 +554,25 @@ def run_llama_case(
         command.extend(["--reasoning-effort", str(profile["reasoningEffort"])])
     if width:
         command.extend(["--spec-draft-n-max", str(width)])
+    return command
+
+
+def run_llama_case(
+    output: Path,
+    model: str,
+    model_path: Path,
+    backend: str,
+    server: str,
+    width: int,
+    runs: int,
+    profile: dict[str, object],
+    emit_json: bool,
+    prompt_hints: dict[str, int] | None = None,
+) -> dict[str, object]:
+    mode = f"mtp{width}" if width else "off"
+    label = f"{model}-llama-{backend}-{mode}"
+    command = llama_command(server, model_path, backend, width, profile, CTX_SIZE)
+    command.extend(["--no-cache-prompt", "--cache-ram", "0"])
     sampling = profile["sampling"]
     print(f"{label}: starting", file=sys.stderr, flush=True)
     with (output / f"{label}.jsonl").open("x") as records, (output / f"{label}.log").open("xb") as log:
@@ -633,15 +646,20 @@ def run_llama_case(
                 process.stdout.close()
 
 
-def wait_for_ollama(port: int, process: subprocess.Popen[bytes], timeout: float = 30.0) -> None:
+def wait_for_http(
+    port: int,
+    process: subprocess.Popen[bytes],
+    path: str = "/api/tags",
+    timeout: float = 30.0,
+) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise RuntimeError(f"ollama serve exited early with code {process.returncode}")
+            raise RuntimeError(f"server exited early with code {process.returncode}")
         try:
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
             try:
-                conn.request("GET", "/api/tags")
+                conn.request("GET", path)
                 resp = conn.getresponse()
                 resp.read()
                 if resp.status == 200:
@@ -651,7 +669,7 @@ def wait_for_ollama(port: int, process: subprocess.Popen[bytes], timeout: float 
         except OSError:
             pass
         time.sleep(0.5)
-    raise RuntimeError("timed out waiting for temporary ollama serve")
+    raise RuntimeError(f"timed out after {timeout:.0f} s waiting for {path}")
 
 
 def build_ollama_env(
@@ -817,7 +835,7 @@ def run_ollama_case(
         reader = Thread(target=follow_process_log, args=(process.stdout, log))
         reader.start()
         try:
-            wait_for_ollama(port, process)
+            wait_for_http(port, process)
             create = subprocess.run(
                 [ollama_bin, "create", tag, "-f", str(modelfile)],
                 env=env,
@@ -1109,6 +1127,533 @@ def format_summary_table(results: list[dict[str, object]], runs: int) -> str:
     return "\n".join(lines)
 
 
+GUFO_PROMPT_TOKENS = 2048
+GUFO_OUTPUT_TOKENS = 256
+# Gufo drafts from a built-in MTP block only for these models. Qwen3.8 27B
+# carries MTP tensors for llama.cpp, but Gufo's provider for it has no mtp mode.
+GUFO_MTP_MODELS = frozenset({"qwen4-35b-a3b"})
+SWEEP_PROFILES: dict[str, dict[str, object]] = {
+    "default": {"sessions": (1, 2), "depths": (0, 16384), "runs": 2, "model_budget_s": 600, "host_budget_s": 1800},
+    "deep": {"sessions": (1, 2, 4), "depths": (0, 16384, 65536), "runs": 3, "model_budget_s": None, "host_budget_s": None},
+}
+LLAMA_SWAP_RUNNING_URL = "http://127.0.0.1:8080/running"
+GUFO_SAMPLING_FLAGS = {
+    "temperature": "--temperature",
+    "top_k": "--top-k",
+    "top_p": "--top-p",
+    "min_p": "--min-p",
+    "repeat_penalty": "--repeat-penalty",
+    "presence_penalty": "--presence-penalty",
+}
+GATE_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {"type": "object", "properties": {key: {"type": "string"}}, "required": [key]},
+        },
+    }
+    for name, description, key in (
+        ("read_file", "Read a text file from the project.", "path"),
+        ("run_tests", "Run the test suite for one package.", "package"),
+        ("get_weather", "Get the current weather for a city.", "city"),
+    )
+]
+GATE_PROMPTS = (
+    ("Show me the contents of src/main.py.", "read_file", "path"),
+    ("Run the tests for the parser package.", "run_tests", "package"),
+    ("What is the weather in Lisbon right now?", "get_weather", "city"),
+)
+
+
+def gufo_modes(model: str, has_drafter: bool) -> tuple[str, ...]:
+    modes = ["off"]
+    if model in GUFO_MTP_MODELS:
+        modes.append("mtp")
+    if has_drafter:
+        modes.append("dflash2")
+    return tuple(modes)
+
+
+def sweep_groups(modes: tuple[str, ...], llama_width: int | None, sessions: tuple[int, ...]) -> list[dict[str, object]]:
+    # One group is one server start. All single-session groups come first, so a
+    # budget cut drops concurrency before it drops a mode.
+    groups: list[dict[str, object]] = []
+    for count in sessions:
+        if llama_width is not None:
+            groups.append({"engine": "llama.cpp", "mode": f"mtp{llama_width}" if llama_width else "off", "sessions": count})
+        groups.extend({"engine": "gufo", "mode": mode, "sessions": count} for mode in modes)
+    return groups
+
+
+def run_plan(groups, depths, open_server, run_cell, over_budget) -> list[dict[str, object]]:
+    results: list[dict[str, object]] = []
+    for group in groups:
+        cells = [{**group, "depth": depth} for depth in depths]
+        if over_budget():
+            results.extend({**cell, "status": "skipped", "error": "budget"} for cell in cells)
+            continue
+        done: list[dict[str, object]] = []
+        try:
+            with open_server(group) as server:
+                for index, cell in enumerate(cells):
+                    if over_budget():
+                        done.extend({**c, "status": "skipped", "error": "budget"} for c in cells[index:])
+                        break
+                    try:
+                        done.append({**cell, **run_cell(server, cell)})
+                    except (OSError, RuntimeError, ValueError, KeyError, http.client.HTTPException) as error:
+                        done.append({**cell, "status": "failed", "error": str(error).splitlines()[0][:80]})
+        except (OSError, RuntimeError, ValueError, KeyError, http.client.HTTPException) as error:
+            reason = str(error).splitlines()[0][:80] if str(error) else type(error).__name__
+            done.extend({**cell, "status": "failed", "error": reason} for cell in cells[len(done):])
+        results.extend(done)
+    return results
+
+
+def wait_for_idle_llama_swap(timeout: float = 60.0) -> str | None:
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            with urllib.request.urlopen(LLAMA_SWAP_RUNNING_URL, timeout=3) as response:
+                running = json.load(response).get("running") or []
+        except (OSError, ValueError):
+            return None
+        if not running:
+            return None
+        if time.monotonic() >= deadline:
+            names = ", ".join(str(entry.get("model", entry)) for entry in running)
+            return f"llama-swap still had {names} loaded after {timeout:.0f} s"
+        time.sleep(5)
+
+
+def code_block(start: int, count: int, nonce: str) -> str:
+    # Code-like text, because speculative acceptance depends on the content.
+    units = [f"# {nonce}"]
+    for i in range(start, start + count):
+        kind = i % 3
+        if kind == 0:
+            units.append(
+                f"def handle_job_{i:05d}(queue, retries={i % 5 + 1}):\n"
+                f'    """Fetch job {i} for worker {i % 17} and return its scaled value."""\n'
+                f"    for attempt in range(retries):\n"
+                f"        result = queue.fetch(job_id={i * 11}, timeout_ms={(i * 137) % 999})\n"
+                f"        if result.ok:\n"
+                f"            return result.value * {i % 7 + 2}\n"
+                f"    raise TimeoutError(f'job {i} failed after {{retries}} attempts')\n"
+            )
+        elif kind == 1:
+            units.append(
+                f"class Worker{i:05d}(BaseWorker):\n"
+                f"    name = 'worker-{i % 17}'\n"
+                f"    max_jobs = {i % 64 + 1}\n\n"
+                f"    def summarise(self, lines: list[str]) -> dict[str, int]:\n"
+                f"        counts = {{'INFO': 0, 'WARNING': 0, 'ERROR': 0}}\n"
+                f"        for line in lines:\n"
+                f"            level = line.split(' ', 2)[1] if line.count(' ') >= 2 else ''\n"
+                f"            if level in counts:\n"
+                f"                counts[level] += 1\n"
+                f"        return counts\n"
+            )
+        else:
+            units.append(
+                f"def test_handle_job_{i - 2:05d}(fake_queue):\n"
+                f"    fake_queue.push(job_id={(i - 2) * 11}, value={i % 97})\n"
+                f"    assert handle_job_{i - 2:05d}(fake_queue) == {(i % 97) * ((i - 2) % 7 + 2)}\n"
+            )
+    return "\n".join(units)
+
+
+def count_tokens(port: int, engine: str, served: str, text: str) -> int:
+    if engine == "gufo":
+        payload = {"model": served, "messages": [{"role": "user", "content": text}]}
+        with post(port, "/v1/chat/completions/input_tokens", payload) as response:
+            return int(json.load(response)["input_tokens"])
+    with post(port, "/tokenize", {"content": text, "add_special": False}) as response:
+        return len(json.load(response)["tokens"])
+
+
+def calibrate_units(port: int, engine: str, served: str) -> tuple[float, float]:
+    sample = 60
+    empty = count_tokens(port, engine, served, "")
+    header = count_tokens(port, engine, served, code_block(1000, 0, "calibration 0000")) - empty
+    full = count_tokens(port, engine, served, code_block(1000, sample, "calibration 0000")) - empty
+    per_unit = (full - header) / sample
+    if per_unit <= 0:
+        raise ValueError(f"token calibration failed: {sample} units gave {full - header} tokens")
+    return header, per_unit
+
+
+def units_for(tokens: int, calibration: tuple[float, float]) -> int:
+    header, per_unit = calibration
+    return max(1, round((tokens - header) / per_unit))
+
+
+def complete_text(port: int, served: str, prompt: str, max_tokens: int, extra: dict[str, object]) -> dict[str, object]:
+    payload = {**extra, "model": served, "prompt": prompt, "max_tokens": max_tokens, "ignore_eos": True}
+    started = time.monotonic()
+    with post(port, "/v1/completions", payload) as response:
+        body = json.load(response)
+    timing = body["timings"]
+    if timing["predicted_n"] != max_tokens:
+        raise ValueError(f"expected {max_tokens} generated tokens, got {timing['predicted_n']}")
+    return {"wall_ms": (time.monotonic() - started) * 1000, "timings": timing}
+
+
+def summarise_cell(samples: list[dict[str, object]], wall_s: float) -> dict[str, object]:
+    def stats(key: str) -> dict[str, float]:
+        values = [float(s["timings"][key]) for s in samples]
+        return {"median": median(values), "spread": max(values) - min(values)}
+
+    drafted = sum(int(s["timings"].get("draft_n", 0)) for s in samples)
+    accepted = sum(int(s["timings"].get("draft_n_accepted", 0)) for s in samples)
+    return {
+        "status": "ok",
+        "requests": len(samples),
+        "prompt_n": median(int(s["timings"]["prompt_n"]) for s in samples),
+        "prefill_tps": stats("prompt_per_second"),
+        "decode_tps": stats("predicted_per_second"),
+        "draft_n": drafted,
+        "draft_n_accepted": accepted,
+        "acceptance": accepted / drafted if drafted else None,
+        "wall_s": wall_s,
+    }
+
+
+def stop_server(process: subprocess.Popen[bytes], reader: Thread) -> None:
+    if process.poll() is None:
+        process.terminate()
+    try:
+        process.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+    reader.join()
+    if process.stdout is not None:
+        process.stdout.close()
+
+
+@contextmanager
+def start_server(engine: str, command: list[str], port: int, log):
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if engine == "gufo":
+        reader = Thread(target=follow_process_log, args=(process.stdout, log))
+    else:
+        ready: Queue[int | None] = Queue()
+        reader = Thread(target=follow_server, args=(process.stdout, log, ready))
+    reader.start()
+    try:
+        if engine == "gufo":
+            wait_for_http(port, process, "/ready", timeout=900)
+        else:
+            try:
+                port = ready.get(timeout=900) or 0
+            except Empty:
+                raise RuntimeError("server did not announce a port within 900 s") from None
+            if not port:
+                raise RuntimeError("server exited before becoming ready")
+        yield port
+    finally:
+        stop_server(process, reader)
+
+
+def gufo_command(gufo: str, port: int, model: str, paths: dict[str, Path | None], mode: str, sessions: int, context: int, profile: dict[str, object]) -> list[str]:
+    command = [
+        gufo, "serve",
+        "--host", "127.0.0.1",
+        "--port", str(port),
+        "--sessions", str(sessions),
+        "llm",
+        "--model", str(paths["model"]),
+        "--served-model-name", model,
+        "--context", str(context),
+        "--speculative", mode,
+    ]
+    if mode == "dflash2":
+        command.extend(["--dflash-model", str(paths["drafter"])])
+    if paths.get("projector"):
+        command.extend(["--mmproj", str(paths["projector"])])
+    sampling = profile.get("sampling") or {}
+    for key, flag in GUFO_SAMPLING_FLAGS.items():
+        if sampling.get(key) is not None:
+            command.extend([flag, str(sampling[key])])
+    if profile.get("reasoning") is not None:
+        command.extend(["--think", str(profile["reasoning"])])
+    if profile.get("reasoningEffort") is not None:
+        command.extend(["--reasoning-effort", str(profile["reasoningEffort"])])
+    return command
+
+
+def run_gufo_model(
+    output: Path,
+    model: str,
+    paths: dict[str, Path | None],
+    profile: dict[str, object],
+    sweep: dict[str, object],
+    gufo: str,
+    llama: tuple[str, str] | None,
+    modes: tuple[str, ...],
+    llama_width: int | None,
+    over_budget,
+    emit_json: bool,
+) -> list[dict[str, object]]:
+    depths = tuple(sweep["depths"])
+    runs = int(sweep["runs"])
+    context = max(depths) + 2 * GUFO_PROMPT_TOKENS
+    sampling = profile.get("sampling") or {}
+
+    @contextmanager
+    def open_server(group):
+        engine, mode, sessions = group["engine"], group["mode"], group["sessions"]
+        label = f"{model}-{'gufo' if engine == 'gufo' else 'llama'}-{mode}-s{sessions}"
+        if engine == "gufo":
+            port = find_free_port()
+            command = gufo_command(gufo, port, model, paths, mode, sessions, context, profile)
+            # Gufo takes sampling from its command line, llama.cpp from each request.
+            extra: dict[str, object] = {}
+        else:
+            backend, server = llama
+            port = 0
+            command = llama_command(server, paths["model"], backend, llama_width or 0, profile, context)
+            extra = dict(sampling)
+        print(f"{label}: starting", file=sys.stderr, flush=True)
+        with (output / f"{label}.jsonl").open("x") as records, (output / f"{label}.log").open("xb") as log:
+            def record(**fields):
+                print(json.dumps({"case": label, **fields}), file=records, flush=True)
+
+            record(kind="config", engine=engine, model=model, mode=mode, sessions=sessions, command=command, sampling=sampling)
+            with start_server(engine, command, port, log) as port:
+                calibration = calibrate_units(port, engine, model)
+                new_units = units_for(GUFO_PROMPT_TOKENS, calibration)
+                warmup = complete_text(port, model, code_block(0, new_units, f"warmup {secrets.token_hex(4)}"), GUFO_OUTPUT_TOKENS, extra)
+                record(kind="warmup", **warmup)
+                yield {"port": port, "extra": extra, "record": record, "calibration": calibration, "new_units": new_units}
+
+    def run_cell(server, cell):
+        port, extra, record = server["port"], server["extra"], server["record"]
+        sessions, depth, new_units = int(cell["sessions"]), int(cell["depth"]), server["new_units"]
+        salt = secrets.token_hex(4)
+        started = time.monotonic()
+        history_units = units_for(depth, server["calibration"]) if depth else 0
+        with ThreadPoolExecutor(max_workers=sessions) as pool:
+            histories = [code_block(0, history_units, f"history {salt} {c}") + "\n" if depth else "" for c in range(sessions)]
+            if depth:
+                # Prime every session before the timed requests, so each one adds
+                # only its new tokens to a cached history.
+                list(pool.map(lambda text: complete_text(port, model, text, 1, extra), histories))
+            samples = []
+            for number in range(1, runs + 1):
+                prompts = [
+                    histories[c] + code_block(history_units + (number * sessions + c) * new_units, new_units, f"run {salt} {c} {number}")
+                    for c in range(sessions)
+                ]
+                for client, sample in enumerate(pool.map(lambda text: complete_text(port, model, text, GUFO_OUTPUT_TOKENS, extra), prompts)):
+                    record(kind="sample", depth=depth, sessions=sessions, client=client, number=number, **sample)
+                    samples.append(sample)
+        summary = summarise_cell(samples, time.monotonic() - started)
+        record(kind="summary", depth=depth, sessions=sessions, **summary)
+        if emit_json:
+            print(json.dumps({"model": model, **cell, **summary}), flush=True)
+        return summary
+
+    groups = sweep_groups(modes, llama_width if llama else None, tuple(sweep["sessions"]))
+    return [{"model": model, **cell} for cell in run_plan(groups, depths, open_server, run_cell, over_budget)]
+
+
+def tool_call_check(port: int, model: str, prompt: str, expected: str, key: str) -> dict[str, object]:
+    payload = {"model": model, "messages": [{"role": "user", "content": prompt}], "tools": GATE_TOOLS, "max_tokens": 4096}
+    with post(port, "/v1/chat/completions", payload) as response:
+        body = json.load(response)
+    choice = body["choices"][0]
+    message = choice.get("message") or {}
+    calls = message.get("tool_calls") or []
+    problems = []
+    if not calls:
+        problems.append("no tool call")
+    else:
+        function = calls[0].get("function") or {}
+        if function.get("name") != expected:
+            problems.append(f"called {function.get('name')!r}, expected {expected!r}")
+        try:
+            arguments = json.loads(function.get("arguments") or "")
+        except (TypeError, json.JSONDecodeError):
+            arguments = None
+        if not isinstance(arguments, dict) or not str(arguments.get(key) or "").strip():
+            problems.append(f"arguments lack {key!r}")
+    reasoning = message.get("reasoning_content")
+    if not (isinstance(reasoning, str) and reasoning.strip()):
+        problems.append("no reasoning_content")
+    return {"passed": not problems, "problems": problems, "finish_reason": choice.get("finish_reason"), "tool_calls": calls}
+
+
+def run_tool_gate(
+    output: Path,
+    model: str,
+    paths: dict[str, Path | None],
+    profile: dict[str, object],
+    gufo: str,
+    cells: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    # Rank Gufo modes by single-session, zero-depth generation speed, and accept
+    # the fastest mode whose native tool calls are well formed.
+    ranked = sorted(
+        (c for c in cells if c["engine"] == "gufo" and c["status"] == "ok" and c["sessions"] == 1 and c["depth"] == 0),
+        key=lambda c: c["decode_tps"]["median"],
+        reverse=True,
+    )
+    verdicts: list[dict[str, object]] = []
+    for cell in ranked:
+        mode = str(cell["mode"])
+        label = f"{model}-gufo-{mode}-gate"
+        port = find_free_port()
+        command = gufo_command(gufo, port, model, paths, mode, 1, 16384, profile)
+        print(f"{label}: starting", file=sys.stderr, flush=True)
+        checks: list[dict[str, object]] = []
+        with (output / f"{label}.jsonl").open("x") as records, (output / f"{label}.log").open("xb") as log:
+            try:
+                with start_server("gufo", command, port, log) as port:
+                    for prompt, expected, key in GATE_PROMPTS:
+                        try:
+                            check = tool_call_check(port, model, prompt, expected, key)
+                        except (OSError, RuntimeError, ValueError, KeyError, IndexError, http.client.HTTPException) as error:
+                            check = {"passed": False, "problems": [str(error).splitlines()[0][:120]]}
+                        checks.append(check)
+                        print(json.dumps({"case": label, "kind": "gate", "prompt": prompt, **check}), file=records, flush=True)
+            except (OSError, RuntimeError, http.client.HTTPException) as error:
+                checks.append({"passed": False, "problems": [str(error).splitlines()[0][:120]]})
+        passed = len(checks) == len(GATE_PROMPTS) and all(c["passed"] for c in checks)
+        verdict = {
+            "model": model,
+            "kind": "gate",
+            "mode": mode,
+            "status": "accepted" if passed else "rejected",
+            "passed": sum(1 for c in checks if c["passed"]),
+            "problems": sorted({p for c in checks for p in c["problems"]}),
+        }
+        verdicts.append(verdict)
+        if passed:
+            break
+    return verdicts
+
+
+def format_gufo_table(model: str, cells: list[dict[str, object]], gate: list[dict[str, object]], wall_s: float, budget_s: object, warning: str | None) -> str:
+    headers = ["Engine", "Mode", "Sessions", "Depth", "PP tok/s (spread)", "Gen tok/s (spread)", "Accept", "Wall s", "Status"]
+    rows = []
+    for cell in cells:
+        ok = cell["status"] == "ok"
+        rows.append(
+            [
+                str(cell["engine"]),
+                str(cell["mode"]),
+                str(cell["sessions"]),
+                str(cell["depth"]),
+                f"{cell['prefill_tps']['median']:.1f} ({cell['prefill_tps']['spread']:.1f})" if ok else "-",
+                f"{cell['decode_tps']['median']:.1f} ({cell['decode_tps']['spread']:.1f})" if ok else "-",
+                f"{cell['acceptance']:.0%}" if ok and cell["acceptance"] is not None else "-",
+                f"{cell['wall_s']:.0f}" if ok else "-",
+                "ok" if ok else f"{cell['status']}: {cell.get('error', '')}".rstrip(": "),
+            ]
+        )
+    widths = [max(len(h), *(len(r[i]) for r in rows)) for i, h in enumerate(headers)]
+
+    def render(cells_: list[str]) -> str:
+        return "  ".join(c.rjust(widths[i]) if 2 <= i <= 7 else c.ljust(widths[i]) for i, c in enumerate(cells_)).rstrip()
+
+    budget = f", budget {budget_s} s" if budget_s else ""
+    lines = [
+        f"{model} (wall {wall_s:.0f} s{budget}; prompt {GUFO_PROMPT_TOKENS} new tok, output {GUFO_OUTPUT_TOKENS} tok; median and max-min spread)",
+        render(headers),
+        render(["-" * w for w in widths]),
+        *[render(r) for r in rows],
+    ]
+    if warning:
+        lines.append(f"Warning: {warning}")
+    for verdict in gate:
+        problems = f" ({'; '.join(verdict['problems'])})" if verdict["problems"] else ""
+        lines.append(f"Tool-call gate: gufo {verdict['mode']} {verdict['status']}, {verdict['passed']}/{len(GATE_PROMPTS)} passed{problems}")
+    if not gate:
+        lines.append("Tool-call gate: no completed Gufo configuration to check")
+    return "\n".join(lines)
+
+
+def run_gufo_suite(args: argparse.Namespace, profiles: dict[str, dict[str, object]], llama: tuple[str, str] | None, root: Path, output: Path) -> int:
+    gufo = os.environ.get("BENCHMARK_MODELS_GUFO")
+    if not gufo or not Path(gufo).is_file() or not os.access(gufo, os.X_OK):
+        print("Error: Gufo is not configured for this host.", file=sys.stderr)
+        return 1
+    files = json.loads(os.environ.get("BENCHMARK_MODELS_GUFO_FILES") or "{}")
+    sweep = dict(SWEEP_PROFILES["deep" if args.deep else "default"])
+    if args.runs is not None:
+        sweep["runs"] = args.runs
+    host_started = time.monotonic()
+    results: list[dict[str, object]] = []
+    tables: list[str] = []
+    failed = False
+    for model in args.models:
+        entry = files.get(model)
+        drafter_entry = files.get(f"{model}-dflash2")
+        if not entry or not drafter_entry:
+            print(f"Error: {model} has no Gufo configuration on this host.", file=sys.stderr)
+            results.append({"model": model, "kind": "model", "status": "failed", "error": "no Gufo configuration"})
+            failed = True
+            continue
+        try:
+            model_path = ensure_model_path(model, entry, root)
+            drafter = ensure_model_path(f"{model}-dflash2", drafter_entry, root)
+        except (RuntimeError, ValueError, OSError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            results.append({"model": model, "kind": "model", "status": "failed", "error": str(error)[:80]})
+            failed = True
+            continue
+        snapshot_dir = model_path
+        for _ in Path(str(entry["primaryPath"])).parts:
+            snapshot_dir = snapshot_dir.parent
+        paths = {
+            "model": model_path,
+            "drafter": drafter,
+            "projector": snapshot_dir / entry["projectorPath"] if entry.get("projectorPath") else None,
+        }
+        profile = profiles.get(model, {})
+        llama_width = int(profile.get("mtpDraftTokens") or 0) if profile.get("snapshot") else None
+
+        warning = wait_for_idle_llama_swap()
+        if warning:
+            print(f"Warning: {warning}", file=sys.stderr, flush=True)
+        model_started = time.monotonic()
+
+        def over_budget(model_started: float = model_started) -> bool:
+            now = time.monotonic()
+            model_budget, host_budget = sweep["model_budget_s"], sweep["host_budget_s"]
+            return bool(
+                (model_budget and now - model_started >= model_budget)
+                or (host_budget and now - host_started >= host_budget)
+            )
+
+        cells = run_gufo_model(
+            output, model, paths, profile, sweep, gufo, llama,
+            gufo_modes(model, True), llama_width, over_budget, args.emit_json,
+        )
+        gate = run_tool_gate(output, model, paths, profile, gufo, cells)
+        wall_s = time.monotonic() - model_started
+        failed = failed or any(c["status"] == "failed" for c in cells) or not any(v["status"] == "accepted" for v in gate)
+        results.extend({"kind": "cell", **c} for c in cells)
+        results.extend(gate)
+        results.append({"model": model, "kind": "model", "status": "ok", "wall_s": wall_s, "budget_s": sweep["model_budget_s"], "llama_swap_warning": warning})
+        tables.append(format_gufo_table(model, cells, gate, wall_s, sweep["model_budget_s"], warning))
+
+    total_s = time.monotonic() - host_started
+    results.append({"kind": "host", "wall_s": total_s, "budget_s": sweep["host_budget_s"]})
+    (output / "summary.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    if not args.emit_json:
+        print()
+        print("\n\n".join(tables))
+        budget = f", budget {sweep['host_budget_s']} s" if sweep["host_budget_s"] else ""
+        print(f"\nTotal wall time: {total_s:.0f} s{budget}")
+        print(f"Saved logs and JSON: {output}")
+    return int(failed)
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="focused.py",
@@ -1119,17 +1664,27 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--llama-only", action="store_true", help="Run only llama-server cases.")
     parser.add_argument("--ollama-only", action="store_true", help="Run only Ollama cases.")
     parser.add_argument("--json", action="store_true", dest="emit_json", help="Print JSON summary lines to stdout.")
+    parser.add_argument(
+        "--gufo",
+        action="store_true",
+        help="Sweep Gufo speculative modes against the production llama.cpp configuration (Strix Halo only).",
+    )
+    parser.add_argument("--deep", action="store_true", help="With --gufo, run 1, 2 and 4 sessions to depth 65536 with no budget.")
     parsed = parser.parse_args(argv)
     if parsed.llama_only and parsed.ollama_only:
         parser.error("--llama-only and --ollama-only cannot be combined")
+    if parsed.gufo and (parsed.llama_only or parsed.ollama_only):
+        parser.error("--gufo cannot be combined with --llama-only or --ollama-only")
+    if parsed.deep and not parsed.gufo:
+        parser.error("--deep requires --gufo")
 
     models = list(parsed.items)
     runs = parsed.runs
     if runs is None and len(models) >= 2 and re.fullmatch(r"0*[1-9][0-9]*", models[-1]):
         runs = int(models.pop())
-    if runs is None:
+    if runs is None and not parsed.gufo:
         runs = 3
-    if runs < 1:
+    if runs is not None and runs < 1:
         parser.error("runs must be a positive integer")
     parsed.models = models
     parsed.runs = runs
@@ -1163,6 +1718,9 @@ def main(argv: list[str] | None = None) -> int:
     prefix = f"{args.models[0]}-" if len(args.models) == 1 else "suite-"
     output = Path(mkdtemp(prefix=prefix, dir=root))
     print(f"Results: {output}", file=sys.stderr)
+    if args.gufo:
+        llama = ("vulkan", servers["vulkan"]) if "vulkan" in servers else None
+        return run_gufo_suite(args, profiles, llama, root, output)
 
     results: list[dict[str, object]] = []
     failed = False
