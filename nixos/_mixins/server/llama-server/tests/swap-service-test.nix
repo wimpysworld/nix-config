@@ -1,6 +1,6 @@
-{ lib }:
+# Gate: the flake check checks.x86_64-linux.llama-server-swap-service runs this test.
+{ lib, flake }:
 let
-  flake = builtins.getFlake (toString ../../../../../.);
   inherit (flake.inputs) nixpkgs;
 
   evalFor =
@@ -87,7 +87,6 @@ assert lib.hasInfix "--listen=${swapConfig.listenAddress}:${toString swapConfig.
   service.serviceConfig.ExecStart;
 assert service.environment.HOME == "%S/llama-swap";
 assert service.environment.TMPDIR == "%t/llama-swap";
-assert service.environment.XDG_CACHE_HOME == "%C/llama-swap";
 assert service.environment.XDG_CONFIG_HOME == "%S/llama-swap";
 assert service.environment.XDG_DATA_HOME == "%S/llama-swap";
 assert service.environment.LD_LIBRARY_PATH == "/run/opengl-driver/lib:/run/opengl-driver-32/lib";

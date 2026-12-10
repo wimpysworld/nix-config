@@ -1,3 +1,4 @@
+# Gate: the flake check checks.x86_64-linux.llama-server-model-downloads runs this test.
 { lib }:
 let
   modelPolicy = import ../model-policy.nix { inherit lib; };
