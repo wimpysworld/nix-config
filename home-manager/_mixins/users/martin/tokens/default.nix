@@ -13,8 +13,8 @@ let
   chainguardPaths = import ../../../development/chainguard/paths.nix { inherit config; };
   inherit (config.sops) placeholder;
 
-  # Public audiences stay here. The internal ones come from secrets/chainguard.yaml
-  # through the placeholders, so they never appear in this public repository.
+  # Public audiences stay here. The internal ones come from sops through the
+  # placeholders, so they never appear in this public repository.
   productionAudiences = [
     "https://console-api.enforce.dev"
     "apk.cgr.dev"
@@ -25,11 +25,11 @@ let
     "https://apk.cgr.dev/mcp"
     "https://cgr.dev/mcp"
     "https://versions.cgr.dev/mcp"
-    placeholder.build_mcp_url
-    placeholder.agent_trace_mcp_url
+    placeholder.work_mcp_url_1
+    placeholder.work_mcp_url_2
   ];
-  stageMcpAudiences = [ placeholder.agent_trace_mcp_stage_url ];
-  stageAudiences = [ "https://console-api.${placeholder.stage_environment}" ] ++ stageMcpAudiences;
+  stageMcpAudiences = [ placeholder.work_mcp_url_2_stage ];
+  stageAudiences = [ "https://console-api.${placeholder.work_stage_env}" ] ++ stageMcpAudiences;
   joinAudiences = lib.concatStringsSep " ";
 
   # Every command below sources this file and exports its variables.
@@ -162,7 +162,7 @@ lib.mkIf enabled {
   sops.templates."chainguard-tokens.env" = {
     path = chainguardPaths.tokensEnv;
     content = ''
-      MINT_STAGE_ENV=${placeholder.stage_environment}
+      MINT_STAGE_ENV=${placeholder.work_stage_env}
       MINT_PROD_AUDIENCES="${joinAudiences (productionAudiences ++ mcpAudiences)}"
       MINT_STAGE_AUDIENCES="${joinAudiences stageAudiences}"
       MINT_MCP_AUDIENCES="${joinAudiences (mcpAudiences ++ stageMcpAudiences)}"

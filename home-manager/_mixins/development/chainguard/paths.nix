@@ -1,4 +1,4 @@
-# Runtime files that sops-nix renders from secrets/chainguard.yaml. Other
+# Runtime files that sops-nix renders from the work secrets. Other
 # modules refer to these paths without depending on the template definitions.
 { config }:
 {

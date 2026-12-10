@@ -1038,7 +1038,7 @@ in
 
     sops.secrets.LINEAR_API_KEY = {
       sopsFile = ../../../../secrets/linear.yaml;
-      key = "wimpysworld";
+      key = "home";
       path = "/run/secrets/LINEAR_API_KEY";
       owner = "root";
       group = "root";

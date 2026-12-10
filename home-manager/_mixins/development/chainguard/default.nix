@@ -14,12 +14,12 @@ let
     else
       "${config.xdg.configHome}/chainctl";
   chainguardPaths = import ./paths.nix { inherit config; };
-  # Internal Chainguard endpoints stay in sops, not in this public repository.
+  # Internal endpoints stay in sops, not in this public repository.
   endpointSecrets = [
-    "agent_trace_mcp_stage_url"
-    "agent_trace_mcp_url"
-    "build_mcp_url"
-    "stage_environment"
+    "work_mcp_url_1"
+    "work_mcp_url_2"
+    "work_mcp_url_2_stage"
+    "work_stage_env"
   ];
 in
 lib.mkIf (isDeveloper && isWorkHost) {
@@ -36,7 +36,7 @@ lib.mkIf (isDeveloper && isWorkHost) {
 
   sops = {
     secrets = lib.genAttrs endpointSecrets (_: {
-      sopsFile = ../../../../secrets/chainguard.yaml;
+      sopsFile = ../../../../secrets/work.yaml;
     });
     # cg-mcp-proxy reads each MCP server's URL from this map by server name.
     templates."chainguard-mcp-endpoints.json" = {
@@ -45,9 +45,9 @@ lib.mkIf (isDeveloper && isWorkHost) {
         cg-apk = "https://apk.cgr.dev/mcp";
         cg-oci = "https://cgr.dev/mcp";
         cg-versions = "https://versions.cgr.dev/mcp";
-        cg-build-logs = config.sops.placeholder.build_mcp_url;
-        agent-trace-mcp = config.sops.placeholder.agent_trace_mcp_url;
-        agent-trace-mcp-stage = config.sops.placeholder.agent_trace_mcp_stage_url;
+        cg-build-logs = config.sops.placeholder.work_mcp_url_1;
+        agent-trace-mcp = config.sops.placeholder.work_mcp_url_2;
+        agent-trace-mcp-stage = config.sops.placeholder.work_mcp_url_2_stage;
       };
     };
   };

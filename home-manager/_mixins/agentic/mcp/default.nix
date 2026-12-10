@@ -70,7 +70,7 @@ let
     if secretName == "LINEAR_API_KEY" then
       {
         sopsFile = linearSopsFile;
-        key = if isWorkHost then "chainguard" else "wimpysworld";
+        key = if isWorkHost then "work" else "home";
       }
     else
       { sopsFile = mcpSopsFile; };

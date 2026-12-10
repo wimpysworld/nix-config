@@ -157,7 +157,7 @@ Linear's MCP tools can read and mutate issues, projects, and comments. The serve
 
 Skrye, Zannah, and Traya access Linear through MCPorter rather than native Moltis tools. Linear's URI schemas therefore do not enter Traya's Codex tool registrations. Other clients retain native Linear access and their shared key.
 
-`LINEAR_API_KEY` reads from `secrets/linear.yaml`. Hosts tagged `cg` select the `chainguard` key. Other hosts select `wimpysworld`. The existing fish and bash secret exports expose the selected value to coding-agent clients.
+`LINEAR_API_KEY` reads from `secrets/linear.yaml`. Hosts tagged `cg` select the `work` key. Other hosts select `home`. The existing fish and bash secret exports expose the selected value to coding-agent clients.
 
 ---
 
