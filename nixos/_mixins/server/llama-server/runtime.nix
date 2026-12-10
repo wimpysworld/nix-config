@@ -98,11 +98,15 @@ in
       acceleration ? null,
       cacheRoot ? defaultCacheRoot,
       hostVramGiB ? 0,
+      strixHalo ? false,
     }:
     let
       selectedPolicy = modelPolicy.mkSelection { inherit hostVramGiB; };
       selectedModelReferences = lib.unique (
         map (model: model.modelRef) (builtins.attrValues selectedPolicy.selectedModels)
+        ++ lib.optionals strixHalo (
+          builtins.attrNames (lib.filterAttrs (_ref: download: download.strixHaloOnly) modelDownloads)
+        )
       );
       missingDownloads = lib.filter (ref: !builtins.hasAttr ref modelDownloads) selectedModelReferences;
       selectedModelDownloads = map (modelRef: {
