@@ -145,13 +145,17 @@ let
     acceleration = host.gpu.compute.acceleration or null;
     cacheRoot = if host.is.darwin then darwinLlamaCacheRoot else llamaRuntime.defaultCacheRoot;
     hostVramGiB = host.gpu.compute.vram or 0;
+    strixHalo = noughtyLib.hostHasTag "strix-halo";
   };
   embeddingModel = selectedLlamaRuntime.selectedRuntimeModels.embedding;
   localRuntimeModels = builtins.filter (model: !model.isEmbedding && model.publicName == localModel) (
     builtins.attrValues selectedLlamaRuntime.selectedRuntimeModels
   );
   localModelContext =
-    selectedLlamaRuntime.selectedModels.${(builtins.head localRuntimeModels).role}.maxContext;
+    let
+      model = builtins.head localRuntimeModels;
+    in
+    if model.engine == "gufo" then model.gufo.context else model.maxContext;
   embeddingDownloads = builtins.filter (
     entry: entry.modelRef == embeddingModel.modelRef
   ) selectedLlamaRuntime.selectedModelDownloads;
