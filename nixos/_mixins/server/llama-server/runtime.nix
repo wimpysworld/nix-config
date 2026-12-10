@@ -44,6 +44,10 @@ let
       repoCacheDirectory = mkRepoCacheDirectory cacheRoot download.hfRepo;
     in
     assert model.mtpDraftTokens == null || (download.supportsMtp && model.singleSlot);
+    assert builtins.elem model.engine [
+      "llama-cpp"
+      "gufo"
+    ];
     assert
       role != "embedding"
       || (model.batchSize == model.maxContext && model.microBatchSize == model.maxContext);
@@ -63,6 +67,21 @@ let
         revision
         supportsMtp
         ;
+      # A DFlash2 drafter is the download named after its model with a -dflash2 suffix.
+      gufoDrafterPath =
+        if model.engine == "gufo" && model.gufo.speculative == "dflash2" then
+          let
+            drafter =
+              modelDownloads.${
+                lib.findFirst (
+                  ref: modelDownloads.${ref}.publicName == "${download.publicName}-dflash2"
+                ) (throw "No DFlash2 drafter for ${download.publicName}") (builtins.attrNames modelDownloads)
+              };
+          in
+          assert drafter.revision != null;
+          "${mkRepoCacheDirectory cacheRoot drafter.hfRepo}/snapshots/${drafter.revision}/${drafter.primaryPath}"
+        else
+          null;
       isEmbedding = role == "embedding";
       inherit (model) modelRef;
       resolvedPrimaryPathPattern = "${repoCacheDirectory}/snapshots/${
@@ -101,7 +120,7 @@ in
       strixHalo ? false,
     }:
     let
-      selectedPolicy = modelPolicy.mkSelection { inherit hostVramGiB; };
+      selectedPolicy = modelPolicy.mkSelection { inherit hostVramGiB strixHalo; };
       selectedModelReferences = lib.unique (
         map (model: model.modelRef) (builtins.attrValues selectedPolicy.selectedModels)
         ++ lib.optionals strixHalo (
