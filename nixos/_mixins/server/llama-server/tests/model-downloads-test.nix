@@ -3,7 +3,18 @@
 let
   modelPolicy = import ../model-policy.nix { inherit lib; };
   modelDownloads = import ../model-downloads.nix;
+  runtime = import ../runtime.nix { inherit lib; };
   selectedRefs = modelPolicy.selectedModelReferences;
+  strixHaloRepos = lib.mapAttrsToList (_ref: download: download.hfRepo) (
+    lib.filterAttrs (_ref: download: download.strixHaloOnly) modelDownloads
+  );
+  manifestRepos =
+    strixHalo:
+    map (download: download.hfRepo)
+      (runtime.mkRuntime {
+        hostVramGiB = 96;
+        inherit strixHalo;
+      }).selectedModelDownloads;
 
   validateRepoRelativePath =
     pathValue:
@@ -44,7 +55,7 @@ let
       inherit missingRefs invalidRefs;
     };
 
-  validation = validateModelDownloads selectedRefs modelDownloads;
+  validation = validateModelDownloads (builtins.attrNames modelDownloads) modelDownloads;
   qwen4Downloads = lib.filterAttrs (
     _: download: download.publicName == "qwen4-35b-a3b"
   ) modelDownloads;
@@ -61,6 +72,7 @@ let
   visionDownloads = lib.filterAttrs (
     _: download:
     builtins.elem download.publicName [
+      "inkling-2-mini"
       "qwen3.5-9b"
       "qwen3.8-27b"
       "qwen4-35b-a3b"
@@ -69,8 +81,11 @@ let
   textOnlyDownloads = lib.filterAttrs (
     _: download:
     builtins.elem download.publicName [
+      "inkling-2-mini-dflash2"
       "mellum2.1-12b"
       "qwen3-embedding-0.6b"
+      "qwen3.8-27b-dflash2"
+      "qwen4-35b-a3b-dflash2"
     ]
   ) modelDownloads;
   unmappedValidation = validateModelDownloads [ "broken:model" ] modelDownloads;
@@ -84,7 +99,15 @@ let
 in
 assert validation.missingRefs == [ ];
 assert validation.invalidRefs == [ ];
-assert lib.subtractLists selectedRefs (builtins.attrNames modelDownloads) == [ ];
+assert
+  lib.subtractLists selectedRefs (
+    builtins.attrNames (lib.filterAttrs (_ref: download: !download.strixHaloOnly) modelDownloads)
+  ) == [ ];
+# Preseed prunes every repository that the manifest omits, so Gufo files must
+# reach Strix Halo manifests and no other manifest.
+assert strixHaloRepos != [ ];
+assert lib.subtractLists (manifestRepos true) strixHaloRepos == [ ];
+assert lib.intersectLists (manifestRepos false) strixHaloRepos == [ ];
 # llama.cpp loads the second shard from the primary path's directory, so both
 # shards and the projector must download.
 assert lib.all (
