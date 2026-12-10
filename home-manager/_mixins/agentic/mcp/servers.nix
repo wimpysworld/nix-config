@@ -12,7 +12,7 @@ let
   inherit (pkgs) lib;
   inherit (config.noughty) host;
   isWorkHost = lib.elem "cg" (host.tags or [ ]);
-  # Every Chainguard MCP server is reached through cg-mcp-proxy rather than as an
+  # Every work MCP server is reached through cg-mcp-proxy rather than as an
   # http entry. Those servers use an OAuth flow that registers a client per
   # session, and that registration does not outlive the session, so a direct http
   # entry fails with "invalid client_id" once an agent re-sends what it cached.
@@ -23,8 +23,8 @@ let
   # audience and holds the issuer that signed each entry, so a staging audience
   # returns a token from the staging issuer through the shared config.
   #
-  # claudeCode is off. Chainguard's mono checks a .mcp.json into the repository
-  # that already defines these six at project scope, and a second definition at
+  # claudeCode is off. A work repository checks in a .mcp.json that already
+  # defines these six at project scope, and a second definition at
   # user scope would collide on the same names. Claude Code keeps the project
   # entries, and mcp-tokens keeps their tokens fresh.
   #

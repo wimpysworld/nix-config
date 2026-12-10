@@ -1,7 +1,7 @@
 { config, pkgs }:
 
 let
-  # Work clones under ~/Chainguard sign with gitsign, which needs no key inside
+  # Work clones sign with gitsign, which needs no key inside
   # the sandbox. Everywhere else the base configuration signs with an SSH key
   # that Fence read-denies, so signing must be off or the commit fails.
   #
@@ -16,10 +16,9 @@ let
   # too. The two mechanisms cannot coexist, hence a Fence-owned global file.
   #
   # The condition matches `home-manager/_mixins/users/martin/git.nix`, so the
-  # two stay consistent. It requires a path component between Chainguard and
-  # the Git directory, so ~/Chainguard/<repo>/.git matches while the
-  # ~/Chainguard/.git of the cg-env repository does not. cg-env therefore keeps
-  # the unsigned path.
+  # two stay consistent. It requires a path component between the work
+  # directory and the Git directory, so a nested clone matches while a
+  # repository at the top of the work directory keeps the unsigned path.
   workOverrideConfig = pkgs.writeText "fence-git-work.conf" ''
     [commit]
     	gpgSign = true

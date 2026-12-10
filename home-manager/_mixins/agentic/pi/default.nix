@@ -499,7 +499,7 @@ let
       directTools = false;
       disableProxyTool = false;
       # Silence the advisory shown when 75 or more direct tools resolve. The
-      # work hosts intentionally register the full Chainguard tool set, so
+      # work hosts intentionally register the full work tool set, so
       # the count is a requirement, not an accident.
       warnOnLargeDirectTools = false;
       autoAuth = false;

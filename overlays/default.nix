@@ -105,7 +105,7 @@ in
       herdr = inputs.llm-agents.packages.${final.stdenv.hostPlatform.system}.herdr;
       herdr-app = inputs.llm-agents.packages.${final.stdenv.hostPlatform.system}.herdr-app;
 
-      # Always track unstable to keep the Chainguard tooling current, even
+      # Always track unstable to keep this tooling current, even
       # when the stable release ships the same version.
       inherit (final.unstable) apko cosign melange;
 

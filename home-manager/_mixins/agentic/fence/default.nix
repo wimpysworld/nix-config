@@ -236,7 +236,7 @@ let
 
         # Fenced agents never sign with a long-lived key. Git decides this per
         # repository, when it runs: commits in a repository whose Git directory
-        # is outside ~/Chainguard are unsigned, and work commits use gitsign,
+        # is outside the work directory are unsigned, and work commits use gitsign,
         # which needs neither the SSH key nor a GPG key inside the sandbox.
         "${homeDirectory}/.ssh/id_rsa"
         "${homeDirectory}/.ssh/id_rsa.pub"
@@ -603,7 +603,7 @@ let
         # (`--file`, `--blob`, etc.) falls through to this deny.
         "git config"
         # gitsign: signing and verification stay available so work commits
-        # under ~/Chainguard can be signed, because nothing else denies the
+        # can be signed, because nothing else denies the
         # command. `initialize` rewrites the local TUF trust root, so an
         # agent that runs it repoints what later local verification trusts.
         # This is a multi-token deny, so under `path` mode Fence checks it

@@ -21,6 +21,6 @@ let
     text = builtins.readFile ./${name}.sh;
   };
 in
-# A work policy forbids SSH from Chainguard machines, so hosts with the `cg`
+# A work policy forbids SSH from work machines, so hosts with the `cg`
 # tag never get this script.
 lib.mkIf (!noughtyLib.hostHasTag "cg") { home.packages = [ shellApplication ]; }

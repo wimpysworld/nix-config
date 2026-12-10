@@ -11,15 +11,15 @@ let
   # Herdr reads its configuration from `~/.config/herdr/config.toml`.
   tomlFormat = pkgs.formats.toml { };
   # Herdr uses a single worktree root for every repository and appends
-  # `<repo-name>/<branch>` to it. Work hosts use `~/Chainguard`, and other hosts
-  # use `~/Development`. The absolute path avoids reliance on tilde expansion.
+  # `<repo-name>/<branch>` to it. Work hosts use the work directory, and other
+  # hosts use `~/Development`. The absolute path avoids reliance on tilde expansion.
   worktreeRoot =
     if noughtyLib.hostHasTag "cg" then
       "${config.home.homeDirectory}/Chainguard/_worktrees"
     else
       "${config.home.homeDirectory}/Development/_worktrees";
   # Every host opens a new space as one Shell pane. In linked worktree
-  # spaces, work hosts get the Chainguard pane set and Claude and Codex
+  # spaces, work hosts get the work pane set and Claude and Codex
   # autostart, and home hosts get the OpenCode pane set.
   herdrLayout = if noughtyLib.hostHasTag "cg" then pkgs.herdr-work-layout else pkgs.herdr-home-layout;
   settings = {

@@ -50,8 +50,7 @@ in
     # netlink, AF_RXRPC socket family); the matching `install ... /bin/false`
     # lines in extraModprobeConfig also neutralise explicit `modprobe` and
     # dependency-pulled loads, matching the upstream-recommended fix from
-    # https://github.com/V4bel/dirtyfrag and chainguard-dev/infosec's
-    # dirtyfrag-fix.sh. Reconsider both blocks if any host ever needs IPsec
+    # https://github.com/V4bel/dirtyfrag. Reconsider both blocks if any host ever needs IPsec
     # (esp4/esp6) or AFS/RxRPC (rxrpc/rxkad).
     blacklistedKernelModules = [
       "esp4"

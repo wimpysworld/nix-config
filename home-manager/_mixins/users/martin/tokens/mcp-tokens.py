@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Give Claude Code a working token for each Chainguard MCP server.
+"""Give Claude Code a working token for each work MCP server.
 
 Those servers use an OAuth flow that registers a client per session, and that
 registration does not outlive the session. Claude Code caches the registration

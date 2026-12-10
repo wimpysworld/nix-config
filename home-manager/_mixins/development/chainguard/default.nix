@@ -1,4 +1,3 @@
-# Chainguard command-line tools for platform and Wolfi development.
 {
   config,
   lib,

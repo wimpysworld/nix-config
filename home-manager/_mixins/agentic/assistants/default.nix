@@ -794,8 +794,8 @@ let
 
   # Collision guard for the flat ~/.moltis/skills/ namespace. The deployed
   # names are exactly the project skills (moltisSkills), the secret skills
-  # (secretSkillList, deployed from sops templates), the Chainguard skills
-  # (deployed from ~/Chainguard/.agents/ when present), and the command-derived
+  # (secretSkillList, deployed from sops templates), the work skills
+  # (deployed when present), and the command-derived
   # skills from the allowlist. Secret commands never map, so the allowlist is
   # the only command source.
   moltisCommandSources =
@@ -1008,7 +1008,7 @@ let
   publicCommandRegistry = lib.filterAttrs (_: entry: !entry.secret) compose.commandRegistry;
 
   # OpenCode command-derived skills share ~/.config/opencode/skills/ with the
-  # reusable, secret, and Chainguard skills, so guard that namespace as Codex does.
+  # reusable, secret, and work skills, so guard that namespace as Codex does.
   opencodeCommandSkillSources =
     lib.mapAttrsToList (name: _: {
       inherit name;

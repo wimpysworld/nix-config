@@ -7,8 +7,7 @@
   ...
 }:
 let
-  # The Slack workspace is a work account, so this mixin only applies where the
-  # work profile lives. The `cg` tag marks those hosts.
+  # Only hosts with the `cg` tag use Slack.
   isWorkHost = noughtyLib.hostHasTag "cg";
   agentSlackPkg = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.agent-slack;
 
