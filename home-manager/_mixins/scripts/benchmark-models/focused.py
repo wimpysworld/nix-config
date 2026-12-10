@@ -1587,6 +1587,9 @@ def run_gufo_suite(args: argparse.Namespace, profiles: dict[str, dict[str, objec
     if args.runs is not None:
         sweep["runs"] = args.runs
     host_started = time.monotonic()
+    # Weight downloads count towards neither budget, so the time they take on a
+    # first run does not cut the sweep.
+    download_s = 0.0
     results: list[dict[str, object]] = []
     tables: list[str] = []
     failed = False
@@ -1598,6 +1601,7 @@ def run_gufo_suite(args: argparse.Namespace, profiles: dict[str, dict[str, objec
             results.append({"model": model, "kind": "model", "status": "failed", "error": "no Gufo configuration"})
             failed = True
             continue
+        download_started = time.monotonic()
         try:
             model_path = ensure_model_path(model, entry, root)
             drafter = ensure_model_path(f"{model}-dflash2", drafter_entry, root)
@@ -1606,6 +1610,8 @@ def run_gufo_suite(args: argparse.Namespace, profiles: dict[str, dict[str, objec
             results.append({"model": model, "kind": "model", "status": "failed", "error": str(error)[:80]})
             failed = True
             continue
+        finally:
+            download_s += time.monotonic() - download_started
         snapshot_dir = model_path
         for _ in Path(str(entry["primaryPath"])).parts:
             snapshot_dir = snapshot_dir.parent
@@ -1622,12 +1628,12 @@ def run_gufo_suite(args: argparse.Namespace, profiles: dict[str, dict[str, objec
             print(f"Warning: {warning}", file=sys.stderr, flush=True)
         model_started = time.monotonic()
 
-        def over_budget(model_started: float = model_started) -> bool:
+        def over_budget(model_started: float = model_started, download_s: float = download_s) -> bool:
             now = time.monotonic()
             model_budget, host_budget = sweep["model_budget_s"], sweep["host_budget_s"]
             return bool(
                 (model_budget and now - model_started >= model_budget)
-                or (host_budget and now - host_started >= host_budget)
+                or (host_budget and now - host_started - download_s >= host_budget)
             )
 
         cells = run_gufo_model(
@@ -1642,14 +1648,14 @@ def run_gufo_suite(args: argparse.Namespace, profiles: dict[str, dict[str, objec
         results.append({"model": model, "kind": "model", "status": "ok", "wall_s": wall_s, "budget_s": sweep["model_budget_s"], "llama_swap_warning": warning})
         tables.append(format_gufo_table(model, cells, gate, wall_s, sweep["model_budget_s"], warning))
 
-    total_s = time.monotonic() - host_started
-    results.append({"kind": "host", "wall_s": total_s, "budget_s": sweep["host_budget_s"]})
+    total_s = time.monotonic() - host_started - download_s
+    results.append({"kind": "host", "wall_s": total_s, "download_s": download_s, "budget_s": sweep["host_budget_s"]})
     (output / "summary.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     if not args.emit_json:
         print()
         print("\n\n".join(tables))
         budget = f", budget {sweep['host_budget_s']} s" if sweep["host_budget_s"] else ""
-        print(f"\nTotal wall time: {total_s:.0f} s{budget}")
+        print(f"\nTotal wall time: {total_s:.0f} s{budget}, plus {download_s:.0f} s of downloads")
         print(f"Saved logs and JSON: {output}")
     return int(failed)
 
