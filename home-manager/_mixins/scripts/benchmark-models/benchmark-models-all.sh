@@ -5,15 +5,21 @@ set -euo pipefail
 declare -a flags=()
 declare -a suite_models=()
 read -r -a suite_models <<<"${BENCHMARK_MODELS_SUITE:-}"
-runs=3
+runs=""
+usage='Usage: benchmark-models-all [--llama-only|--ollama-only|--gufo [--deep]] [--json] [--runs N]'
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	-h | --help)
-		printf 'Usage: benchmark-models-all [--llama-only|--ollama-only] [--json] [--runs N]\n'
+		printf '%s\n' "${usage}"
 		exit 0
 		;;
-	--llama-only | --ollama-only | --json)
+	--llama-only | --ollama-only | --json | --deep)
+		flags+=("$1")
+		shift
+		;;
+	--gufo)
+		read -r -a suite_models <<<"${BENCHMARK_MODELS_GUFO_SUITE:-}"
 		flags+=("$1")
 		shift
 		;;
@@ -27,7 +33,7 @@ while [[ $# -gt 0 ]]; do
 		;;
 	*)
 		printf 'Error: unknown option: %s\n' "$1" >&2
-		printf 'Usage: benchmark-models-all [--llama-only|--ollama-only] [--json] [--runs N]\n' >&2
+		printf '%s\n' "${usage}" >&2
 		exit 1
 		;;
 	esac
@@ -39,4 +45,4 @@ if [[ ${#suite_models[@]} -eq 0 ]]; then
 fi
 
 exec python3 "${BENCHMARK_COMPARISON_SCRIPT:-$(dirname "${BASH_SOURCE[0]}")/focused.py}" \
-	"${flags[@]}" --runs "${runs}" "${suite_models[@]}"
+	"${flags[@]}" ${runs:+--runs "${runs}"} "${suite_models[@]}"
