@@ -1118,6 +1118,7 @@ task = "deny"
             + """ {
             pkgs = { inherit lib; cg-mcp-proxy = "/proxy"; nodejs = "/node"; };
             config.noughty.host.tags = [ "cg" ];
+            config.xdg.configHome = "/fixture/.config";
           };
         in {
           servers = definitions.opencodeServers;
