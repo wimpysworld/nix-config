@@ -35,14 +35,14 @@
 }:
 let
   pname = "defold";
-  version = "1.14.1";
+  version = "1.14.2";
 
   defold = stdenv.mkDerivation {
     inherit pname version;
 
     src = fetchurl {
       url = "https://github.com/defold/defold/releases/download/${version}/Defold-x86_64-linux.tar.gz";
-      hash = "sha256-UAEoJMDd3Tbku0YdhnAXgMOIgfT5Jrl5R2ihd1aD3wI=";
+      hash = "sha256-WvId8rKxBg9J/Aqz00XYtuevRbpgSJxril/pXCObTxs=";
     };
 
     dontBuild = true;

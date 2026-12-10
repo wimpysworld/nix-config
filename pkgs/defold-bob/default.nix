@@ -10,11 +10,11 @@
 }:
 stdenv.mkDerivation rec {
   pname = "defold-bob";
-  version = "1.14.1";
+  version = "1.14.2";
 
   src = fetchurl {
     url = "https://github.com/defold/defold/releases/download/${version}/bob.jar";
-    hash = "sha256-9H4NIf7oTDwfVq3+X+scMo+D355P4m8mFqU5K5txC0U=";
+    hash = "sha256-NTftLCUW0r7n4vQoegFjd1u4X2AKygQY4Gnb82zcm1M=";
   };
 
   nativeBuildInputs = [ makeWrapper ];
