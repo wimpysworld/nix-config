@@ -39,7 +39,6 @@ let
   sshPrivateKeys = {
     ssh_key = "id_rsa";
     ssh_key_martin = "id_ed25519_martin";
-    ssh_semaphore_key = "id_rsa_semaphore";
   }
   // lib.genAttrs (map (baseName: "id_ed25519_sk_${baseName}") ed25519SkKeyIdentifiers) (name: name);
 in
@@ -118,10 +117,6 @@ lib.mkIf (noughtyLib.isUser [ "martin" ]) {
       sopsFile = keysSopsFile;
       path = "${config.home.homeDirectory}/.ssh/id_ed25519_martin.pub";
       mode = "0644";
-    };
-    ssh_semaphore_pub = {
-      sopsFile = keysSopsFile;
-      path = "${config.home.homeDirectory}/.ssh/id_rsa_semaphore.pub";
     };
   };
 }
