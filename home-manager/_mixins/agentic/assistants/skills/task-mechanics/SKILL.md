@@ -54,4 +54,4 @@ Each reference has one section per role, in this order, plus an `Identity and lo
 
 ## Commands that stay Linear-only
 
-`triage-tasks`, `work-order-create`, `work-order-plan`, `work-order-next`, `work-order-update`, and `weekly-update` depend on cycles, documents, status updates, or the Triage queue. GitHub Projects has no equivalent, so they accept Linear input only and say so.
+`triage-tasks` depends on the Triage queue. GitHub Projects has no equivalent, so it accepts Linear input only and says so.

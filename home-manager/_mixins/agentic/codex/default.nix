@@ -433,12 +433,8 @@ let
     let
       sharedSkillNames = builtins.attrNames assistantCompose.skillDirs;
       commandSkillNames = builtins.attrNames assistantCompose.commandDirs;
-      chainguardSkillNames = [
-        "draft-self-review"
-        "gather-review-data"
-        "review-open-source-attestation"
-        "self-review"
-      ];
+      workAgents = import ../assistants/work-agents.nix { inherit lib; };
+      chainguardSkillNames = workAgents.commands ++ workAgents.skills;
     in
     lib.sort (a: b: a < b) (lib.unique (sharedSkillNames ++ commandSkillNames ++ chainguardSkillNames));
 

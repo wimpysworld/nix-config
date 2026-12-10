@@ -87,10 +87,6 @@ let
     "update-command"
     "update-skill"
     "update-task"
-    "work-order-create"
-    "work-order-next"
-    "work-order-plan"
-    "work-order-update"
   ];
 
   publicSkills = [
@@ -114,7 +110,6 @@ let
     "sizing"
     "task-description"
     "task-mechanics"
-    "work-order-format"
     "write-agents-md"
     "write-assistant"
     "write-command"
@@ -915,13 +910,10 @@ let
         "make-pr"
         "post-comment"
         "reflect"
-        "weekly-update"
-        "wtb"
       ];
       skills = [
         "gws-*"
         "herdr"
-        "slack"
         "zk"
       ];
       integrations = [

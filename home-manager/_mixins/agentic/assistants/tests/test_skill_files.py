@@ -92,6 +92,7 @@ class SkillFileTests(unittest.TestCase):
                 "compose.nix",
                 "metadata.nix",
                 "owned-deployment.nix",
+                "work-agents.nix",
             ):
                 Path(directory, name).write_text((ASSISTANTS / name).read_text())
             for name, content in files.items():
@@ -109,7 +110,7 @@ class SkillFileTests(unittest.TestCase):
               module = import {directory}/default.nix {{
                 inherit lib;
                 pkgs = pkgs // {{ writeText = name: text: text; }};
-                noughtyLib = {{ userHasTag = _: true; isUser = _: false; }};
+                noughtyLib = {{ userHasTag = _: true; hostHasTag = _: true; isUser = _: false; }};
                 config = {{
                   home.homeDirectory = "/fixture";
                   home.preferXdgDirectories = false;
@@ -611,6 +612,7 @@ allow_implicit_invocation = false
                 "compose.nix",
                 "metadata.nix",
                 "owned-deployment.nix",
+                "work-agents.nix",
             ):
                 Path(directory, name).write_text((ASSISTANTS / name).read_text())
             for name, content in files.items():
@@ -709,7 +711,7 @@ allow_implicit_invocation = false
                 text=True,
             )
             self.assertNotEqual(collision.returncode, 0)
-            self.assertIn("chainguard-command: draft-self-review", collision.stderr)
+            self.assertIn("work-command: draft-self-review", collision.stderr)
             for child in collision_dir.iterdir():
                 child.unlink()
             collision_dir.rmdir()

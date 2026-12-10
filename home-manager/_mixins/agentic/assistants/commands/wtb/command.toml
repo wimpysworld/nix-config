@@ -1,6 +1,0 @@
-[common]
-description = "Want to Buy 🪿"
-argument-hint = "[pr-url] [#channel]"
-
-[compose]
-caller-context = true

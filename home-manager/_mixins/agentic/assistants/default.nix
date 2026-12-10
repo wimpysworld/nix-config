@@ -807,12 +807,7 @@ let
       inherit (entry) name;
       source = "skill: ${entry.name}";
     }) secretSkillList
-    ++ [
-      {
-        name = "self-review";
-        source = "chainguard-skill: self-review";
-      }
-    ]
+    ++ chainguardSkillSources
     ++ map (cmdName: {
       name = cmdName;
       source = "command: ${cmdName}";
@@ -970,15 +965,13 @@ let
   # skills are absent from `skillContents`, so they are listed separately;
   # without them a command could silently overwrite a secret skill's directory.
   chainguardAgentsDir = "${config.home.homeDirectory}/Chainguard/.agents";
-  chainguardCommands = [
-    "draft-self-review"
-    "gather-review-data"
-    "review-open-source-attestation"
-  ];
-  chainguardSkillFiles = [
-    "skills/self-review/SKILL.md"
-    "skills/self-review/references/cycle-mechanics.md"
-  ];
+  workAgents = import ./work-agents.nix { inherit lib; };
+  chainguardCommands = workAgents.commands;
+  chainguardSkillFiles = workAgents.skillFiles;
+  chainguardSkillSources = map (name: {
+    inherit name;
+    source = "work-skill: ${name}";
+  }) workAgents.skills;
 
   codexCommandSources =
     lib.mapAttrsToList (name: _: {
@@ -989,15 +982,10 @@ let
       inherit (entry) name;
       source = "skill: ${entry.name}";
     }) secretSkillList
-    ++ [
-      {
-        name = "self-review";
-        source = "chainguard-skill: self-review";
-      }
-    ]
+    ++ chainguardSkillSources
     ++ map (name: {
       inherit name;
-      source = "chainguard-command: ${name}";
+      source = "work-command: ${name}";
     }) chainguardCommands
     ++ compose.commandSources;
   codexCommandCollisionCheck = compose.assertNoCommandCollisions {
@@ -1018,12 +1006,7 @@ let
       inherit (entry) name;
       source = "skill: ${entry.name}";
     }) secretSkillList
-    ++ [
-      {
-        name = "self-review";
-        source = "chainguard-skill: self-review";
-      }
-    ]
+    ++ chainguardSkillSources
     ++ compose.commandSources;
   opencodeCommandSkillCollisionCheck = compose.assertNoCommandCollisions {
     context = "OpenCode skills (~/.config/opencode/skills/)";
@@ -1065,15 +1048,10 @@ let
       inherit (entry) name;
       source = "skill: ${entry.name}";
     }) secretSkillList
-    ++ [
-      {
-        name = "self-review";
-        source = "chainguard-skill: self-review";
-      }
-    ]
+    ++ chainguardSkillSources
     ++ map (name: {
       inherit name;
-      source = "chainguard-command: ${name}";
+      source = "work-command: ${name}";
     }) chainguardCommands
     ++ compose.commandSources;
   antigravityCommandCollisionCheck = compose.assertNoCommandCollisions {
@@ -1242,14 +1220,17 @@ let
       relPath: optionalFile "${codexDir}/${relPath}" "${chainguardAgentsDir}/${relPath}"
     ) chainguardSkillFiles;
 
+  # The work entries exist only on hosts with the `cg` tag, so no other host
+  # creates paths for them or checks their destinations.
+  isWorkHost = noughtyLib.hostHasTag "cg";
   ownedFiles =
     lib.optionals config.programs.codex.enable (
-      codexOwnedFiles ++ codexSecretOwnedFiles ++ chainguardCodexOwnedFiles
+      codexOwnedFiles ++ codexSecretOwnedFiles ++ lib.optionals isWorkHost chainguardCodexOwnedFiles
     )
     ++ lib.optionals antigravityEnabled antigravityOwnedFiles
     ++ lib.optionals moltisEnabled moltisOwnedFiles
     ++ secretOwnedFiles
-    ++ chainguardClientOwnedFiles;
+    ++ lib.optionals isWorkHost chainguardClientOwnedFiles;
   ownedDeployment = import ./owned-deployment.nix {
     inherit
       config

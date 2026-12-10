@@ -27,7 +27,6 @@ Claude Code, OpenCode, Pi, and Antigravity use `/name`. Codex uses manual-only `
 | [create-project](./create-project/command.toml) | Create Project 🗂️ | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |
 | [create-skill](./create-skill/command.toml) | Create Skill 🧩 | rosey | public | Task worker: rosey | Native subagent: rosey | spawn_agent: rosey | Agent worker: rosey | invoke_subagent: rosey |
 | [create-task](./create-task/command.toml) | Create Task 📝 | penfold | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
-| [daily-update](./daily-update/command.toml) | Draft and post the daily Slack update 🗓️ | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |
 | [design-presentation](./design-presentation/command.toml) | Design and export a Marp presentation | morph | public | Task worker: morph | Native subagent: morph | spawn_agent: morph | Agent worker: morph | invoke_subagent: morph |
 | [draft-blog-post](./draft-blog-post/command.toml) | Draft Blog Post ✍️ | casper | public | Task worker: casper | Native subagent: casper | spawn_agent: casper | Agent worker: casper | invoke_subagent: casper |
 | [draft-code-review](./draft-code-review/command.toml) | Draft Code Review ✍️ | donatello | public | Task worker: donatello | Native subagent: donatello | spawn_agent: donatello | Agent worker: donatello | invoke_subagent: donatello |
@@ -72,12 +71,6 @@ Claude Code, OpenCode, Pi, and Antigravity use `/name`. Codex uses manual-only `
 | [update-command](./update-command/command.toml) | Update Slash Command ⚡ | rosey | public | Task worker: rosey | Native subagent: rosey | spawn_agent: rosey | Agent worker: rosey | invoke_subagent: rosey |
 | [update-skill](./update-skill/command.toml) | Update Skill ⚡ | rosey | public | Task worker: rosey | Native subagent: rosey | spawn_agent: rosey | Agent worker: rosey | invoke_subagent: rosey |
 | [update-task](./update-task/command.toml) | Update Task ✏️ | penfold | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
-| [weekly-update](./weekly-update/command.toml) | Weekly Update 📣 | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |
-| [work-order-create](./work-order-create/command.toml) | Create Work Order 📋 | Unset | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
-| [work-order-next](./work-order-next/command.toml) | Find Next Work 👉 | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |
-| [work-order-plan](./work-order-plan/command.toml) | Plan Work Order 📐 | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |
-| [work-order-update](./work-order-update/command.toml) | Update Work Order ✏️ | penfold | public | Task worker: penfold | Native subagent: penfold | spawn_agent: penfold | Agent worker: penfold | invoke_subagent: penfold |
-| [wtb](./wtb/command.toml) | Want to Buy 🪿 | Unset | public | Caller context | Caller context, subagent: false | Caller context | Caller context | Caller context |
 
 ## Client metadata differences
 
@@ -175,11 +168,6 @@ Only description overrides and nonempty argument hints are shown. When any clien
 | [create-task](./create-task/command.toml) | codex | Same as common | Unset |
 | [create-task](./create-task/command.toml) | pi | Same as common | &lt;project\|path&gt; |
 | [create-task](./create-task/command.toml) | antigravity | Same as common | Unset |
-| [daily-update](./daily-update/command.toml) | claude | Same as common | [slack-url] [period] |
-| [daily-update](./daily-update/command.toml) | opencode | Same as common | [slack-url] [period] |
-| [daily-update](./daily-update/command.toml) | codex | Same as common | Unset |
-| [daily-update](./daily-update/command.toml) | pi | Same as common | [slack-url] [period] |
-| [daily-update](./daily-update/command.toml) | antigravity | Same as common | Unset |
 | [design-presentation](./design-presentation/command.toml) | claude | Same as common | [brief\|deck] |
 | [design-presentation](./design-presentation/command.toml) | opencode | Same as common | [brief\|deck] |
 | [design-presentation](./design-presentation/command.toml) | codex | Same as common | Unset |
@@ -330,30 +318,5 @@ Only description overrides and nonempty argument hints are shown. When any clien
 | [update-task](./update-task/command.toml) | codex | Same as common | Unset |
 | [update-task](./update-task/command.toml) | pi | Same as common | &lt;issue\|path&gt; |
 | [update-task](./update-task/command.toml) | antigravity | Same as common | Unset |
-| [weekly-update](./weekly-update/command.toml) | claude | Same as common | &lt;slack-channel&gt; |
-| [weekly-update](./weekly-update/command.toml) | opencode | Same as common | &lt;slack-channel&gt; |
-| [weekly-update](./weekly-update/command.toml) | codex | Same as common | Unset |
-| [weekly-update](./weekly-update/command.toml) | pi | Same as common | &lt;slack-channel&gt; |
-| [weekly-update](./weekly-update/command.toml) | antigravity | Same as common | Unset |
-| [work-order-create](./work-order-create/command.toml) | claude | Same as common | &lt;cycle&gt; [team] |
-| [work-order-create](./work-order-create/command.toml) | opencode | Same as common | &lt;cycle&gt; [team] |
-| [work-order-create](./work-order-create/command.toml) | codex | Same as common | Unset |
-| [work-order-create](./work-order-create/command.toml) | pi | Same as common | &lt;cycle&gt; [team] |
-| [work-order-create](./work-order-create/command.toml) | antigravity | Same as common | Unset |
-| [work-order-plan](./work-order-plan/command.toml) | claude | Same as common | &lt;projects...&gt; [theme] |
-| [work-order-plan](./work-order-plan/command.toml) | opencode | Same as common | &lt;projects...&gt; [theme] |
-| [work-order-plan](./work-order-plan/command.toml) | codex | Same as common | Unset |
-| [work-order-plan](./work-order-plan/command.toml) | pi | Same as common | &lt;projects...&gt; [theme] |
-| [work-order-plan](./work-order-plan/command.toml) | antigravity | Same as common | Unset |
-| [work-order-update](./work-order-update/command.toml) | claude | Same as common | &lt;instructions&gt; |
-| [work-order-update](./work-order-update/command.toml) | opencode | Same as common | &lt;instructions&gt; |
-| [work-order-update](./work-order-update/command.toml) | codex | Same as common | Unset |
-| [work-order-update](./work-order-update/command.toml) | pi | Same as common | &lt;instructions&gt; |
-| [work-order-update](./work-order-update/command.toml) | antigravity | Same as common | Unset |
-| [wtb](./wtb/command.toml) | claude | Same as common | [pr-url] [#channel] |
-| [wtb](./wtb/command.toml) | opencode | Same as common | [pr-url] [#channel] |
-| [wtb](./wtb/command.toml) | codex | Same as common | Unset |
-| [wtb](./wtb/command.toml) | pi | Same as common | [pr-url] [#channel] |
-| [wtb](./wtb/command.toml) | antigravity | Same as common | Unset |
 
 See the [agent catalogue](../agents/README.md) for agent model defaults and projected client controls.
