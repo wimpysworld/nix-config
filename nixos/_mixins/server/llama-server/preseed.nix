@@ -14,6 +14,7 @@ let
     acceleration = host.gpu.compute.acceleration or null;
     inherit cacheRoot;
     hostVramGiB = host.gpu.compute.vram or 0;
+    strixHalo = noughtyLib.hostHasTag "strix-halo";
   };
 
   preseedModelsJson = pkgs.writeText "llama-models-preseed.json" (
