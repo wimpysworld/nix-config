@@ -19,10 +19,10 @@ lib.mkIf (noughtyLib.isUser [ "martin" ]) {
 
   programs = {
     git = {
-      # Work repositories are clones nested under ~/Chainguard and are signed
-      # with Sigstore rather than the personal SSH key. The `gitdir:` condition
-      # matches one path component before `**`, so it captures the nested
-      # clones at any depth and skips the ~/Chainguard/.git of cg-env itself.
+      # Work repositories are nested clones and are signed with Sigstore
+      # rather than the personal SSH key. The `gitdir:` condition matches one
+      # path component before `**`, so it captures the nested clones at any
+      # depth and skips a repository at the top of the work directory.
       includes = [
         {
           condition = "gitdir:~/Chainguard/*/";
@@ -35,11 +35,15 @@ lib.mkIf (noughtyLib.isUser [ "martin" ]) {
               x509.program = "gitsign";
             };
             tag.gpgsign = true;
-            user = {
-              email = "martin.wimpress@chainguard.dev";
-              name = "Martin Wimpress";
-            };
+            user.name = "Martin Wimpress";
           };
+        }
+        # The work email lives in the private repository at the root of the
+        # work directory. Git skips a missing include file, so a host without
+        # that repository keeps the personal email.
+        {
+          condition = "gitdir:~/Chainguard/*/";
+          path = "${config.home.homeDirectory}/Chainguard/.gitconfig";
         }
       ];
       settings = {
