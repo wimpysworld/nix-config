@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -107,6 +108,41 @@ let
     ''
   ) backends;
 
+  # Gufo runs the weights and drafters that the llama-server preseed carries for
+  # Strix Halo hosts. A model joins the Gufo suite when it has a DFlash2 drafter.
+  gufoDownloads =
+    (mkRuntime {
+      inherit hostVramGiB;
+      strixHalo = true;
+    }).selectedModelDownloads;
+  gufoFiles = builtins.listToAttrs (
+    map (
+      download:
+      lib.nameValuePair download.publicName {
+        inherit (download)
+          downloadPaths
+          hfRepo
+          primaryPath
+          revision
+          ;
+        snapshot = "hub/models--${lib.replaceStrings [ "/" ] [ "--" ] download.hfRepo}/snapshots/${
+          if download.revision == null then "*" else download.revision
+        }/${download.primaryPath}";
+        projectorPath = lib.findFirst (
+          path: lib.hasPrefix "mmproj" (builtins.baseNameOf path)
+        ) null download.downloadPaths;
+      }
+    ) gufoDownloads
+  );
+  gufoSuite = map (lib.removeSuffix "-dflash2") (
+    lib.filter (lib.hasSuffix "-dflash2") (map (download: download.publicName) gufoDownloads)
+  );
+  gufoEnv = lib.optionalString isStrixHalo ''
+    export BENCHMARK_MODELS_GUFO=${lib.escapeShellArg "${inputs.gufo.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/gufo"}
+    export BENCHMARK_MODELS_GUFO_FILES=${lib.escapeShellArg (builtins.toJSON gufoFiles)}
+    export BENCHMARK_MODELS_GUFO_SUITE=${lib.escapeShellArg (lib.concatStringsSep " " gufoSuite)}
+  '';
+
   benchmarkEnv = ''
     BENCHMARK_COMPARISON_SCRIPT=${./focused.py}
     export BENCHMARK_MODELS_BACKENDS=${lib.escapeShellArg (lib.concatStringsSep " " backends)}
@@ -114,7 +150,8 @@ let
     export BENCHMARK_MODELS_PROFILES=${lib.escapeShellArg (builtins.toJSON profiles)}
     export BENCHMARK_MODELS_SUITE=${lib.escapeShellArg (lib.concatStringsSep " " suiteModelNames)}
   ''
-  + backendEnv;
+  + backendEnv
+  + gufoEnv;
 
   shellApplication = pkgs.writeShellApplication {
     inherit name;

@@ -1,4 +1,5 @@
 # The benchmark-models build runs these unit tests through default.nix postCheck.
+import contextlib
 import importlib.util
 import os
 import sys
@@ -340,29 +341,30 @@ class FocusedBenchmarkTests(unittest.TestCase):
         self.assertEqual(peaks2, {"nvidia0/vram_used": 8192 * mib})
         self.assertEqual(mod.peak_vram_bytes(peaks2), 8192 * mib)
 
-    def test_llama_case_matrix_sweeps_mtp_for_supported_backends_and_models(self):
+    def test_mode_selection_never_gives_mtp_to_a_model_without_it(self):
         mod = load_focused()
-        for draft_tokens in (2, 3):
-            self.assertEqual(mod.mtp_widths_for_backend("vulkan", draft_tokens), (0, 2, 3, 4))
-            self.assertEqual(mod.mtp_widths_for_backend("cuda", draft_tokens), (0, 2, 3, 4, 5, 6))
-            self.assertEqual(mod.mtp_widths_for_backend("rocm", draft_tokens), (0, 2, 3))
-            cases = mod.llama_case_matrix(["vulkan", "rocm"], draft_tokens)
-            vulkan_widths = [w for b, w in cases if b == "vulkan"]
-            rocm_widths = [w for b, w in cases if b == "rocm"]
-            self.assertEqual(vulkan_widths, [0, 2, 3, 4])
-            self.assertEqual(rocm_widths, [0, 2, 3])
+        # Qwen3.8 27B carries MTP tensors for llama.cpp, but Gufo has no mtp mode for it.
+        self.assertNotIn("mtp", mod.gufo_modes("qwen3.8-27b", True))
+        self.assertNotIn("mtp", mod.gufo_modes("inkling-2-mini", True))
+        self.assertIn("mtp", mod.gufo_modes("qwen4-35b-a3b", True))
+        self.assertNotIn("dflash2", mod.gufo_modes("qwen4-35b-a3b", False))
+        self.assertEqual(mod.llama_case_matrix(["vulkan", "rocm"], None), [("vulkan", 0), ("rocm", 0)])
+        # A model with no llama.cpp production configuration runs on Gufo only.
+        groups = mod.sweep_groups(mod.gufo_modes("inkling-2-mini", True), None, (1, 2))
+        self.assertEqual({g["engine"] for g in groups}, {"gufo"})
 
-        cuda_cases = mod.llama_case_matrix(["vulkan", "cuda"], 3)
-        self.assertEqual([w for b, w in cuda_cases if b == "vulkan"], [0, 2, 3, 4])
-        self.assertEqual([w for b, w in cuda_cases if b == "cuda"], [0, 2, 3, 4, 5, 6])
+    def test_budget_cut_skips_remaining_cells(self):
+        mod = load_focused()
+        clock = [0.0]
 
-        # Models with MTP tensors sweep MTP even when production leaves mtpDraftTokens unset.
-        utility_cases = mod.llama_case_matrix(["vulkan", "cuda"], None, supports_mtp=True)
-        self.assertEqual([w for b, w in utility_cases if b == "vulkan"], [0, 2, 3, 4])
-        self.assertEqual([w for b, w in utility_cases if b == "cuda"], [0, 2, 3, 4, 5, 6])
+        def run_cell(server, cell):
+            clock[0] += 100
+            return {"status": "ok"}
 
-        non_mtp = mod.llama_case_matrix(["vulkan", "rocm"], None)
-        self.assertEqual(non_mtp, [("vulkan", 0), ("rocm", 0)])
+        groups = mod.sweep_groups(("off", "mtp"), 2, (1, 2))
+        results = mod.run_plan(groups, (0, 16384), lambda group: contextlib.nullcontext(), run_cell, lambda: clock[0] >= 250)
+        self.assertEqual(len(results), len(groups) * 2)
+        self.assertEqual([r["status"] for r in results], ["ok"] * 3 + ["skipped"] * (len(results) - 3))
 
     def test_format_summary_table_and_deltas(self):
         mod = load_focused()
