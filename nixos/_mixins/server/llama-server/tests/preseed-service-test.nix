@@ -1,6 +1,6 @@
-{ ... }:
+# Gate: the flake check checks.x86_64-linux.llama-server-preseed-service runs this test.
+{ flake }:
 let
-  flake = builtins.getFlake (toString ../../../../../.);
   inherit (flake.inputs) nixpkgs;
 
   evalFor =

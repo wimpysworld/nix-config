@@ -119,6 +119,14 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
           includeHostConfigurations = system == "x86_64-linux";
+          llamaServer = ./nixos/_mixins/server/llama-server;
+          # Building the check forces the test's assertions.
+          mkEvalCheck =
+            name: result:
+            pkgs.runCommand name { } (
+              assert result;
+              "touch $out"
+            );
         in
         nixpkgs.lib.optionalAttrs includeHostConfigurations {
           # The module test evaluates its assertions while forcing the
@@ -128,6 +136,40 @@
             homeFlake = self;
             inherit (nixpkgs) lib;
           };
+          llama-server-model-downloads = mkEvalCheck "llama-server-model-downloads" (
+            import (llamaServer + "/tests/model-downloads-test.nix") { inherit (nixpkgs) lib; }
+          );
+          llama-server-model-policy = mkEvalCheck "llama-server-model-policy" (
+            import (llamaServer + "/tests/model-policy-test.nix") { inherit (nixpkgs) lib; }
+          );
+          llama-server-preseed-integration = mkEvalCheck "llama-server-preseed-integration" (
+            import (llamaServer + "/tests/preseed-integration-test.nix") { inherit (nixpkgs) lib; }
+          );
+          llama-server-preseed-module = mkEvalCheck "llama-server-preseed-module" (
+            import (llamaServer + "/tests/preseed-module-test.nix") { inherit (nixpkgs) lib; }
+          );
+          llama-server-preseed-service = mkEvalCheck "llama-server-preseed-service" (
+            import (llamaServer + "/tests/preseed-service-test.nix") { flake = self; }
+          );
+          llama-server-swap-service = mkEvalCheck "llama-server-swap-service" (
+            import (llamaServer + "/tests/swap-service-test.nix") {
+              flake = self;
+              inherit (nixpkgs) lib;
+            }
+          );
+          llama-server-preseed-models =
+            pkgs.runCommand "llama-server-preseed-models"
+              {
+                nativeBuildInputs = with pkgs; [
+                  findutils
+                  gnugrep
+                  jq
+                ];
+              }
+              ''
+                bash ${llamaServer}/tests/preseed-models-test.sh
+                touch "$out"
+              '';
           librechat-code-sandbox-vm = import ./nixos/_mixins/server/librechat/tests/sandbox-vm-test.nix {
             inherit pkgs;
           };
