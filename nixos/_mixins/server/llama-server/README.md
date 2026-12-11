@@ -136,7 +136,7 @@ The default `--gufo` profile ran Gufo at `e771d31` against the production `llama
 - Gufo generates 2.2x faster than `llama.cpp` on `qwen4-35b-a3b` and 1.9x faster on `qwen3.8-27b`, and processes prompts 3.3x and 1.5x faster.
 - `qwen4-35b-a3b` uses `mtp`: it ties `dflash2` at depth 0 and holds 162.6 against 142.2 tok/s at 16K, with a smaller spread.
 - A second session cuts per-request generation by about 45% (`qwen4-35b-a3b` `mtp`: 92.8 tok/s), so production keeps one session, as `llama.cpp` did.
-- Each chosen mode passed the tool-call gate 3/3, and each model reached `/ready` at its production context in 5 to 7 s.
+- Each chosen mode passed the tool-call gate 3/3. The benchmark ran Gufo at a 20,480-token context, and a separate start check confirmed that each model reached `/ready` at its production context in 5 to 7 s.
 - The repetitive code-like prompt text can raise draft acceptance above real agent traffic.
 - The run took 1,197 s. `qwen3.8-27b` passed its 600 s budget, so its last three two-session `gufo` cells were skipped.
 
