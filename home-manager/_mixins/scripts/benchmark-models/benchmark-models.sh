@@ -185,6 +185,11 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
+if [[ ${GUFO} -eq 0 && " ${FOCUSED_FLAGS[*]} " == *' --deep '* ]]; then
+	printf 'Error: --deep requires --gufo\n' >&2
+	exit 1
+fi
+
 if [[ $# -eq 0 ]]; then
 	usage
 	exit 0
