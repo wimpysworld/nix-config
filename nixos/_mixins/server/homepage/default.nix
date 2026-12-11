@@ -427,7 +427,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           ++ (map (node: {
             "llama-swap (${node})" = {
               icon = "ollama.svg";
-              href = "http://${node}.${tailNet}:8080";
+              href = "https://${node}.${tailNet}:18080";
               description = "LLM inference router on ${node}";
               siteMonitor = "http://${node}.${tailNet}:8080/health";
               widget =
@@ -893,7 +893,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               {
                 "Flood / Transmission (skrye)" = {
                   icon = "flood.svg";
-                  href = "http://skrye.${tailNet}:9091";
+                  href = "https://skrye.${tailNet}:19091";
                   description = "Flood web UI for Transmission on skrye";
                   ping = "skrye.${tailNet}";
                   widget = {

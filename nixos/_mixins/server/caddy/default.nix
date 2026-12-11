@@ -12,6 +12,8 @@ let
   hasReframe = noughtyLib.hostHasTag "reframe";
   # Home Manager runs Moltis on hosts with this tag, bound to loopback.
   hasMoltis = noughtyLib.hostHasTag "moltis";
+  # llama-swap offers its web UI over HTTPS on the tailnet name.
+  isInference = noughtyLib.hostHasTag "inference";
   # Home Manager runs Syncthing only on hosts listed here, so Caddy proxies its
   # web UI only on those hosts.
   syncDefs = import ../../../../home-manager/_mixins/filesync/syncthing-devices.nix;
@@ -45,10 +47,10 @@ let
       file_server
     }
   '';
-  # Enable Caddy for tailnet routes (Syncthing, ReFrame, or Moltis) or for a
-  # public web service.
+  # Enable Caddy for tailnet routes (Syncthing, ReFrame, Moltis, or llama-swap)
+  # or for a public web service.
   useCaddy =
-    (config.services.tailscale.enable && (isSyncthingHost || hasReframe || hasMoltis))
+    (config.services.tailscale.enable && (isSyncthingHost || hasReframe || hasMoltis || isInference))
     || noughtyLib.hostHasAnyTag [
       "gotosocial"
       "matrix"
