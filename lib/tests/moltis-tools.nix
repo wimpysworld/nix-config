@@ -342,7 +342,8 @@ let
       !local
       ||
         settings.providers.custom-llama-swap.models == [ c.agentic.moltis.localModel ]
-        && settings.providers.offered == [ "custom-llama-swap" ];
+        && settings.providers.offered == [ "custom-llama-swap" ]
+        && !settings.providers.openai-codex.enabled;
     assert
       !darwin
       ||
