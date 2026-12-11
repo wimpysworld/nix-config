@@ -56,24 +56,22 @@ declare -a SUITE_MODELS=()
 read -r -a SUITE_MODELS <<<"${BENCHMARK_MODELS_SUITE:-}"
 declare -a GUFO_MODELS=()
 read -r -a GUFO_MODELS <<<"${BENCHMARK_MODELS_GUFO_SUITE:-}"
-GUFO=0
 
 usage() {
 	cat <<'EOF'
 Usage: benchmark-models [--llama-only|--ollama-only] [--json] MODEL [runs]
-       benchmark-models --gufo [--deep] [--json] MODEL [runs]
        benchmark-models --purge
-       benchmark-models-all [--llama-only|--ollama-only|--gufo [--deep]] [--json] [--runs N]
+       benchmark-models-all [--llama-only|--ollama-only] [--json] [--runs N]
 
 benchmark-models-all tests every generation model from tiers up to the host's
 VRAM tier (at the highest fitting quantisation) across packaged llama-server
 and Ollama backends using the preseeded llama-swap GGUF cache. It saves JSONL
 logs and prints a comparison table (pass --json for raw JSON lines).
 
---gufo (Strix Halo hosts) sweeps Gufo speculative modes, sessions and history
-depths against the production llama.cpp configuration, within a 10-minute
-budget per model, then checks native tool calls on the fastest Gufo mode.
---deep widens the sweep to 4 sessions and depth 65536 with no budget.
+On Strix Halo hosts, benchmark-models-all and a Gufo model run the Gufo suite
+instead: each Gufo speculative mode at one session on a 32768-token history,
+then native tool calls on the fastest mode. --llama-only and --ollama-only do
+not apply to the Gufo suite.
 
 --purge removes the benchmark cache and results, not the server model cache.
 
@@ -100,6 +98,11 @@ list_supported_models() {
 	for model in "${SUITE_MODELS[@]}"; do
 		printf '  - %s\n' "${model}"
 	done
+	for model in "${GUFO_MODELS[@]}"; do
+		if [[ " ${SUITE_MODELS[*]} " != *" ${model} "* ]]; then
+			printf '  - %s\n' "${model}"
+		fi
+	done
 	while IFS='|' read -r model _; do
 		model="$(trim_whitespace "${model}")"
 		printf '  - %s\n' "${model}"
@@ -109,12 +112,7 @@ list_supported_models() {
 is_suite_model() {
 	local requested_model="$1"
 	local suite_model
-	local -a models=("${SUITE_MODELS[@]}")
-
-	if [[ ${GUFO} -eq 1 ]]; then
-		models=("${GUFO_MODELS[@]}")
-	fi
-	for suite_model in "${models[@]}"; do
+	for suite_model in "${SUITE_MODELS[@]}" "${GUFO_MODELS[@]}"; do
 		if [[ "${suite_model}" == "${requested_model}" ]]; then
 			return 0
 		fi
@@ -166,12 +164,7 @@ while [[ $# -gt 0 ]]; do
 		usage
 		exit 0
 		;;
-	--llama-only | --ollama-only | --json | --deep)
-		FOCUSED_FLAGS+=("$1")
-		shift
-		;;
-	--gufo)
-		GUFO=1
+	--llama-only | --ollama-only | --json)
 		FOCUSED_FLAGS+=("$1")
 		shift
 		;;
@@ -184,11 +177,6 @@ while [[ $# -gt 0 ]]; do
 		;;
 	esac
 done
-
-if [[ ${GUFO} -eq 0 && " ${FOCUSED_FLAGS[*]} " == *' --deep '* ]]; then
-	printf 'Error: --deep requires --gufo\n' >&2
-	exit 1
-fi
 
 if [[ $# -eq 0 ]]; then
 	usage
@@ -211,11 +199,6 @@ if is_suite_model "${MODEL}"; then
 	exec python3 "${BENCHMARK_COMPARISON_SCRIPT:-$(dirname "${BASH_SOURCE[0]}")/focused.py}" \
 		"${FOCUSED_FLAGS[@]}" ${RUNS:+--runs "${RUNS}"} "${MODEL}"
 fi
-if [[ ${GUFO} -eq 1 ]]; then
-	printf 'Error: %s has no Gufo configuration on this host.\n' "${MODEL}" >&2
-	exit 1
-fi
-
 case "${MODEL}" in
 qwen3-embedding-0.6b) OLLAMA_MODEL='qwen3-embedding:0.6b' ;;
 esac

@@ -1,5 +1,4 @@
 # The benchmark-models build runs these unit tests through default.nix postCheck.
-import contextlib
 import importlib.util
 import os
 import sys
@@ -344,27 +343,10 @@ class FocusedBenchmarkTests(unittest.TestCase):
     def test_mode_selection_never_gives_mtp_to_a_model_without_it(self):
         mod = load_focused()
         # Qwen3.8 27B carries MTP tensors for llama.cpp, but Gufo has no mtp mode for it.
-        self.assertNotIn("mtp", mod.gufo_modes("qwen3.8-27b", True))
-        self.assertNotIn("mtp", mod.gufo_modes("inkling-2-mini", True))
-        self.assertIn("mtp", mod.gufo_modes("qwen4-35b-a3b", True))
-        self.assertNotIn("dflash2", mod.gufo_modes("qwen4-35b-a3b", False))
+        self.assertNotIn("mtp", mod.gufo_modes("qwen3.8-27b"))
+        self.assertNotIn("mtp", mod.gufo_modes("inkling-2-mini"))
+        self.assertIn("mtp", mod.gufo_modes("qwen4-35b-a3b"))
         self.assertEqual(mod.llama_case_matrix(["vulkan", "rocm"], None), [("vulkan", 0), ("rocm", 0)])
-        # A model with no llama.cpp production configuration runs on Gufo only.
-        groups = mod.sweep_groups(mod.gufo_modes("inkling-2-mini", True), None, (1, 2))
-        self.assertEqual({g["engine"] for g in groups}, {"gufo"})
-
-    def test_budget_cut_skips_remaining_cells(self):
-        mod = load_focused()
-        clock = [0.0]
-
-        def run_cell(server, cell):
-            clock[0] += 100
-            return {"status": "ok"}
-
-        groups = mod.sweep_groups(("off", "mtp"), 2, (1, 2))
-        results = mod.run_plan(groups, (0, 16384), lambda group: contextlib.nullcontext(), run_cell, lambda: clock[0] >= 250)
-        self.assertEqual(len(results), len(groups) * 2)
-        self.assertEqual([r["status"] for r in results], ["ok"] * 3 + ["skipped"] * (len(results) - 3))
 
     def test_format_summary_table_and_deltas(self):
         mod = load_focused()
