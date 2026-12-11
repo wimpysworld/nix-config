@@ -1642,10 +1642,11 @@ def run_gufo_suite(args: argparse.Namespace, profiles: dict[str, dict[str, objec
         )
         gate = run_tool_gate(output, model, paths, profile, gufo, cells)
         wall_s = time.monotonic() - model_started
-        failed = failed or any(c["status"] == "failed" for c in cells) or not any(v["status"] == "accepted" for v in gate)
+        model_failed = any(c["status"] == "failed" for c in cells) or not any(v["status"] == "accepted" for v in gate)
+        failed = failed or model_failed
         results.extend({"kind": "cell", **c} for c in cells)
         results.extend(gate)
-        results.append({"model": model, "kind": "model", "status": "ok", "wall_s": wall_s, "budget_s": sweep["model_budget_s"], "llama_swap_warning": warning})
+        results.append({"model": model, "kind": "model", "status": "failed" if model_failed else "ok", "wall_s": wall_s, "budget_s": sweep["model_budget_s"], "llama_swap_warning": warning})
         tables.append(format_gufo_table(model, cells, gate, wall_s, sweep["model_budget_s"], warning))
 
     total_s = time.monotonic() - host_started - download_s
