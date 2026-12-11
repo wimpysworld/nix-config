@@ -6,7 +6,12 @@ declare -a flags=()
 declare -a suite_models=()
 read -r -a suite_models <<<"${BENCHMARK_MODELS_SUITE:-}"
 runs=""
-usage='Usage: benchmark-models-all [--llama-only|--ollama-only|--gufo [--deep]] [--json] [--runs N]'
+usage='Usage: benchmark-models-all [--llama-only|--ollama-only] [--json] [--runs N]'
+# Only Strix Halo builds set a Gufo suite, and those hosts run it alone.
+if [[ -n "${BENCHMARK_MODELS_GUFO_SUITE:-}" ]]; then
+	read -r -a suite_models <<<"${BENCHMARK_MODELS_GUFO_SUITE}"
+	usage='Usage: benchmark-models-all [--json] [--runs N]'
+fi
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -14,12 +19,7 @@ while [[ $# -gt 0 ]]; do
 		printf '%s\n' "${usage}"
 		exit 0
 		;;
-	--llama-only | --ollama-only | --json | --deep)
-		flags+=("$1")
-		shift
-		;;
-	--gufo)
-		read -r -a suite_models <<<"${BENCHMARK_MODELS_GUFO_SUITE:-}"
+	--llama-only | --ollama-only | --json)
 		flags+=("$1")
 		shift
 		;;

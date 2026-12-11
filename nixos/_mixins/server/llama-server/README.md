@@ -119,7 +119,7 @@ Both Strix Halo workstations ran the full suite with `llama.cpp` `b12628` and `o
 
 ## December 2026 Gufo benchmark on `zannah` (`suite-kgeb23p6`)
 
-The default `--gufo` profile ran Gufo at `e771d31` against the production `llama.cpp` Vulkan configuration, with 2,048 new prompt tokens and 256 output tokens, one warm-up and two timed runs. Values are medians in tokens per second at 1 session.
+An earlier, wider Gufo sweep ran Gufo at `e771d31` against the production `llama.cpp` Vulkan configuration, with 2,048 new prompt tokens and 256 output tokens, one warm-up and two timed runs. Values are medians in tokens per second at 1 session.
 
 | Model | Engine | Mode | PP depth 0 | Gen depth 0 | PP depth 16K | Gen depth 16K | Draft acceptance |
 |---|---|---|---:|---:|---:|---:|---|
@@ -150,14 +150,14 @@ benchmark-models [--llama-only|--ollama-only] [--json] MODEL [runs]
 benchmark-models --purge
 ```
 
-- `benchmark-models-all` benchmarks every generation model from tiers up to the host's VRAM tier at the highest fitting quantisation, and defaults to `--runs 3`.
+- `benchmark-models-all` benchmarks every generation model from tiers up to the host's VRAM tier at the highest fitting quantisation, and defaults to `--runs 3`. Strix Halo hosts run the Gufo suite instead, described below.
   - `vram64`: `qwen4-35b-a3b` (`UD-Q4_K_XL`), `qwen3.8-27b` (`UD-Q4_K_XL`), `mellum2.1-12b` (`Q8_0`), and `qwen3.5-9b` (`UD-Q4_K_XL`).
   - `vram32`: `qwen3.8-27b` (`UD-Q4_K_XL`), `mellum2.1-12b` (`Q8_0`), and `qwen3.5-9b` (`UD-Q4_K_XL`).
   - `vram22`: `mellum2.1-12b` (`Q8_0`) and `qwen3.5-9b` (`UD-Q4_K_XL`).
   - `vram16`: `mellum2.1-12b` (`Q6_K`) and `qwen3.5-9b` (`UD-Q4_K_XL`).
-- `benchmark-models` benchmarks one model from the host's supported list. Generation models in the host's tier suite run the shared Python harness (`focused.py`, default 3 runs), and requests for models above the host's VRAM tier exit with an unsupported-model error. Opt-in `qwen3-embedding-0.6b` uses the shell runner (default 5 runs).
+- `benchmark-models` benchmarks one model from the host's supported list. On Strix Halo hosts, a Gufo model runs the Gufo suite. Other generation models in the host's tier suite run the shared Python harness (`focused.py`, default 3 runs), and requests for models above the host's VRAM tier exit with an unsupported-model error. Opt-in `qwen3-embedding-0.6b` uses the shell runner (default 5 runs).
 - `benchmark-models --purge` removes `~/Volatile/benchmark-models` without touching `/var/lib/llama-models/huggingface`.
-- `benchmark-models-all --gufo` (Strix Halo hosts only) sweeps Gufo speculative modes (`off`, `mtp` for `qwen4-35b-a3b`, `dflash2`) for `qwen4-35b-a3b`, `qwen3.8-27b` and `inkling-2-mini`, and compares them with the production `llama.cpp` configuration. Each cell sends 2,048 new prompt tokens and generates 256 tokens after one warm-up, and reports prompt and generation rates with median, spread and draft acceptance. The default profile runs sessions 1 and 2 at depths 0 and 16,384 with two timed runs, within 600 s per model and 1,800 s per host. Weight downloads count towards neither budget. Add `--deep` for sessions 1, 2 and 4 at depths up to 65,536 with three timed runs and no budget. The tool-call gate then tries each model's Gufo modes from fastest to slowest generation rate at 1 session and depth 0. The gate accepts the first mode that passes three native tool-call requests with `reasoning_content`.
+- On hosts tagged `strix-halo`, the build bakes in the Gufo suite, and `benchmark-models-all` runs it alone, with no Ollama and no `llama.cpp` sweep. The suite covers `qwen4-35b-a3b` in `mtp` and `dflash2` modes, and `qwen3.8-27b` and `inkling-2-mini` in `dflash2` mode, at 1 session. Each mode starts Gufo once, primes a 32,768-token history, then sends 2,048 new prompt tokens and generates 256 tokens, for one warm-up and two timed runs (`--runs` changes the timed runs). The table reports prompt and generation rates with median, spread and draft acceptance. The tool-call gate then tries each model's modes from fastest to slowest generation rate at that depth, and accepts the first mode that passes three native tool-call requests with `reasoning_content`. The suite takes about 5 minutes. `--llama-only` and `--ollama-only` do not apply to it.
 - Set `BENCHMARK_MODELS_ROOT` to move caches and logs (default `~/Volatile/benchmark-models`) or `BENCHMARK_MODELS_OLLAMA_HOST` for the shell runner's temporary Ollama port (default `127.0.0.1:11435`).
 
 ### Suite methodology
