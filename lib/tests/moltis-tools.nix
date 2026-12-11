@@ -356,6 +356,7 @@ let
     assert
       settings.memory == {
         user_profile_write_mode = "off";
+        enable_prefetch = false;
         provider = "custom";
         base_url = "http://127.0.0.1:8080/v1";
         model = "qwen3-embedding-0.6b";

@@ -1624,6 +1624,11 @@ in
           # Stop Moltis writing `USER.md`, which is the sops-rendered profile
           # (crates/config/src/schema/memory.rs, tag 20261023.01).
           user_profile_write_mode = "off";
+          # Prefetch puts recalled memories in the system prompt on every
+          # turn. The prompt then changes before the first llama-server
+          # checkpoint of the hybrid local model, so each turn reprocesses
+          # about 32,000 tokens. The model can still call `memory_search`.
+          enable_prefetch = false;
           provider = "custom";
           base_url = "http://127.0.0.1:${toString llamaSwapPort}/v1";
           model = embeddingModel.publicName;
