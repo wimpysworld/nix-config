@@ -49,11 +49,9 @@ let
   # Each check name ends with the host that runs the service, so an alert
   # says where to look. Tagged services read their host from the registry,
   # so the names follow a service when its tag moves to another host.
-  hostOf =
-    tag:
-    lib.concatStringsSep ", " (
-      lib.attrNames (lib.filterAttrs (_name: entry: lib.elem tag (entry.tags or [ ])) registry)
-    );
+  hostsOf =
+    tag: lib.attrNames (lib.filterAttrs (_name: entry: lib.elem tag (entry.tags or [ ])) registry);
+  hostOf = tag: lib.concatStringsSep ", " (hostsOf tag);
   # Two identical instances on different providers monitor everything and
   # each other. The emoji tells them apart in the web UI and in Telegram.
   # Caddy serves each one on its own DNS-only hostname, so the status pages
@@ -213,6 +211,52 @@ let
       group = "AI Infra";
       url = "http://${node}.${tailNet}:8080/health";
     };
+  # A one-token chat request through llama-swap proves that Gufo loads and
+  # generates. llama-swap loads the model first when another model is
+  # running, so the check allows a full minute.
+  gufoChat =
+    node:
+    tailnetService {
+      name = "Gufo chat (${node})";
+      about = "Gufo failed a one-token chat request, or took over 60s";
+      group = "AI Infra";
+      url = "http://${node}.${tailNet}:8080/v1/chat/completions";
+      conditions = [
+        "[STATUS] == 200"
+        "[RESPONSE_TIME] < 60000"
+      ];
+    }
+    // {
+      interval = "30m";
+      method = "POST";
+      headers."Content-Type" = "application/json";
+      body = builtins.toJSON {
+        model = "qwen4-35b-a3b";
+        messages = [
+          {
+            role = "user";
+            content = "Hi";
+          }
+        ];
+        max_tokens = 1;
+      };
+      client.timeout = "60s";
+    };
+  # The summary refreshes every minute. A missing series means that a Gufo
+  # update renamed a counter, so the Homepage card would show zeros.
+  gufoHealth =
+    node:
+    tailnetService {
+      name = "Gufo metrics (${node})";
+      about = "The Gufo summary is older than 10m, or a Gufo counter is missing";
+      group = "AI Infra";
+      url = "https://${node}.${tailNet}/gufo-health";
+      conditions = [
+        "[STATUS] == 200"
+        "[BODY].ok == true"
+        "[BODY].age_minutes < 10"
+      ];
+    };
   moltis =
     node:
     tailnetService {
@@ -364,6 +408,8 @@ let
     "skrye"
     "zannah"
   ]
+  ++ map gufoChat (hostsOf "strix-halo")
+  ++ map gufoHealth (hostsOf "strix-halo")
   ++ map moltis [
     "skrye"
     "traya"

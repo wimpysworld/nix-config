@@ -125,6 +125,9 @@ let
       // extra;
     };
   inferenceHosts = lib.filter (name: !lib.elem name offlineHosts) (hostsWithTag "inference");
+  # Gufo serves the chat models on these hosts, and the gufo-status module
+  # adds up its last 24 hours.
+  strixHaloHosts = hostsWithTag "strix-halo";
 in
 lib.mkIf (noughtyLib.hostHasTag "homepage") {
   environment.shellAliases = {
@@ -427,17 +430,47 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
               href = "http://${node}.${tailNet}:8080";
               description = "LLM inference router on ${node}";
               siteMonitor = "http://${node}.${tailNet}:8080/health";
-              widget = {
-                type = "customapi";
-                url = "http://${node}.${tailNet}:8080/running";
-                mappings = [
+              widget =
+                if lib.elem node strixHaloHosts then
                   {
-                    field = "running";
-                    label = "Loaded Models";
-                    format = "size";
+                    type = "customapi";
+                    url = "https://${node}.${tailNet}/gufo-status";
+                    refreshInterval = 60000;
+                    mappings = [
+                      {
+                        field = "model";
+                        label = "Model";
+                        format = "text";
+                      }
+                      {
+                        field = "requests_24h";
+                        label = "Requests (24h)";
+                        format = "number";
+                      }
+                      {
+                        field = "gen_tps_24h";
+                        label = "Gen tok/s";
+                        format = "float";
+                      }
+                      {
+                        field = "draft_acceptance_24h";
+                        label = "Acceptance";
+                        format = "percent";
+                      }
+                    ];
                   }
-                ];
-              };
+                else
+                  {
+                    type = "customapi";
+                    url = "http://${node}.${tailNet}:8080/running";
+                    mappings = [
+                      {
+                        field = "running";
+                        label = "Loaded Models";
+                        format = "size";
+                      }
+                    ];
+                  };
             };
           }) inferenceHosts)
           ++ (map (node: {
