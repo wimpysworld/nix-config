@@ -148,6 +148,34 @@ let
     ++ lib.optionals (model.gufoDrafterPath != null) [
       "--dflash-model"
       model.gufoDrafterPath
+    ]
+    ++ lib.optionals (model.generation != null) (
+      [
+        "--temperature"
+        (toString model.generation.temperature)
+        "--top-p"
+        (toString model.generation.topP)
+        "--top-k"
+        (toString model.generation.topK)
+        "--repeat-penalty"
+        (toString model.generation.repetitionPenalty)
+      ]
+      ++ lib.optionals (model.generation ? minP) [
+        "--min-p"
+        (toString model.generation.minP)
+      ]
+      ++ lib.optionals (model.generation ? presencePenalty) [
+        "--presence-penalty"
+        (toString model.generation.presencePenalty)
+      ]
+    )
+    ++ lib.optionals (model.reasoning != null) [
+      "--think"
+      model.reasoning
+    ]
+    ++ lib.optionals (model.reasoningEffort != null) [
+      "--reasoning-effort"
+      model.reasoningEffort
     ];
 
   mkModelConfig =

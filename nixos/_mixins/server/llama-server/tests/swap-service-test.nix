@@ -150,6 +150,10 @@ assert lib.all (model: lib.hasInfix " --served-model-name ${model.name} " model.
 assert lib.all (
   model: model.useModelName == model.name && model.checkEndpoint == "/ready"
 ) gufoModels;
+assert
+  lib.hasInfix " --temperature 1.000000 --top-p 0.950000 --top-k 20 "
+    strixHaloModels."qwen3.8-27b".cmd
+  && lib.hasInfix " --reasoning-effort medium" strixHaloModels."qwen3.8-27b".cmd;
 assert lib.hasInfix server strixHaloModels."qwen3-embedding-0.6b".cmd;
 assert strixHaloEval.config.systemd.services.llama-swap.serviceConfig.LimitMEMLOCK == "infinity";
 assert strixHaloModels ? "inkling-2-mini" && !(models ? "inkling-2-mini");
