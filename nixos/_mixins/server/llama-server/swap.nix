@@ -272,6 +272,29 @@ in
       settings = llamaSwapSettings;
     };
 
+    # Browsers force HTTPS for every ts.net name, so the Homepage link to the
+    # web UI needs an HTTPS site. Only the tailnet reaches it.
+    services.caddy.virtualHosts."${host.name}.${config.noughty.network.tailNet}:18080" =
+      lib.mkIf config.services.tailscale.enable
+        {
+          extraConfig = ''
+            tls {
+              get_certificate tailscale
+            }
+            route {
+              @notTailscale {
+                not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+              }
+              respond @notTailscale 403
+
+              reverse_proxy 127.0.0.1:${toString listenPort}
+            }
+          '';
+          logFormat = ''
+            output file /var/log/caddy/tailscale.log
+          '';
+        };
+
     systemd.services.llama-swap = {
       requires = [ "llama-models-preseed.service" ];
       after = [ "llama-models-preseed.service" ];
