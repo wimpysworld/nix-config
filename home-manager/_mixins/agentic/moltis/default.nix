@@ -34,7 +34,8 @@ let
   reviewReasoningEffort = "medium";
   auxiliaryModel = if isTraya then "openai-codex::gpt-6-luna@reasoning-high" else mainModel;
   auxiliaryReasoningEffort = "high";
-  # llama-server sets reasoning for a local model, so local lanes send no effort.
+  # The model server sets reasoning for a local model, so local lanes send no
+  # effort.
   reasoningEffort = effort: lib.optionalAttrs (!isLocal) { reasoning_effort = effort; };
   stateDir = "${config.xdg.stateHome}/moltis";
   # On Darwin, Tailscale Serve sends tailnet requests to this loopback Caddy,
@@ -1625,9 +1626,10 @@ in
           # (crates/config/src/schema/memory.rs, tag 20261023.01).
           user_profile_write_mode = "off";
           # Prefetch puts recalled memories in the system prompt on every
-          # turn. The prompt then changes before the first llama-server
-          # checkpoint of the hybrid local model, so each turn reprocesses
-          # about 32,000 tokens. The model can still call `memory_search`.
+          # turn. The hybrid local model resumes only from a checkpoint that
+          # is an exact prefix of the prompt, so Gufo then reprocesses the
+          # rest of the system prompt and the whole conversation on each turn.
+          # The model can still call `memory_search`.
           enable_prefetch = false;
           provider = "custom";
           base_url = "http://127.0.0.1:${toString llamaSwapPort}/v1";
@@ -1748,6 +1750,10 @@ in
               models = [ localModel ];
               fetch_models = false;
             };
+            # Moltis registers OpenAI Codex whenever a Codex login exists, even
+            # when `offered` leaves it out (crates/providers/src/config_helpers.rs,
+            # tag 20261023.01), and then routes turns to it.
+            openai-codex.enabled = false;
           };
 
         voice = {
