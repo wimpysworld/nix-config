@@ -248,7 +248,7 @@ let
     node:
     tailnetService {
       name = "Gufo metrics (${node})";
-      about = "The Gufo summary is older than 10m, or a Gufo counter is missing";
+      about = "The Gufo summary is older than 10m, Gufo is unreachable, or a Gufo counter is missing";
       group = "AI Infra";
       url = "https://${node}.${tailNet}/gufo-health";
       conditions = [
