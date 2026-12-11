@@ -64,7 +64,7 @@ On hosts tagged `strix-halo` (`skrye`, `zannah`), [Gufo](https://github.com/gufo
 - **Service:** `gufo-launch` resolves the Hugging Face cache paths like the `llama-server` launcher, then runs `gufo serve --host 127.0.0.1` with `--served-model-name`. Gufo has no authentication, so it binds loopback only. Each `llama-swap` entry sets `useModelName` and `checkEndpoint: /ready`, and the service sets `LimitMEMLOCK=infinity`.
 - **MTP depth:** Gufo ignores `--draft-tokens` and adapts the draft length per step, so there is no depth to tune. Compare speculative modes instead.
 - **Weights:** the Qwen GGUF files are the same files that `llama.cpp` uses. Strix Halo hosts also pre-seed the three DFlash2 drafters and `unsloth/Inkling-2-Mini-GGUF` (`Inkling-2-Mini-UD-Q4_K_XL.gguf` and `mmproj-BF16.gguf`), about 18.6 GiB in total.
-- **Rollback:** set `engine = "llama-cpp"` for a model in `strixHaloModels` and switch the host. `inkling-2-mini` has no `llama.cpp` configuration, so remove it instead.
+- **Rollback:** set `engine = "llama-cpp"` for a model in `strixHaloModels` and switch the host.
 
 ## November 2026 Strix Halo benchmarks
 
