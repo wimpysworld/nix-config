@@ -321,7 +321,7 @@ assert
 assert !enableHostIntegration || !nixosConfigurations.felkor.config.programs.mangowc.enable;
 assert
   !enableHostIntegration
-  || lib.versions.majorMinor felkorHome.wayland.windowManager.mango.package.version == "0.18";
+  || lib.versions.majorMinor felkorHome.wayland.windowManager.mango.package.version == "0.19";
 assert !enableHostIntegration || !nixosConfigurations.bane.config.programs.wayfire.enable;
 assert
   !enableHostIntegration || lib.getName baneHomeWayfire.package == "wayfire-with-gsettings-schemas";
@@ -339,9 +339,7 @@ assert !enableHostIntegration || !(baneHomeWayfire.settings ? pixdecor);
 assert !enableHostIntegration || matchesVecdecorSettings baneHomeWayfire;
 assert !enableHostIntegration || !(hasGeneratedPngStatePath baneHomeWayfire);
 assert !enableHostIntegration || baneHomeWayfire.settings.winshadows == expectedWinshadowsSettings;
-assert
-  !enableHostIntegration
-  || !(felkorHome.systemd.user.services ? lan-mouse);
+assert !enableHostIntegration || !(felkorHome.systemd.user.services ? lan-mouse);
 assert
   !enableHostIntegration
   || zannahHome.systemd.user.services.lan-mouse.Unit.PartOf == [ "mango-session.target" ];
