@@ -273,8 +273,9 @@ in
     };
 
     # Browsers force HTTPS for every ts.net name, so the Homepage link to the
-    # web UI needs an HTTPS site. Only the tailnet reaches it.
-    services.caddy.virtualHosts."${host.name}.${config.noughty.network.tailNet}:18080" =
+    # web UI needs an HTTPS site. Only the tailnet reaches it. The port avoids
+    # 18080, which benchmark-models binds on loopback.
+    services.caddy.virtualHosts."${host.name}.${config.noughty.network.tailNet}:18443" =
       lib.mkIf config.services.tailscale.enable
         {
           extraConfig = ''
