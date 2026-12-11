@@ -221,8 +221,9 @@ let
     let
       config = configFor name;
       homeConfig = homeConfigFor name;
+      # A host without a tailnet Caddy site cannot route /novnc.
       caddyConfig =
-        config.services.caddy.virtualHosts."${name}.${config.noughty.network.tailNet}".extraConfig;
+        config.services.caddy.virtualHosts."${name}.${config.noughty.network.tailNet}".extraConfig or "";
     in
     lib.all (value: value) [
       (!(builtins.elem "reframe" config.noughty.host.tags))
