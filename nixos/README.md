@@ -30,6 +30,7 @@ This table lists every service that the fleet runs. Host tags in [`lib/registry-
 | Homepage dashboard | revan | `homepage` | `https://revan.<tailnet>` | None | Not needed |
 | Beszel host metrics | hub on vader, agents in `lib/beszel.nix` | none | Hub at `http://vader.<tailnet>:8090`, agents on `:45876` | 30 days of metrics and the hub's SSH key pair in `/var/lib/beszel-hub` | Not needed, but a new key pair means a new `key` in `lib/beszel.nix` for every agent |
 | llama-swap inference router | maul, revan, skrye, zannah | `inference` | `:8080` | Models in the model cache | Not needed, models download again |
+| Gufo 24-hour summary | skrye, zannah | `inference` and `strix-halo` | `https://<host>.<tailnet>/gufo-status` and `/gufo-health` | Counter samples in `/var/lib/gufo-status` | Not needed |
 | ReFrame noVNC | skrye, zannah | `reframe` | `https://<host>.<tailnet>/novnc` | None | Not needed |
 | Moltis agent, no password | skrye, traya, zannah | `moltis` | `https://<host>.<tailnet>:13443`, proxied to `127.0.0.1:13131` by Caddy, behind Tailscale Serve on traya | `~/.moltis` | None |
 | Flood and Transmission | skrye | none | `:9091` | Downloads | Not needed |
