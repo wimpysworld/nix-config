@@ -23,8 +23,8 @@ let
   };
   # A summary without a timestamp comes from the empty seed, before the first
   # run, so it counts as not ok. A missing series means that a Gufo update
-  # renamed a counter.
-  healthTemplate = ''{{ $s := readFile "status.json" | fromJson }}{{ $out := dict "ok" false "age_minutes" 0 "missing_metrics" 0 }}{{ if $s.updated }}{{ $_ := set $out "missing_metrics" (len $s.missing_metrics) }}{{ $_ := set $out "ok" (eq (len $s.missing_metrics) 0) }}{{ $_ := set $out "age_minutes" (div (sub now.Unix (toDate "2006-01-02T15:04:05Z07:00" $s.updated).Unix) 60) }}{{ end }}{{ $out | toJson }}'';
+  # renamed a counter. An unreachable scrape of llama-swap or Gufo is not ok.
+  healthTemplate = ''{{ $s := readFile "status.json" | fromJson }}{{ $out := dict "ok" false "age_minutes" 0 "missing_metrics" 0 }}{{ if $s.updated }}{{ $_ := set $out "missing_metrics" (len $s.missing_metrics) }}{{ $_ := set $out "ok" (and (eq (len $s.missing_metrics) 0) (ne $s.model "unreachable")) }}{{ $_ := set $out "age_minutes" (div (sub now.Unix (toDate "2006-01-02T15:04:05Z07:00" $s.updated).Unix) 60) }}{{ end }}{{ $out | toJson }}'';
 in
 lib.mkIf
   (noughtyLib.hostHasTags [
