@@ -150,7 +150,7 @@ benchmark-models [--llama-only|--ollama-only] [--json] MODEL [runs]
 benchmark-models --purge
 ```
 
-- `benchmark-models-all` benchmarks every generation model from tiers up to the host's VRAM tier at the highest fitting quantisation, and defaults to `--runs 3`. Strix Halo hosts run the Gufo suite instead, described below.
+- `benchmark-models-all` benchmarks every generation model from tiers up to the host's VRAM tier at the highest fitting quantisation, and defaults to `--runs 3`. Strix Halo hosts run the Gufo suite instead, described below, which defaults to two timed runs.
   - `vram64`: `qwen4-35b-a3b` (`UD-Q4_K_XL`), `qwen3.8-27b` (`UD-Q4_K_XL`), `mellum2.1-12b` (`Q8_0`), and `qwen3.5-9b` (`UD-Q4_K_XL`).
   - `vram32`: `qwen3.8-27b` (`UD-Q4_K_XL`), `mellum2.1-12b` (`Q8_0`), and `qwen3.5-9b` (`UD-Q4_K_XL`).
   - `vram22`: `mellum2.1-12b` (`Q8_0`) and `qwen3.5-9b` (`UD-Q4_K_XL`).
