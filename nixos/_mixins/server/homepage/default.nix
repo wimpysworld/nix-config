@@ -427,7 +427,7 @@ lib.mkIf (noughtyLib.hostHasTag "homepage") {
           ++ (map (node: {
             "llama-swap (${node})" = {
               icon = "ollama.svg";
-              href = "https://${node}.${tailNet}:18080";
+              href = "https://${node}.${tailNet}:18443";
               description = "LLM inference router on ${node}";
               siteMonitor = "http://${node}.${tailNet}:8080/health";
               widget =
