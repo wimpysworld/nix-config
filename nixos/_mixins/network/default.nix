@@ -121,6 +121,7 @@ in
     ./nullmailer
     ./ssh
     ./tailscale
+    ./wifi-handover
     ./atrius.nix
     ./malak.nix
     ./revan.nix
