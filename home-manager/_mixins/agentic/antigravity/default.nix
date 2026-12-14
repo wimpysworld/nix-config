@@ -11,6 +11,10 @@ let
   inherit (config.noughty) host;
   inherit (pkgs.stdenv.hostPlatform) system;
   cfg = config.agentic.antigravity;
+  isWorkHost = noughtyLib.hostHasTag "cg";
+  isPersonalWorkstation =
+    noughtyLib.isUser [ "martin" ] && host.kind == "computer" && host.is.workstation && !host.is.iso;
+  provisionGeminiKey = cfg.enable && isWorkHost;
   fencedEnabled = !host.is.server;
   reaMcpEnabled = config.agentic.rea.enable;
   reaCommand = lib.getExe config.agentic.rea.package;
@@ -85,8 +89,6 @@ let
     )
     + ''| ."read-only-guard" = $read_only'';
 
-  geminiKeyPath = if cfg.enable then config.sops.secrets.GEMINI_API_KEY.path else "";
-
   herdrDispModelBin =
     if
       (pkgs ? herdr-disp-model) && (lib.meta.availableOn pkgs.stdenv.hostPlatform pkgs.herdr-disp-model)
@@ -113,11 +115,13 @@ let
         pkgs.coreutils
       ];
       text = ''
-        gemini_api_key_path=${lib.escapeShellArg geminiKeyPath}
-        if [[ -n "$gemini_api_key_path" && -r "$gemini_api_key_path" ]]; then
-          GEMINI_API_KEY="$(cat "$gemini_api_key_path")"
-          export GEMINI_API_KEY
-        fi
+        ${lib.optionalString provisionGeminiKey ''
+          gemini_api_key_path=${lib.escapeShellArg config.sops.secrets.GEMINI_API_KEY.path}
+          if [[ -r "$gemini_api_key_path" ]]; then
+            GEMINI_API_KEY="$(cat "$gemini_api_key_path")"
+            export GEMINI_API_KEY
+          fi
+        ''}
 
         export AGY_CLI_DISABLE_AUTO_UPDATE=true
         export PAGER=cat
@@ -431,7 +435,7 @@ in
   options.agentic.antigravity = {
     enable = lib.mkOption {
       type = lib.types.bool;
-      default = noughtyLib.hostHasTag "cg";
+      default = isWorkHost || isPersonalWorkstation;
       description = "Whether to enable Google Antigravity CLI integration.";
     };
 
@@ -444,7 +448,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    sops.secrets.GEMINI_API_KEY = {
+    sops.secrets.GEMINI_API_KEY = lib.mkIf provisionGeminiKey {
       sopsFile = aiSopsFile;
       mode = "0400";
     };
