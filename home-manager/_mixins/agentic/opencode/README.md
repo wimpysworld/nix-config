@@ -6,15 +6,15 @@ The [assistants module](../assistants/README.md) supplies shared agents, command
 
 ## Package and configuration
 
-The module selects `inputs.llm-agents.packages.${system}.opencode2`. The current pin is `2.3.2`. The public command remains `opencode`, including for editors and Herdr. Nix owns updates, so native automatic updates are disabled.
+The module selects `inputs.llm-agents.packages.${system}.opencode2`. The current pin is `2.5.1`. The public command remains `opencode`, including for editors and Herdr. Nix owns updates, so native automatic updates are disabled.
 
 Server settings use native V2 fields in `opencode.json`. Terminal settings use `cli.json`, with native keybinding names and the built-in Catppuccin themes. The V1 Catppuccin generator is disabled. Linux hosts also receive the matching Herdr terminal plugin.
 
 No local model allowlist filters the catalogue. The default model is `opencode/glm-5.3-flash`, served through the pay-as-you-go OpenCode Zen provider. The configuration gives the built-in OpenCode Go provider no API key.
 
-The launcher test expects OpenCode's built-in catalogue to resolve `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna` with Responses transport and zero-cost subscription accounting. Under OpenAI OAuth, Astra, Sol, and Terra use 500,000 input tokens, 128,000 output tokens, and 628,000 context tokens. Luna uses 272,000 input tokens, 128,000 output tokens, and 400,000 context tokens. Automatic compaction uses V2's resolved input limit and default reserve.
+The launcher test expects OpenCode's built-in catalogue to resolve `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna` with Responses transport and zero-cost subscription accounting. Under OpenAI OAuth, Astra, Sol, and Terra use 500,000 input tokens, 128,000 output tokens, and 628,000 context tokens. Luna uses 272,000 input tokens, 128,000 output tokens, and 400,000 context tokens. Automatic compaction uses V2's resolved input limit and default reserve.
 
-Both `chatgpt-browser` and `chatgpt-token-sharing` subscription logins rely on the built-in catalogue. The configuration sets no `providers.openai` override.
+Both `chatgpt-browser` and `chatgpt-token-sharing` subscription logins rely on the built-in catalogue. The configuration sets no `providers.openai` override. OpenCode routes stay on Astra 6.2 because the pinned catalogue does not include Astra 6.3.
 
 Session sharing and the built-in `webfetch` and `websearch` tools are disabled. Web access uses the shared [MCP servers](../mcp/README.md). Plain launches ask before access to external directories.
 

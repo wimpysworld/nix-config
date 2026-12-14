@@ -13,7 +13,7 @@ model_reasoning_effort = "high"
 model = "claude-fable-5-2"
 
 [routing.opencode.providers.openai]
-model = "gpt-6.3-astra"
+model = "gpt-6.2-astra"
 
 [routing.opencode.providers.google]
 model = "gemini-4-neon"
