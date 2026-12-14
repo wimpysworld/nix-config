@@ -6,14 +6,14 @@ model = "claude-fable-5-2"
 effort = "high"
 
 [routing.codex]
-model = "gpt-6.2-astra"
+model = "gpt-6.3-astra"
 model_reasoning_effort = "high"
 
 [routing.opencode.providers.anthropic]
 model = "claude-fable-5-2"
 
 [routing.opencode.providers.openai]
-model = "gpt-6.2-astra"
+model = "gpt-6.3-astra"
 
 [routing.opencode.providers.google]
 model = "gemini-4-neon"
@@ -24,7 +24,7 @@ model = "claude-fable-5-2"
 thinking = "high"
 
 [routing.pi.openai-codex]
-model = "gpt-6.2-astra"
+model = "gpt-6.3-astra"
 thinking = "high"
 
 [routing.pi.google]

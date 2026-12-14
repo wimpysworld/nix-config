@@ -581,7 +581,7 @@ let
                       models: {
                         default: [
                           "gpt-6.2-sol",
-                          "gpt-6.2-astra",
+                          "gpt-6.3-astra",
                           "gpt-6.1-terra",
                           "gpt-6-luna",
                         ],
@@ -593,7 +593,7 @@ let
                           completion: 0,
                           context: 1050000,
                         },
-                        "gpt-6.2-astra": {
+                        "gpt-6.3-astra": {
                           prompt: 0,
                           completion: 0,
                           context: 1050000,

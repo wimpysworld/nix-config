@@ -179,7 +179,7 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
         integrationID: "openai", label: "Offline browser fixture", activate: true,
         value: { type: "oauth", methodID: "chatgpt-browser", access: "offline-test", refresh: "offline-test", expires: Date.now() + 86400000 },
       });
-      const openaiModelIDs = ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"];
+      const openaiModelIDs = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"];
       // OpenCode 2.4+ removed the startup plugin-activation barrier from /api/model
       // (anomalyco/opencode#63814, tracked in #66110), so poll until background
       // provider and plugin activation settle.

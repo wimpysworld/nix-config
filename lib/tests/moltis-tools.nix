@@ -264,7 +264,7 @@ let
         else
           "openai-codex::gpt-6.2-sol@reasoning-medium";
       expectedReviewModel =
-        if local then expectedMainModel else "openai-codex::gpt-6.2-astra@reasoning-medium";
+        if local then expectedMainModel else "openai-codex::gpt-6.3-astra@reasoning-medium";
       expectedReviewReasoningEffort = if local then null else "medium";
       expectedGithubUpdateModel = expectedMainModel;
       expectedGithubSweepModel = expectedMainModel;
@@ -332,7 +332,7 @@ let
     assert
       settings.models == {
         "gpt-6.2-sol".context_window = 500000;
-        "gpt-6.2-astra".context_window = 272000;
+        "gpt-6.3-astra".context_window = 272000;
         gpt-6-luna.context_window = 272000;
       }
       // lib.optionalAttrs local {
@@ -349,7 +349,7 @@ let
       ||
         settings.providers.openai-codex.models == [
           "gpt-6.2-sol"
-          "gpt-6.2-astra"
+          "gpt-6.3-astra"
           "gpt-6-luna"
         ];
     assert settings.channels.telegram.moltis.model == expectedMainModelName;
