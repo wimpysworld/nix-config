@@ -7,7 +7,7 @@ const STATUS_KEY = "agent-service-tier:status";
 // Pi's catalogue has no speed capability field. Keep these exact IDs in step
 // with the provider references in ../../README.md, not model-name prefixes.
 const OPENAI_FAST_MODELS = new Set([
-	"gpt-6.2-astra",
+	"gpt-6.3-astra",
 	"gpt-6.2-sol",
 	"gpt-6.1-terra",
 	"gpt-6-luna",

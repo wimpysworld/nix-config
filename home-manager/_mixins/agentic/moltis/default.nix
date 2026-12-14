@@ -30,7 +30,7 @@ let
   githubUpdateModel = mainModel;
   githubSweepModel = mainModel;
   githubCodeModel = reviewModel;
-  reviewModel = if isTraya then "openai-codex::gpt-6.2-astra@reasoning-medium" else mainModel;
+  reviewModel = if isTraya then "openai-codex::gpt-6.3-astra@reasoning-medium" else mainModel;
   reviewReasoningEffort = "medium";
   auxiliaryModel = if isTraya then "openai-codex::gpt-6-luna@reasoning-high" else mainModel;
   auxiliaryReasoningEffort = "high";
@@ -1718,7 +1718,7 @@ in
 
         models = {
           "gpt-6.2-sol".context_window = 500000;
-          "gpt-6.2-astra".context_window = 272000;
+          "gpt-6.3-astra".context_window = 272000;
           gpt-6-luna.context_window = 272000;
         }
         // lib.optionalAttrs isLocal {
@@ -1732,7 +1732,7 @@ in
               enabled = true;
               models = [
                 "gpt-6.2-sol"
-                "gpt-6.2-astra"
+                "gpt-6.3-astra"
                 "gpt-6-luna"
               ];
               fetch_models = false;

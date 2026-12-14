@@ -3,17 +3,18 @@ description = "Designs and makes visual communication, interactive interfaces, p
 
 [routing.claude]
 model = "claude-fable-5-2"
-effort = "medium"
+effort = "high"
 
 [routing.codex]
-model = "gpt-6.2-astra"
-model_reasoning_effort = "medium"
+model = "gpt-6.3-astra"
+model_reasoning_effort = "xhigh"
 
 [routing.opencode.providers.anthropic]
 model = "claude-fable-5-2"
+variant = "high"
 
 [routing.opencode.providers.openai]
-model = "gpt-6.2-astra"
+model = "gpt-6.3-astra"
 
 [routing.opencode.providers.google]
 model = "gemini-4-neon"
@@ -21,11 +22,11 @@ variant = "high"
 
 [routing.pi.anthropic]
 model = "claude-fable-5-2"
-thinking = "medium"
+thinking = "high"
 
 [routing.pi.openai-codex]
-model = "gpt-6.2-astra"
-thinking = "medium"
+model = "gpt-6.3-astra"
+thinking = "xhigh"
 
 [routing.pi.google]
 model = "gemini-4-neon"

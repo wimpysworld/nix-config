@@ -3,11 +3,11 @@ import { test } from "node:test";
 import register from "./index.ts";
 
 const definitions = {
-	openai: ["openai-responses", "https://api.openai.com/v1", "gpt-6.2-astra"],
+	openai: ["openai-responses", "https://api.openai.com/v1", "gpt-6.3-astra"],
 	"openai-codex": [
 		"openai-codex-responses",
 		"https://chatgpt.com/backend-api",
-		"gpt-6.2-astra",
+		"gpt-6.3-astra",
 	],
 };
 function model(provider, id = definitions[provider]?.[2]) {
@@ -171,7 +171,7 @@ test("model, provider, endpoint, and unannounced changes reset Fast", async () =
 test("unknown providers and APIs remain untouched and unavailable", async () => {
 	for (const selected of [
 		undefined,
-		model("other", "gpt-6.2-astra"),
+		model("other", "gpt-6.3-astra"),
 		{ ...model("openai"), api: "openai-completions" },
 	]) {
 		const h = harness();
@@ -220,7 +220,7 @@ test("Fast changes wait until in-flight requests finish", async () => {
 test("all verified exact IDs enable Fast", async () => {
 	for (const provider of ["openai", "openai-codex"]) {
 		for (const id of [
-			"gpt-6.2-astra",
+			"gpt-6.3-astra",
 			"gpt-6.2-sol",
 			"gpt-6.1-terra",
 			"gpt-6-luna",

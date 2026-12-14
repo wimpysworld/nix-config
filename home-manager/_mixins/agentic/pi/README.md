@@ -42,7 +42,7 @@ The managed settings use OpenAI Codex Sol by default:
   "defaultThinkingLevel": "medium",
   "hideThinkingBlock": true,
   "enabledModels": [
-    "openai-codex/gpt-6.2-astra",
+    "openai-codex/gpt-6.3-astra",
     "openai-codex/gpt-6.2-sol",
     "openai-codex/gpt-6.1-terra",
     "openai-codex/gpt-6-luna",
@@ -54,7 +54,7 @@ The managed settings use OpenAI Codex Sol by default:
 }
 ```
 
-The main coordinator starts on `gpt-6.2-sol` at medium thinking. The `openai-codex` provider uses the ChatGPT subscription login that `/login` stores in `auth.json`, so run `/login` once on each host before the first session. The `openai-codex` models use Pi's built-in catalogue without `models.json` overrides. `gpt-6.2-sol` and `gpt-6.1-terra` have a 500,000-token context window, while `gpt-6.2-astra` and `gpt-6-luna` have a 272,000-token context window. All four models use a 128,000-token `maxTokens` output limit. Compaction uses Pi's default 16,384-token reserve and keeps `keepRecentTokens` at 20,000.
+The main coordinator starts on `gpt-6.2-sol` at medium thinking. The `openai-codex` provider uses the ChatGPT subscription login that `/login` stores in `auth.json`, so run `/login` once on each host before the first session. The `openai-codex` models use Pi's built-in catalogue without `models.json` overrides. `gpt-6.2-sol` and `gpt-6.1-terra` have a 500,000-token context window, while `gpt-6.3-astra` and `gpt-6-luna` have a 272,000-token context window. All four models use a 128,000-token `maxTokens` output limit. Compaction uses Pi's default 16,384-token reserve and keeps `keepRecentTokens` at 20,000.
 
 Compaction and retry are enabled. Pi compaction uses the active session model, with no separate model setting. Retry settings favour longer backoff for transient provider overloads:
 
@@ -152,7 +152,7 @@ Fast starts off in every session, including children, resume, fork, and `/reload
 | OpenAI Responses | `service_tier: "default"` | `service_tier: "priority"` |
 | OpenAI Codex | Omit `service_tier` | `service_tier: "priority"` |
 
-Fast requires a registered model and an exact verified ID. OpenAI supports `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. Pi's catalogue has no speed capability field, so other IDs stay unavailable until verified. Custom endpoints and other providers stay unavailable without a claim that standard speed is enforced.
+Fast requires a registered model and an exact verified ID. OpenAI supports `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. Pi's catalogue has no speed capability field, so other IDs stay unavailable until verified. Custom endpoints and other providers stay unavailable without a claim that standard speed is enforced.
 
 The footer shows `Fast on` for a requested priority tier, and `Fast off` otherwise. It reports the session selection, not the server response or account entitlement. Unsupported models show `Fast off`. `/fast` notifications retain availability details. Codex tier omission follows its native off behaviour, not a verified server guarantee. `auto` and `flex` are not Fast speed. See the [OpenAI Fast mode contract](https://developers.openai.com/api/docs/guides/fast-mode).
 

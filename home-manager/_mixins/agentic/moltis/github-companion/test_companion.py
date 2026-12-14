@@ -4182,7 +4182,7 @@ class StaggeredSlotsTrayaScopeAndAutomatedPrOwnershipTests(GithubCompanionTestBa
             {
                 "MOLTIS_GITHUB_COMPANION_UPDATE_MODEL": "openai-codex::gpt-6.2-sol@reasoning-medium",
                 "MOLTIS_GITHUB_COMPANION_SWEEP_MODEL": "openai-codex::gpt-6.2-sol@reasoning-medium",
-                "MOLTIS_GITHUB_COMPANION_CODE_MODEL": "openai-codex::gpt-6.2-astra@reasoning-medium",
+                "MOLTIS_GITHUB_COMPANION_CODE_MODEL": "openai-codex::gpt-6.3-astra@reasoning-medium",
             },
             clear=False,
         ):
@@ -4190,7 +4190,7 @@ class StaggeredSlotsTrayaScopeAndAutomatedPrOwnershipTests(GithubCompanionTestBa
             cfg_env = companion.resolve_runtime_config(parsed_env)
             self.assertEqual(cfg_env["update_model"], "openai-codex::gpt-6.2-sol@reasoning-medium")
             self.assertEqual(cfg_env["sweep_model"], "openai-codex::gpt-6.2-sol@reasoning-medium")
-            self.assertEqual(cfg_env["code_model"], "openai-codex::gpt-6.2-astra@reasoning-medium")
+            self.assertEqual(cfg_env["code_model"], "openai-codex::gpt-6.3-astra@reasoning-medium")
 
         sent_models: list[tuple[str, str]] = []
 
@@ -4443,7 +4443,7 @@ class StaggeredSlotsTrayaScopeAndAutomatedPrOwnershipTests(GithubCompanionTestBa
         )
 
         # 2) Traya: update_model & sweep_model = openai-codex::gpt-6.2-sol@reasoning-medium,
-        #    code_model = openai-codex::gpt-6.2-astra@reasoning-medium
+        #    code_model = openai-codex::gpt-6.3-astra@reasoning-medium
         sent_models.clear()
         store_traya = self.make_store("traya")
         coord_traya = companion.LocalExecutionCoordinator(
@@ -4453,13 +4453,13 @@ class StaggeredSlotsTrayaScopeAndAutomatedPrOwnershipTests(GithubCompanionTestBa
             agent_name="traya",
             update_model="openai-codex::gpt-6.2-sol@reasoning-medium",
             sweep_model="openai-codex::gpt-6.2-sol@reasoning-medium",
-            code_model="openai-codex::gpt-6.2-astra@reasoning-medium",
+            code_model="openai-codex::gpt-6.3-astra@reasoning-medium",
             clock=self.clock,
             sleeper=self.sleeper,
         )
         self.httpd.send_sync_handler = make_send_sync_handler("traya")
 
-        # Targeted non-automated turns and community_pr_blind_review use code_model (gpt-6.2-astra@reasoning-medium)
+        # Targeted non-automated turns and community_pr_blind_review use code_model (gpt-6.3-astra@reasoning-medium)
         coord_traya.execute_dispatch(
             kind="targeted",
             is_automated_pr=False,
@@ -4500,9 +4500,9 @@ class StaggeredSlotsTrayaScopeAndAutomatedPrOwnershipTests(GithubCompanionTestBa
         self.assertEqual(
             sent_models,
             [
-                ("traya:targeted", "openai-codex::gpt-6.2-astra@reasoning-medium"),
-                ("traya:targeted", "openai-codex::gpt-6.2-astra@reasoning-medium"),
-                ("traya:community_pr_blind_review", "openai-codex::gpt-6.2-astra@reasoning-medium"),
+                ("traya:targeted", "openai-codex::gpt-6.3-astra@reasoning-medium"),
+                ("traya:targeted", "openai-codex::gpt-6.3-astra@reasoning-medium"),
+                ("traya:community_pr_blind_review", "openai-codex::gpt-6.3-astra@reasoning-medium"),
                 ("traya:targeted", "openai-codex::gpt-6.2-sol@reasoning-medium"),
                 ("traya:reconcile_sweep", "openai-codex::gpt-6.2-sol@reasoning-medium"),
                 ("traya:weekly_sweep", "openai-codex::gpt-6.2-sol@reasoning-medium"),
