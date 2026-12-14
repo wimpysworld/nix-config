@@ -83,7 +83,7 @@ These are declared agent defaults, not command or caller model assignments. Unse
 | batfink | claude | Unset | claude-opus-5-5 | medium |
 | batfink | opencode | anthropic | claude-opus-5-5 | Unset |
 | batfink | opencode | google | gemini-4-carbon | high |
-| batfink | opencode | openai | gpt-6.3-astra | Unset |
+| batfink | opencode | openai | gpt-6.2-astra | Unset |
 | batfink | codex | Unset | gpt-6.3-astra | xhigh |
 | batfink | pi | anthropic | claude-opus-5-5 | medium |
 | batfink | pi | google | gemini-4-carbon | high |
@@ -101,7 +101,7 @@ These are declared agent defaults, not command or caller model assignments. Unse
 | donatello | claude | Unset | claude-opus-5-5 | medium |
 | donatello | opencode | anthropic | claude-opus-5-5 | Unset |
 | donatello | opencode | google | gemini-4-neon | high |
-| donatello | opencode | openai | gpt-6.3-astra | Unset |
+| donatello | opencode | openai | gpt-6.2-astra | Unset |
 | donatello | codex | Unset | gpt-6.3-astra | high |
 | donatello | pi | anthropic | claude-opus-5-5 | medium |
 | donatello | pi | google | gemini-4-neon | high |
@@ -128,7 +128,7 @@ These are declared agent defaults, not command or caller model assignments. Unse
 | morph | claude | Unset | claude-fable-5-2 | high |
 | morph | opencode | anthropic | claude-fable-5-2 | high |
 | morph | opencode | google | gemini-4-neon | high |
-| morph | opencode | openai | gpt-6.3-astra | Unset |
+| morph | opencode | openai | gpt-6.2-astra | xhigh |
 | morph | codex | Unset | gpt-6.3-astra | xhigh |
 | morph | pi | anthropic | claude-fable-5-2 | high |
 | morph | pi | google | gemini-4-neon | high |
@@ -137,7 +137,7 @@ These are declared agent defaults, not command or caller model assignments. Unse
 | penfold | claude | Unset | claude-fable-5-2 | high |
 | penfold | opencode | anthropic | claude-fable-5-2 | Unset |
 | penfold | opencode | google | gemini-4-neon | high |
-| penfold | opencode | openai | gpt-6.3-astra | Unset |
+| penfold | opencode | openai | gpt-6.2-astra | Unset |
 | penfold | codex | Unset | gpt-6.3-astra | high |
 | penfold | pi | anthropic | claude-fable-5-2 | high |
 | penfold | pi | google | gemini-4-neon | high |
@@ -155,7 +155,7 @@ These are declared agent defaults, not command or caller model assignments. Unse
 | rosey | claude | Unset | claude-opus-5-5 | medium |
 | rosey | opencode | anthropic | claude-opus-5-5 | Unset |
 | rosey | opencode | google | gemini-4-neon | high |
-| rosey | opencode | openai | gpt-6.3-astra | Unset |
+| rosey | opencode | openai | gpt-6.2-astra | Unset |
 | rosey | codex | Unset | gpt-6.3-astra | medium |
 | rosey | pi | anthropic | claude-opus-5-5 | medium |
 | rosey | pi | google | gemini-4-neon | high |

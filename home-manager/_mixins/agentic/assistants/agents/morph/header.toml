@@ -14,7 +14,8 @@ model = "claude-fable-5-2"
 variant = "high"
 
 [routing.opencode.providers.openai]
-model = "gpt-6.3-astra"
+model = "gpt-6.2-astra"
+variant = "xhigh"
 
 [routing.opencode.providers.google]
 model = "gemini-4-neon"
