@@ -108,7 +108,7 @@ async function execute(body, options = {}) {
 			abortAgent: () => {},
 		},
 	});
-	return { calls, result, peak };
+	return { calls, result, peak, input };
 }
 
 test("routes Agent with separate model and thinking fields", () => {
@@ -364,7 +364,7 @@ test("native workflow validation rejects obsolete routing options", async () => 
 test("missing agent types and failed required children cannot report success", async () => {
 	for (const [body, fail] of [
 		['return await agent("missing type");', false],
-		['return await agent("failure", {agentType: "worker"});', true],
+		['try { await agent("failure", {agentType: "worker"}); } catch {} return "hidden";', true],
 		[
 			'try { await agent("invalid", {agentType: "worker", model: "unavailable-model"}); } catch {} return "hidden";',
 			false,
@@ -409,11 +409,19 @@ test("scriptPath and saved sources receive the same routing wrapper", async () =
 		file,
 		`${meta}\nreturn await agent("file", {agentType: "worker"});`,
 	);
-	for (const input of [{ scriptPath: file }, { script: "", name: "fixture" }]) {
-		const { calls, result } = await execute(
+	const resumeFromRunId = "wf_fixture";
+	assert.throws(
+		() => route({ resumeFromRunId }, undefined, "SubagentWorkflow"),
+		/resumeFromRunId.*scriptPath/,
+	);
+	for (const source of [{ scriptPath: file }, { script: "", name: "fixture" }]) {
+		const { calls, result, input } = await execute(
 			"throw new Error('wrong precedence');",
-			{ input },
+			{ input: { ...source, resumeFromRunId } },
 		);
+		assert.equal(input.resumeFromRunId, resumeFromRunId);
+		assert.equal(input.scriptPath, undefined);
+		assert.equal(input.name, undefined);
 		assert.equal(result.status, "completed", result.error);
 		assert.equal(result.value, "file");
 		assert.equal(calls[0].model, "openai-codex/test-model");

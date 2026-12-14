@@ -9,7 +9,7 @@ The assistant resources are plain Markdown unless a skill states another require
 | OpenCode tree | OpenCode with JavaScript plugin support. The router was tested with OpenCode 1.18.30 |
 | Pi tree | Pi 1.1.0 or later with TypeScript extension support |
 | Pi MCP integration | `git:github.com/nicobailon/pi-mcp-adapter@0beff98460567cd228ae08d99db5f169a1ad3034`, Git, and npm |
-| Pi delegation | `npm:@tintinweb/pi-subagents@0.26.2` |
+| Pi delegation | `npm:@tintinweb/pi-subagents@0.27.0` |
 | Communication Rules scanner | Python 3 standard library |
 | `diagram-design` skill | Python 3, with a browser and Playwright optional |
 | `nix` skill | Nix |

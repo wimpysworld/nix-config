@@ -131,6 +131,10 @@ export function readWorkflow(input: Task, cwd: string): string {
 	if (typeof input.script === "string" && input.script.trim())
 		return input.script;
 	const name = typeof input.name === "string" ? input.name.trim() : "";
+	if (!name && input.resumeFromRunId !== undefined)
+		throw new Error(
+			"provider-router: with resumeFromRunId, supply the original script, scriptPath, or saved workflow name so routing can be reapplied",
+		);
 	if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes(".."))
 		throw new Error(
 			"provider-router: supply script, scriptPath, or a safe saved workflow name",

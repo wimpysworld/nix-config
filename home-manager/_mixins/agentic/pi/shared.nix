@@ -3,7 +3,7 @@ rec {
   # Verify Agent, SubagentWorkflow, and native header compatibility on updates.
   # The provider router uses separate model and thinking fields for Agent,
   # and model and effort fields for workflow children.
-  piSubagentsVersion = "0.26.2";
+  piSubagentsVersion = "0.27.0";
   piMcpAdapterSource = "git:github.com/nicobailon/pi-mcp-adapter@${piMcpAdapterRevision}";
   piSubagentsSource = "npm:@tintinweb/pi-subagents@${piSubagentsVersion}";
 
