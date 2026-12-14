@@ -72,7 +72,6 @@ tags = [
   "dropbox",
   "fprintd",
   "handy",
-  "lan-mouse",
 ]
 
 [ravi.gpu]
@@ -237,7 +236,6 @@ tags = [
   "borgbackup",
   "strix-halo",
   "handy",
-  "lan-mouse",
   "moltis",
   "roamgate",
 ]
