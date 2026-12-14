@@ -164,6 +164,29 @@ in
         })
       ];
 
+      # Noto Color Emoji 2.051 stops at Emoji 17, so the Emoji 18 entries in
+      # the emoji picker fall back to the Unifont Upper bitmap glyphs. Install
+      # the prebuilt upstream Emoji 18 font instead of building from source.
+      # Remove this override once https://github.com/NixOS/nixpkgs/pull/568697
+      # or a later update reaches nixpkgs.
+      noto-fonts-color-emoji = prev.noto-fonts-color-emoji.overrideAttrs (_oldAttrs: rec {
+        version = "2026-09-24-unicode18_0";
+        src = prev.fetchurl {
+          url = "https://raw.githubusercontent.com/googlefonts/noto-emoji/v${version}/2D/fonts/NotoColorEmoji.ttf";
+          hash = "sha256-FWcSFat2n9xxYqBF1W/X1+R3xRsE5rPHYdkU2P3WzEQ=";
+        };
+        nativeBuildInputs = [ ];
+        # The nixpkgs postPatch edits the source Makefile.
+        postPatch = "";
+        dontUnpack = true;
+        dontBuild = true;
+        installPhase = ''
+          runHook preInstall
+          install -Dm644 "$src" "$out/share/fonts/noto/NotoColorEmoji.ttf"
+          runHook postInstall
+        '';
+      });
+
       # ConnectionTests::testConnection fails in the nixos-26.11 build sandbox
       # ("Unable to load certificate used by Syncthing"), even with a 20 second
       # timeout. nixpkgs has no cached build, so skip the tests until it does.

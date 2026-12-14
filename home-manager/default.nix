@@ -225,6 +225,30 @@ in
           "Noto Color Emoji"
         ];
       };
+      # Fontconfig 2.18 adds monospace to any family whose name contains
+      # "mono", so apps that name FiraCode Nerd Font Mono fall back to the
+      # monochrome Noto Emoji. A strong Noto Color Emoji fallback restores
+      # colour emoji for them. Priority 51 applies it before the monospace
+      # alias in 52-hm-default-fonts.conf, so generic monospace is unchanged.
+      configFile.colour-emoji = lib.mkIf host.is.workstation {
+        # Entries are off by default below home.stateVersion 26.11.
+        enable = true;
+        priority = 51;
+        text = ''
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+            <match target="pattern">
+              <test name="family" compare="eq">
+                <string>FiraCode Nerd Font Mono</string>
+              </test>
+              <edit name="family" mode="append" binding="strong">
+                <string>Noto Color Emoji</string>
+              </edit>
+            </match>
+          </fontconfig>
+        '';
+      };
     };
   };
 
