@@ -55,10 +55,9 @@ let
     piSubagentsConfig
     piSubagentsSource
     ;
-  piLensVersion = "4.5.2";
-  # pi-lens imports the compiler API at runtime, but 4.5.2 omits TypeScript
-  # from its runtime dependencies. Keep it as a direct Pi npm dependency until the
-  # upstream package restores TypeScript to dependencies.
+  piLensVersion = "4.6.1";
+  # pi-lens imports the compiler API at runtime but omits TypeScript from
+  # its runtime dependencies. Keep TypeScript as a direct Pi npm dependency.
   piLensTypescriptVersion = "7.0.2";
   piFooterVersion = "0.5.1";
   piSubCoreVersion = "1.5.0";
@@ -70,8 +69,8 @@ let
   # pi-pretty re-renders built-in tool output (read, bash, ls, find, grep) and
   # replaces find/grep with its bundled FFF frecency search. Do not install
   # pi-fff alongside it: both would claim the same built-in tool names.
-  piPrettyVersion = "0.10.2";
-  rpivAskUserQuestionVersion = "2.15.0";
+  piPrettyVersion = "0.10.3";
+  rpivAskUserQuestionVersion = "2.16.0";
   piTasksVersion = "0.9.1";
   piLensSource = "npm:pi-lens@${piLensVersion}";
   piLensTypescriptSource = "npm:typescript@${piLensTypescriptVersion}";

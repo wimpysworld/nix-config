@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import {
 	mkdtempSync,
 	mkdirSync,
-	readFileSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -33,8 +32,13 @@ test("upstream loads all generated native headers through symlinks", () => {
 		const expression = `let flake = builtins.getFlake ${JSON.stringify(repo)};
 lib = flake.inputs.nixpkgs.lib;
 c = import ${assistants}/compose.nix { inherit lib; };
-in c.composeAgents "pi"`;
-		const generated = JSON.parse(
+agents = c.composeAgents "pi";
+in {
+  inherit agents;
+  inherit (c) leafWorkerContract;
+  prompts = builtins.mapAttrs (name: _: c.readBody (${assistants}/agents + "/\${name}/prompt.md")) agents;
+}`;
+		const { agents: generated, leafWorkerContract, prompts } = JSON.parse(
 			execFileSync("nix", ["eval", "--impure", "--json", "--expr", expression], {
 				encoding: "utf8",
 			}),
@@ -55,13 +59,8 @@ in c.composeAgents "pi"`;
 			assert.equal(agent.enabled, true, name);
 			assert.equal(agent.model, undefined, name);
 			assert.equal(agent.thinking, undefined, name);
-			assert.ok(
-				agent.systemPrompt.startsWith(
-					readFileSync(join(assistants, "agents", name, "prompt.md"), "utf8").trim(),
-				),
-				name,
-			);
-			assert.match(agent.systemPrompt, /You are a worker\./);
+			assert.ok(agent.systemPrompt.startsWith(prompts[name]), name);
+			assert.ok(agent.systemPrompt.includes(leafWorkerContract.trim()), name);
 			assert.match(agent.systemPrompt, /## Shared safety rules/);
 		}
 	} finally {

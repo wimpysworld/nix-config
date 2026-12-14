@@ -84,8 +84,8 @@ Pi packages are installed through the Home Manager-owned package setting:
 {
   "packages": [
     "git:github.com/nicobailon/pi-mcp-adapter@0beff98460567cd228ae08d99db5f169a1ad3034",
-    "npm:@tintinweb/pi-subagents@0.26.2",
-    "npm:pi-lens@4.5.2",
+    "npm:@tintinweb/pi-subagents@0.27.0",
+    "npm:pi-lens@4.6.1",
     {
       "source": "npm:typescript@7.0.2",
       "extensions": [],
@@ -96,8 +96,8 @@ Pi packages are installed through the Home Manager-owned package setting:
     "npm:pi-footer@0.5.1",
     "npm:@marckrenn/pi-sub-core@1.5.0",
     "npm:pi-cc-header@1.1.1",
-    "npm:@heyhuynhgiabuu/pi-pretty@0.10.2",
-    "npm:@juicesharp/rpiv-ask-user-question@2.15.0",
+    "npm:@heyhuynhgiabuu/pi-pretty@0.10.3",
+    "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
     "npm:@tintinweb/pi-tasks@0.9.1"
   ]
 }
@@ -107,7 +107,7 @@ Exact npm versions and Git commits keep package updates pinned. Pi reconciles a 
 
 The other packages use Pi's npm integration. `typescript` supplies the compiler API that `pi-lens` imports at runtime but omits from its runtime dependencies. Its Pi resources stay disabled because it is a runtime dependency, not an extension.
 
-`pi-lens` 4.5.2 accepts any `@earendil-works/pi-tui` version. Since 4.1.6, use `lens_diagnostics` with `source: "lsp"` instead of `lsp_diagnostics`, and `ast_grep_search` with `dump: true` instead of `ast_grep_dump`.
+`pi-lens` 4.6.1 accepts any `@earendil-works/pi-tui` version. Since 4.1.6, use `lens_diagnostics` with `source: "lsp"` instead of `lsp_diagnostics`, and `ast_grep_search` with `dump: true` instead of `ast_grep_dump`.
 
 `pi-cc-header` loads from its npm package with `ccHeader.readOnlyConfig` set in the Home Manager-owned `settings.json`. That upstream read-only mode (added in 1.1.1 for declarative setups) stops the extension writing `settings.json`, so header commands such as `/htg` apply for the current session only. It replaces the local writable-state patch that earlier releases needed.
 
@@ -329,7 +329,7 @@ The Pi-specific file emits full server entries, not partial overrides, because `
 
 ## Subagents
 
-[Tintinweb pi-subagents](https://github.com/tintinweb/pi-subagents) is pinned to `npm:@tintinweb/pi-subagents@0.26.2`, which requires Pi 1.1.0 or later.
+[Tintinweb pi-subagents](https://github.com/tintinweb/pi-subagents) is pinned to `npm:@tintinweb/pi-subagents@0.27.0`, which requires Pi 1.1.0 or later.
 Home Manager writes its settings to `~/.pi/agent/subagents.json`.
 The former package, configuration output, and `subagents.disableBuiltins` setting are no longer configured.
 Historical logs and sessions remain untouched.

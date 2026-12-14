@@ -42,6 +42,8 @@ Workflow host code gives explicit `model` and `effort` priority over agent defau
 
 Inline scripts, `scriptPath`, and saved `name` sources receive the same wrapper.
 Source precedence matches upstream: path, inline script, then saved name.
+To resume a workflow after a restart, supply `resumeFromRunId`, the original source, and the same `args` if used.
+The router rejects an ID alone because it cannot apply current routes without the source.
 The wrapper preserves workflow metadata, arguments, return values, `parallel`, and `pipeline`.
 Each workflow has a router limit of twelve active calls. The native runtime retains its 1000-call limit per workflow.
 Native CPU-based capacity can lower workflow concurrency.
