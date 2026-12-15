@@ -31,9 +31,12 @@ let
     "${config.home.homeDirectory}/Volatile"
     "${config.home.homeDirectory}/Zero"
   ];
-  trustedProjectConfigPatterns = lib.concatMapStringsSep " | " (
-    root: "${lib.escapeShellArg root} | ${lib.escapeShellArg root}/*"
-  ) trustedProjectConfigRoots;
+  trustedProjectConfigPatterns = lib.concatStringsSep " | " (
+    map (root: "${lib.escapeShellArg root} | ${lib.escapeShellArg root}/*") trustedProjectConfigRoots
+    ++ lib.optional (host.is.nixos && noughtyLib.hostHasTag "studio") (
+      lib.escapeShellArg "${config.home.homeDirectory}/Studio/Reaper"
+    )
+  );
   robotEmoji = builtins.fromJSON "\"\\ud83e\\udd16\"";
   opencodeUpstreamPackage = inputs.llm-agents.packages.${system}.opencode2;
   providerRouterMap = pkgs.writeText "opencode-provider-routes.json" (

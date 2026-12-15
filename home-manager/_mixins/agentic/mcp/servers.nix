@@ -219,20 +219,6 @@ rec {
       };
     };
   }
-  //
-    lib.optionalAttrs
-      ((host.is.nixos or false) && (host.is.workstation or false) && lib.elem "studio" (host.tags or [ ]))
-      {
-        reaper = {
-          transport = "stdio";
-          command = lib.getExe (
-            pkgs.callPackage ./reaper {
-              bridgeDir = "${config.xdg.configHome}/REAPER/Scripts/mcp_bridge_data";
-            }
-          );
-          consumers.pi.lifecycle = "eager";
-        };
-      }
   // lib.optionalAttrs isWorkHost (
     lib.genAttrs [
       "cg-apk"

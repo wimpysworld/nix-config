@@ -7,7 +7,6 @@ pkgs: {
   chainctl = pkgs.callPackage ./chainctl { };
   claude-themes-catppuccin = pkgs.callPackage ./claude-themes-catppuccin { };
   export-agentic-dots = pkgs.callPackage ./export-agentic-dots { };
-  freepats-synthesizer-percussion = pkgs.callPackage ./freepats-synthesizer-percussion { };
   fuzzel-emoji-data = pkgs.callPackage ./fuzzel-emoji-data { };
   go-linear = pkgs.callPackage ./go-linear { };
   greybull = pkgs.callPackage ./greybull { };
@@ -16,11 +15,6 @@ pkgs: {
   herdr-integrations = pkgs.callPackage ./herdr-integrations { };
   herdr-home-layout = pkgs.callPackage ./herdr-layout { };
   herdr-work-layout = pkgs.callPackage ./herdr-layout { work = true; };
-  karoryfer-big-rusty-drums = pkgs.callPackage ./karoryfer-big-rusty-drums { };
-  karoryfer-black-and-blue-basses = pkgs.callPackage ./karoryfer-black-and-blue-basses { };
-  karoryfer-black-and-green-guitars = pkgs.callPackage ./karoryfer-black-and-green-guitars { };
-  karoryfer-growlybass = pkgs.callPackage ./karoryfer-growlybass { };
-  karoryfer-pastabass = pkgs.callPackage ./karoryfer-pastabass { };
   kuna-bin = pkgs.callPackage ./kuna-bin { };
   manuscript = pkgs.callPackage ./manuscript { };
   modern-web-guidance = pkgs.callPackage ./modern-web-guidance { };
@@ -30,17 +24,11 @@ pkgs: {
   phanpy = pkgs.callPackage ./phanpy { };
   piper-voices = pkgs.callPackage ./piper-voices { };
   private-matrix-bootstrap = pkgs.callPackage ./private-matrix-bootstrap { };
-  project16-rickenbacker-4001 = pkgs.callPackage ./project16-rickenbacker-4001 { };
   roamgate = pkgs.callPackage ./roamgate { };
-  saike-jsfx = pkgs.callPackage ./saike-jsfx { };
   silo-server = pkgs.callPackage ./silo-server { };
   tcount = pkgs.callPackage ./tcount { };
-  tchackpoum-ludwig-black-cortex = pkgs.callPackage ./tchackpoum-ludwig-black-cortex { };
-  twelvetake-reaper-mcp = pkgs.callPackage ./twelvetake-reaper-mcp { };
   unreal-engine = pkgs.callPackage ./unreal-engine { };
-  unreal-the-slapper = pkgs.callPackage ./unreal-the-slapper { };
   vecdecor = pkgs.callPackage ./vecdecor { };
-  virtuosity-drums = pkgs.callPackage ./virtuosity-drums { };
   weave = pkgs.callPackage ./weave { };
   defold = pkgs.callPackage ./defold { };
   defold-bob = pkgs.callPackage ./defold-bob { };

@@ -200,15 +200,7 @@ let
         "${config.xdg.configHome}/gws"
         "${config.xdg.configHome}/gws/**"
       ]
-      ++ lib.optionals studioWorkstation (
-        [
-          # Bind the live resource tree for presets, scripts, plug-in caches and
-          # the MCP mailbox. Nix-managed assets remain read-only in the store.
-          config.programs.reaper.configPath
-          "${homeDirectory}/Studio/Reaper"
-        ]
-        ++ userPluginPaths
-      )
+      ++ lib.optionals studioWorkstation ([ "${homeDirectory}/Studio/Reaper" ] ++ userPluginPaths)
       # The moltis daemon writes its data dir (SQLite database, workspace
       # markdowns, Managed Files) and its config dir (regenerated
       # defaults.toml and TLS certs, which moltis renews near expiry) beside
