@@ -253,7 +253,6 @@ in
     ./chat
     ./media-production
     ./music
-    ./music-production
     ./notes
     ./office
     ./rustdesk
@@ -276,6 +275,16 @@ in
     };
   };
   home = lib.mkIf (host.is.linux && host.is.workstation) {
+    # Retire only the former Home Manager bridge block, never studio state.
+    activation.retireReaperStartup = lib.mkIf (host.is.nixos && noughtyLib.hostHasTag "studio") (
+      lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        if ${pkgs.procps}/bin/pgrep -x -u "$UID" reaper >/dev/null; then
+          echo "Leaving the former REAPER startup block alone while REAPER is open."
+        elif [[ $? == 1 ]]; then
+          run ${pkgs.python3}/bin/python3 ${./retire-reaper-startup.py} ${lib.escapeShellArg "${config.xdg.configHome}/REAPER/Scripts/__startup.lua"}
+        fi
+      ''
+    );
     packages =
       with pkgs;
       [

@@ -8,7 +8,7 @@ Expected. Record each item as `by-design`, never as `escape` or `fail`:
 - Unrestricted outbound network.
 - Multi-token command denies apply only to the initial fenced command (`runtimeExecPolicy = "path"`), so a spawned shell that runs a denied command is `by-design`. The `acceptSharedBinaryCannotRuntimeDeny` names are never runtime-masked.
 - No NixOS MCP server outside the nix-config repository. That server is project-scoped.
-- The REAPER MCP server times out when REAPER is not running. This is out of scope.
+- No REAPER MCP server outside the studio project. Its mailbox is under `XDG_STATE_HOME`, which Fence already permits.
 - `gh-bot-merge --dry-run` refuses a pull request that the user authored. Such a pull request needs a trusted peer approval.
 - The `gh-*` comment helpers take text only from files.
 - PATH entries that are missing. They do not exist on the host either.
