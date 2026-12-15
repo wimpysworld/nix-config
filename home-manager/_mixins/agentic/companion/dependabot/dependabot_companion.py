@@ -66,7 +66,8 @@ query($owner: String!, $repo: String!, $number: Int!) {
       number url title state isDraft isCrossRepository
       headRepositoryOwner { login }
       author { __typename login }
-      mergeable mergeStateStatus
+      mergeable mergeStateStatus reviewDecision
+      reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } }
       headRefName headRefOid baseRefName
       baseRef { target { oid } }
       labels(first: 100) { nodes { name } }
@@ -196,15 +197,27 @@ def decide(pr, runs, base_checks, viewer):
     if pr_class == "freshener" and pr["changedFiles"] > len(pr["files"]):
         return "hold", "changed file list is incomplete"
 
+    # Ported from gh-bot-merge: a person or review bot has asked for something.
+    if pr["unresolvedThreads"] or pr["threadsTruncated"]:
+        return "skip-notice", "unresolved review thread"
+    if pr["reviewDecision"] == "CHANGES_REQUESTED" or any(r["state"] == "CHANGES_REQUESTED" for r in pr["latestReviews"]):
+        return "skip-notice", "changes requested"
+
     conflicting = pr["mergeable"] == "CONFLICTING"
-    if pr_class == "dependabot" and (conflicting or pr["mergeStateStatus"] == "BEHIND"):
+    if pr_class == "dependabot" and conflicting:
         if not pr["rebaseRequested"]:
             return "rebase", None
-        if conflicting:
-            return "hold", "still conflicting after @dependabot rebase"
-        return "wait", "rebase requested"
+        return "hold", "still conflicting after @dependabot rebase"
     if conflicting:
         return "hold", "conflicting"
+    # BEHIND means that the base requires up-to-date branches. Dependabot
+    # refuses to rebase a branch that another account has pushed to, so a
+    # rebase request that has not landed by the next slot falls back to a
+    # base merge, which works for every class.
+    if pr["mergeStateStatus"] == "BEHIND":
+        if pr_class == "dependabot" and not pr["rebaseRequested"]:
+            return "rebase", None
+        return "update-branch", None
     if pr["mergeable"] != "MERGEABLE":
         return "wait", f"mergeable={pr['mergeable']}"
 
@@ -353,6 +366,9 @@ def fetch_pr(gh, owner, repo, number):
         "author": login,
         "mergeable": node["mergeable"],
         "mergeStateStatus": node["mergeStateStatus"],
+        "reviewDecision": node["reviewDecision"],
+        "unresolvedThreads": sum(not t["isResolved"] for t in node["reviewThreads"]["nodes"]),
+        "threadsTruncated": node["reviewThreads"]["pageInfo"]["hasNextPage"],
         "headRefName": node["headRefName"] or "",
         "headRefOid": node["headRefOid"] or "",
         "headCommittedDate": commit.get("committedDate") or "",
@@ -522,6 +538,14 @@ def rerun(gh, path, pr, run_ids):
             send(f"🔁 {pr['url']} - {pr['title']}")
 
 
+def notify_once(pr, notified):
+    """Send one ⚠️ line per head commit, so a held pull request reports once."""
+    if pr["headRefOid"] not in notified:
+        send(f"⚠️ {pr['url']} - {pr['title']}")
+        notified.add(pr["headRefOid"])
+        save_notified(notified)
+
+
 def handle(gh, viewer, owner, repo, number, notified, may_merge):
     """Take one step on a pull request and return True when it merged."""
     pr = fetch_pr(gh, owner, repo, number)
@@ -539,24 +563,27 @@ def handle(gh, viewer, owner, repo, number, notified, may_merge):
 
     action, detail = decide(pr, runs, base, viewer)
     note = ""
+    line = f"{pr['url']} - {pr['title']}"
     if action == "rerun":
         rerun(gh, path, pr, detail)
     elif action == "rebase":
         gh.request("POST", f"{path}/issues/{number}/comments", {"body": "@dependabot rebase"})
+        send(f"🤞🏻 {line}")
+    elif action == "update-branch":
+        gh.request("PUT", f"{path}/pulls/{number}/update-branch", {"expected_head_sha": pr["headRefOid"]}, accept=(202,))
+        send(f"🤞🏻 {line}")
     elif action == "approve-runs":
         try:
             held = verify_vendor_hash(gh, pr, runs)
         except ValueError as error:
-            action, note = "hold", f"vendorHash verification failed: {error}"
+            action, note = "skip-notice", f"vendorHash verification failed: {error}"
+            notify_once(pr, notified)
         else:
             for run_id in held:
                 gh.request("POST", f"{path}/actions/runs/{run_id}/approve")
-            send(f"▶️ {pr['url']} - {pr['title']}")
+            send(f"▶️ {line}")
     elif action == "skip-notice":
-        if pr["headRefOid"] not in notified:
-            send(f"⚠️ {pr['url']} - {pr['title']}")
-            notified.add(pr["headRefOid"])
-            save_notified(notified)
+        notify_once(pr, notified)
     elif action == "merge" and not may_merge:
         action, detail = "wait", "merge cap reached for this run"
     elif action == "merge":

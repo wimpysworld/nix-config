@@ -27,6 +27,9 @@ def pr(rollup):
         "author": "app/dependabot",
         "mergeable": "MERGEABLE",
         "mergeStateStatus": "CLEAN",
+        "reviewDecision": None,
+        "unresolvedThreads": 0,
+        "threadsTruncated": False,
         "headRefName": "dependabot/github_actions/x-1",
         "headRefOid": HEAD,
         "commitOid": HEAD,
@@ -87,6 +90,22 @@ class DecideTest(unittest.TestCase):
         for base in ([check("build", "SUCCESS")], [check("build", "FAILURE", workflow="Nightly")], []):
             action, _ = decide(red, [run(conclusion="failure", attempt=2)], base, VIEWER)
             self.assertEqual(action, "skip-notice")
+
+    def test_open_review_feedback_blocks_a_green_merge(self):
+        for field, value in (("unresolvedThreads", 1), ("threadsTruncated", True), ("reviewDecision", "CHANGES_REQUESTED")):
+            green = pr([check("build", "SUCCESS")])
+            green[field] = value
+            action, _ = decide(green, [run()], [], VIEWER)
+            self.assertEqual(action, "skip-notice", field)
+
+    def test_behind_branch_updates_when_dependabot_cannot_rebase(self):
+        behind = pr([check("build", "SUCCESS")])
+        behind["mergeStateStatus"] = "BEHIND"
+        self.assertEqual(decide(behind, [run()], [], VIEWER)[0], "rebase")
+        behind["rebaseRequested"] = True
+        self.assertEqual(decide(behind, [run()], [], VIEWER)[0], "update-branch")
+        behind.update(author="app/github-actions", headRefName="update_flake_lock_action", rebaseRequested=False)
+        self.assertEqual(decide(behind, [run()], [], VIEWER)[0], "update-branch")
 
 
 if __name__ == "__main__":
