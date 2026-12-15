@@ -72,6 +72,7 @@ let
   piPrettyVersion = "0.10.3";
   rpivAskUserQuestionVersion = "2.16.0";
   piTasksVersion = "0.9.1";
+  piSchedulePromptVersion = "0.5.1";
   piGoalXVersion = "0.36.4";
   piGoalXSource = pkgs.fetchzip {
     url = "https://registry.npmjs.org/pi-goal-x/-/pi-goal-x-${piGoalXVersion}.tgz";
@@ -90,6 +91,7 @@ let
   piPrettySource = "npm:@heyhuynhgiabuu/pi-pretty@${piPrettyVersion}";
   rpivAskUserQuestionSource = "npm:@juicesharp/rpiv-ask-user-question@${rpivAskUserQuestionVersion}";
   piTasksSource = "npm:@tintinweb/pi-tasks@${piTasksVersion}";
+  piSchedulePromptSource = "npm:pi-schedule-prompt@${piSchedulePromptVersion}";
   piAssistant = config.agentic.assistants.pi;
   communicationRules = config.agentic.communicationRules;
   mcpServerDefs = import ../mcp/servers.nix { inherit config pkgs; };
@@ -247,7 +249,7 @@ let
       pi_mcp_config="''${AGENT_PI_MCP_CONFIG:-}"
       unset AGENT_PI_MCP_CONFIG
       pi_mcp_args=()
-      pi_goal_args=()
+      pi_root_extension_args=()
       pi_resume=(--continue)
       # fence-audit passes this local prefix through Fence. Consume it before
       # Pi sees the arguments, so it only suppresses the automatic resume.
@@ -261,14 +263,17 @@ let
           ;;
         *)
           # Tintinweb workers load their own resources, without root CLI extensions.
-          pi_goal_args=(--extension ${lib.escapeShellArg (toString piGoalXExtension)})
+          pi_root_extension_args=(
+            --extension ${lib.escapeShellArg (toString piGoalXExtension)}
+            --extension ${lib.escapeShellArg piSchedulePromptSource}
+          )
           if [ -n "$pi_mcp_config" ]; then
             pi_mcp_args=(--mcp-config "$pi_mcp_config")
           fi
           for arg in "$@"; do
             case "$arg" in
               -ne | --no-extensions)
-                pi_goal_args=()
+                pi_root_extension_args=()
                 ;;
               -c | --continue | -r | --resume | --session | --session-id | --fork | --no-session | -p | --print | --mode)
                 pi_resume=()
@@ -285,7 +290,7 @@ let
       # would hide every extension tool (subtask, lens, footer widgets,
       # MCP/adapter tools, etc.). Per-agent allowlists are expressed in the
       # agent's Pi-native frontmatter (`pi.tools` in `header.toml`).
-      exec "${lib.getExe piPackage}" "''${pi_mcp_args[@]}" "''${pi_resume[@]}" "''${pi_goal_args[@]}" "$@"
+      exec "${lib.getExe piPackage}" "''${pi_mcp_args[@]}" "''${pi_resume[@]}" "''${pi_root_extension_args[@]}" "$@"
     '';
   };
 
