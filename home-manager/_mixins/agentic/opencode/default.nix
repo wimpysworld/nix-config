@@ -279,7 +279,7 @@ in
               effect = "deny";
             }
           ];
-          model = "opencode/glm-5.3-flash";
+          model = "opencode/deepseek-v4.1-flash";
           providers = {
             opencode.settings.apiKey = "{env:OPENCODE_API_KEY}";
           };

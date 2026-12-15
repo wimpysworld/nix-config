@@ -19,6 +19,9 @@ model = "gpt-6.2-sol"
 model = "gemini-4-neon"
 variant = "high"
 
+[routing.opencode.providers.opencode]
+model = "glm-5.3"
+
 [routing.pi.anthropic]
 model = "claude-opus-5-5"
 thinking = "medium"
@@ -30,6 +33,9 @@ thinking = "xhigh"
 [routing.pi.google]
 model = "gemini-4-neon"
 thinking = "high"
+
+[routing.pi.opencode]
+model = "glm-5.3"
 
 [routing.antigravity]
 model = "inherit"
