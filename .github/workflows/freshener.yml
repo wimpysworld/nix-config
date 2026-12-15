@@ -92,7 +92,7 @@ jobs:
         with:
           extra-conf: |
             eval-cores = 0
-      - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
+      - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v3.25.0
       # Each package's update logic lives in its own script under
       # .github/freshener/. The script decides whether an update is needed,
       # applies it, and prints the following to $GITHUB_OUTPUT:

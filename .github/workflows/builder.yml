@@ -56,7 +56,7 @@ jobs:
             eval-cores = 0
             extra-substituters = https://gufo.cachix.org
             extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
-      - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
+      - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v3.25.0
       - name: Inventory
         id: inventory
         run: bash home-manager/_mixins/scripts/flake-inventory/flake-inventory.sh
@@ -128,7 +128,7 @@ jobs:
             eval-cores = 0
             extra-substituters = https://gufo.cachix.org
             extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
-      - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
+      - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v3.25.0
       - name: Build checks, devShells & formatter
         env:
           SYSTEM: ${{ matrix.target.system }}
@@ -225,7 +225,7 @@ jobs:
             eval-cores = 0
             extra-substituters = https://gufo.cachix.org
             extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
-      - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
+      - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v3.25.0
       - name: Build packages
         env:
           SYSTEM: ${{ matrix.target.system }}
@@ -320,7 +320,7 @@ jobs:
             eval-cores = 0
             extra-substituters = https://gufo.cachix.org
             extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
-      - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
+      - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v3.25.0
       - name: Build NixOS ${{ matrix.target.name }}
         run: |
           nix build ".#nixosConfigurations.${{ matrix.target.name }}.config.system.build.toplevel" --no-link -L
@@ -346,7 +346,7 @@ jobs:
             eval-cores = 0
             extra-substituters = https://gufo.cachix.org
             extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
-      - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
+      - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v3.25.0
       - name: Build checks, devShells & formatter
         if: needs.inventory.outputs.darwin_devshells != '[]'
         env:
@@ -570,7 +570,7 @@ jobs:
             eval-cores = 0
             extra-substituters = https://gufo.cachix.org
             extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
-      - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
+      - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v3.25.0
       - name: Build Home ${{ matrix.target.name }}
         run: |
           nix build ".#homeConfigurations.\"${{ matrix.target.name }}\".activationPackage" --no-link -L
@@ -608,7 +608,7 @@ jobs:
             eval-cores = 0
             extra-substituters = https://gufo.cachix.org
             extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
-      - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
+      - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v3.25.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       - name: Derive version
         id: version
@@ -647,7 +647,7 @@ jobs:
             eval-cores = 0
             extra-substituters = https://gufo.cachix.org
             extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
-      - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
+      - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v3.25.0
       - uses: DeterminateSystems/flakehub-push@e001ee821cdb763ef120c01f1048bfb2f938bb9c # v7
         with:
           tag: v${{ needs.sentinel.outputs.publish_ver }}
@@ -694,7 +694,7 @@ jobs:
             eval-cores = 0
             extra-substituters = https://gufo.cachix.org
             extra-trusted-public-keys = gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE=
-      - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # v3.24.5
+      - uses: DeterminateSystems/flakehub-cache-action@8b985f8a10a3b496a5d0373e30c8d3eeecb7f412 # v3.25.0
         if: steps.check-release.outputs.exists == 'false'
       - name: Build ISO 💿️
         if: steps.check-release.outputs.exists == 'false'
