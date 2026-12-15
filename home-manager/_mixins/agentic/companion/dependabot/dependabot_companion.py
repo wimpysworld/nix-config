@@ -491,7 +491,10 @@ def merge(gh, pr, approve):
         return f"merge refused with HTTP {status}, retry next slot"
     send(f"🏁 {line}")
     ref = urllib.parse.quote(pr["headRefName"], safe="/")
-    gh.request("DELETE", f"{path}/git/refs/heads/{ref}", accept=(204, 422))
+    try:
+        gh.request("DELETE", f"{path}/git/refs/heads/{ref}", accept=(204, 422))
+    except (HttpError, OSError) as error:
+        print(f"{pr['url']} branch delete failed: {type(error).__name__}", flush=True)
     return "merged"
 
 
