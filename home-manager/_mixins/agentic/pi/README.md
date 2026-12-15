@@ -117,6 +117,14 @@ The other packages use Pi's npm integration. `typescript` supplies the compiler 
 
 [`pi-tasks`](https://github.com/tintinweb/pi-tasks) adds Claude Code-style task tracking: `TaskCreate`, `TaskList`, `TaskGet`, `TaskUpdate`, `TaskOutput`, `TaskStop`, and `TaskExecute` tools, a persistent widget above the editor, reminder injection, dependency tracking, and file-backed shared task lists. `TaskExecute` can run tasks with an `agentType` as subagents through the pinned `pi-subagents` package. The local `agent-guard` extension blocks `TaskCreate` and `TaskExecute` in workers. The `/tasks` command configures widget display, saved as project overrides in `.pi/tasks-config.json`, which stays user-owned.
 
+## Goal mode
+
+The `pi` launcher loads [Goal-X 0.36.4](https://github.com/tmonk/pi-goal-x/tree/v0.36.4) from a pinned npm archive in the Nix store. It passes Goal-X to the root session only. Tintinweb workers load their own extensions and do not inherit it. `--no-extensions` also skips Goal-X. After Home Manager activation, start a new Pi process to pick up the launcher change.
+
+Use `/goal <objective>` to draft and confirm a goal, or `/goal-direct <objective>` to start a clear objective immediately. Use `/goal-pause` to stop automatic continuation and `/goal-resume` to continue. Keep the objective tied to a checkable result.
+
+The defaults allow 12 automatic runs per start or resume, and limit each audit to five minutes and 20 tool calls. `/goal-settings` can save overrides to the current project. The separate auditor can read and search files, but cannot run Bash or load project extensions. A verification command approved by the user remains available as a separate completion check.
+
 `@juicesharp/rpiv-args` and `@juicesharp/rpiv-i18n` are not installed. Pi natively substitutes `$1`/`$@`/`$ARGUMENTS` inside prompt templates and appends trailing arguments as a follow-up `User:` message after skill bodies. `rpiv-args` extended placeholder substitution into skill bodies as well, which silently rewrites incidental `$1` and `$NNNN` matches inside reference content (for example SQL placeholder syntax and currency strings in the security skills); the Pi-native split is preferred.
 
 ## Status line

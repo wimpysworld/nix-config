@@ -72,6 +72,16 @@ let
   piPrettyVersion = "0.10.3";
   rpivAskUserQuestionVersion = "2.16.0";
   piTasksVersion = "0.9.1";
+  piGoalXVersion = "0.36.4";
+  piGoalXSource = pkgs.fetchzip {
+    url = "https://registry.npmjs.org/pi-goal-x/-/pi-goal-x-${piGoalXVersion}.tgz";
+    hash = "sha256-Djxbe7nYeAzEVCHbndHHAaAxUe5RfhoDwa9cxsiNG9U=";
+  };
+  piGoalXExtension = pkgs.writeText "pi-goal-x.ts" (
+    builtins.replaceStrings [ "@goalXSource@" ] [ (toString piGoalXSource) ] (
+      builtins.readFile ./extensions/goal-x.ts
+    )
+  );
   piLensSource = "npm:pi-lens@${piLensVersion}";
   piLensTypescriptSource = "npm:typescript@${piLensTypescriptVersion}";
   piFooterSource = "npm:pi-footer@${piFooterVersion}";
@@ -237,6 +247,7 @@ let
       pi_mcp_config="''${AGENT_PI_MCP_CONFIG:-}"
       unset AGENT_PI_MCP_CONFIG
       pi_mcp_args=()
+      pi_goal_args=()
       pi_resume=(--continue)
       # fence-audit passes this local prefix through Fence. Consume it before
       # Pi sees the arguments, so it only suppresses the automatic resume.
@@ -245,18 +256,22 @@ let
         shift
       fi
       case "''${1:-}" in
-        install | remove | uninstall | update | list | config | -h | --help | -v | --version)
+        install | remove | uninstall | update | list | config | auth | mcp | -h | --help | -v | --version)
           pi_resume=()
           ;;
         *)
+          # Tintinweb workers load their own resources, without root CLI extensions.
+          pi_goal_args=(--extension ${lib.escapeShellArg (toString piGoalXExtension)})
           if [ -n "$pi_mcp_config" ]; then
             pi_mcp_args=(--mcp-config "$pi_mcp_config")
           fi
           for arg in "$@"; do
             case "$arg" in
+              -ne | --no-extensions)
+                pi_goal_args=()
+                ;;
               -c | --continue | -r | --resume | --session | --session-id | --fork | --no-session | -p | --print | --mode)
                 pi_resume=()
-                break
                 ;;
             esac
           done
@@ -270,7 +285,7 @@ let
       # would hide every extension tool (subtask, lens, footer widgets,
       # MCP/adapter tools, etc.). Per-agent allowlists are expressed in the
       # agent's Pi-native frontmatter (`pi.tools` in `header.toml`).
-      exec "${lib.getExe piPackage}" "''${pi_mcp_args[@]}" "''${pi_resume[@]}" "$@"
+      exec "${lib.getExe piPackage}" "''${pi_mcp_args[@]}" "''${pi_resume[@]}" "''${pi_goal_args[@]}" "$@"
     '';
   };
 
@@ -769,6 +784,13 @@ let
     enableTools = [ "ls" ];
   };
 
+  # Goal-X refuses to overwrite symlinks. Save overrides in the project with /goal-settings.
+  piGoalXConfig = {
+    maxAutonomousRuns = 12;
+    auditorTimeoutMinutes = 5;
+    auditorMaxToolCalls = 20;
+  };
+
   # sub-core does not fetch quota data on session start; it first renders cached
   # state, then waits for its refresh timer. Keep that timer short enough that
   # the footer fills in promptly, and refresh again when work starts.
@@ -838,6 +860,7 @@ lib.mkIf (noughtyLib.userHasTag "developer" && !noughtyLib.hostHasTag "cg") {
       ".pi/agent/keybindings.json".text = builtins.toJSON piKeybindings;
       ".pi/agent/extensions/pi-footer.json".text = builtins.toJSON piFooterConfig;
       ".pi/agent/pi-pretty.json".text = builtins.toJSON piPrettyConfig;
+      ".pi/agent/pi-goal-x-settings.json".text = builtins.toJSON piGoalXConfig;
       ".pi/agent/pi-sub-core-settings.json".text = builtins.toJSON piSubCoreConfig;
       ".pi/agent/subagents.json".text = builtins.toJSON piSubagentsConfig;
       # Provider-router deploys its static extension files beside the generated
