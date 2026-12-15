@@ -12,7 +12,6 @@ import sys
 import tempfile
 import urllib.parse
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 from common import (
     COMPANION_ACCOUNTS,
@@ -36,7 +35,6 @@ SEARCH_CLASSES = (
     "repo:wimpysworld/nix-config label:automated label:dependencies author:flexiondotorg",
     *(f"author:{login} head:release/ {USERS}" for login in COMPANION_ACCOUNTS),
 )
-WINDOW_END_HOUR = 8
 # Merges per run. One per repository lets the others update before their
 # turn, and the total bounds the damage that a gate defect can do in one run.
 MAX_MERGES_PER_RUN = 5
@@ -428,7 +426,7 @@ def bump_matches(gh, pr, author):
         try:
             if not release_recipe(work, pr["headRefName"].removeprefix("release/"), author):
                 return False
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        except subprocess.CalledProcessError as error:
             print(f"{pr['url']} just release failed: {type(error).__name__}", flush=True)
             return False
         made = git(work, "rev-parse", "HEAD")
@@ -550,11 +548,6 @@ def run():
 
 
 def main():
-    # --now skips the window guard for a manual run. The timer never passes it.
-    now_requested = sys.argv[1:] == ["--now"]
-    if not now_requested and datetime.now(ZoneInfo("Europe/London")).hour >= WINDOW_END_HOUR:
-        print("outside the 00:00 to 08:00 Europe/London window", flush=True)
-        return 0
     return run_with_health(NAME, run)
 
 

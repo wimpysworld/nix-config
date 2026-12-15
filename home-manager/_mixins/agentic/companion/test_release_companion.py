@@ -20,15 +20,14 @@ class ReleaseTest(unittest.TestCase):
 
     def test_tag_waits_for_green_ci_and_the_version_bump(self):
         merged, closed, opened = {"open": False, "merged": True}, {"open": False, "merged": False}, {"open": True, "merged": False}
-        self.assertEqual(release_step([], [], "PENDING", None)[0], "wait")
-        self.assertEqual(release_step([], [], "SUCCESS", None)[0], "run-recipe")
-        self.assertEqual(release_step([], [], "SUCCESS", True)[0], "open-bump")
-        self.assertEqual(release_step([opened], [], "SUCCESS", None)[0], "wait")
-        self.assertEqual(release_step([closed], [], "SUCCESS", True)[0], "hold")
-        self.assertEqual(release_step([merged], [], "SUCCESS", True)[0], "hold")
-        self.assertEqual(release_step([], ["release/1.3.0"], "SUCCESS", None)[0], "hold")
-        self.assertEqual(release_step([merged], [], "SUCCESS", False)[0], "tag")
-        self.assertEqual(release_step([], [], "SUCCESS", False)[0], "tag")
+        self.assertEqual(release_step([], "PENDING", None)[0], "wait")
+        self.assertEqual(release_step([], "SUCCESS", None)[0], "run-recipe")
+        self.assertEqual(release_step([], "SUCCESS", True)[0], "open-bump")
+        self.assertEqual(release_step([opened], "SUCCESS", None)[0], "wait")
+        self.assertEqual(release_step([closed], "SUCCESS", True)[0], "hold")
+        self.assertEqual(release_step([merged], "SUCCESS", True)[0], "hold")
+        self.assertEqual(release_step([merged], "SUCCESS", False)[0], "tag")
+        self.assertEqual(release_step([], "SUCCESS", False)[0], "tag")
 
 
 if __name__ == "__main__":

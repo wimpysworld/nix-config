@@ -30,27 +30,24 @@ let
     };
   mergeCompanion = mkCompanion "merge-companion" "merge_companion.py";
   releaseCompanion = mkCompanion "release-companion" "release_companion.py";
-  # Each run ends before the other host's next slot.
-  mkService = description: companion: timeout: {
+  mkService = description: companion: {
     Unit = {
       Description = description;
       Wants = [ "sops-nix.service" ];
       After = [ "sops-nix.service" ];
     };
     Service = {
-      Type = "oneshot";
+      # Type=exec lets `systemctl start` return as soon as the run begins.
+      Type = "exec";
       ExecStart = lib.getExe companion;
-      TimeoutStartSec = timeout;
       Environment = [
         "COMPANION_GITHUB_TOKEN_FILE=${secrets.companion-github-token.path}"
         "COMPANION_TELEGRAM_BOT_TOKEN_FILE=${secrets.companion-telegram-bot-token.path}"
         "COMPANION_TELEGRAM_CHAT_ID_FILE=${secrets.companion-telegram-chat-id.path}"
-        "TZDIR=${pkgs.tzdata}/share/zoneinfo"
         "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
       ];
     };
   };
-  mergeService = mkService "Merge automated update and release pull requests" mergeCompanion "14min";
   # The hosts take turns, so one acts while the other waits for CI.
   isSkrye = host.name == "skrye";
   mergeCalendar =
@@ -86,19 +83,8 @@ lib.mkIf
     };
 
     systemd.user.services = {
-      merge-companion = mergeService;
-      # Start this unit by hand to run outside the window. No timer starts it.
-      # Type=exec lets `systemctl start` return as soon as the run begins, so
-      # RuntimeMaxSec takes over the limit from TimeoutStartSec.
-      merge-companion-now = lib.recursiveUpdate mergeService {
-        Unit.Description = "Merge automated update and release pull requests now";
-        Service = {
-          Type = "exec";
-          ExecStart = "${lib.getExe mergeCompanion} --now";
-          RuntimeMaxSec = "14min";
-        };
-      };
-      release-companion = mkService "Release merged security fixes" releaseCompanion "25min";
+      merge-companion = mkService "Merge automated update and release pull requests" mergeCompanion;
+      release-companion = mkService "Release merged security fixes" releaseCompanion;
     };
 
     systemd.user.timers = {
