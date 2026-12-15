@@ -50,8 +50,7 @@ let
   };
   # The hosts take turns, so one acts while the other waits for CI.
   isSkrye = host.name == "skrye";
-  mergeCalendar =
-    if isSkrye then "*-*-* 00..07:00,30:00 Europe/London" else "*-*-* 00..07:15,45:00 Europe/London";
+  mergeCalendar = if isSkrye then "*-*-* *:00,30:00" else "*-*-* *:15,45:00";
   releaseCalendar = if isSkrye then "*-*-* *:05:00" else "*-*-* *:35:00";
 in
 lib.mkIf
@@ -89,7 +88,7 @@ lib.mkIf
 
     systemd.user.timers = {
       merge-companion = {
-        Unit.Description = "Merge automated update and release pull requests overnight";
+        Unit.Description = "Merge automated update and release pull requests every 30 minutes";
         Timer = {
           OnCalendar = mergeCalendar;
           Persistent = false;
