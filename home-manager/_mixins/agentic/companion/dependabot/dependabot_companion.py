@@ -13,7 +13,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -29,6 +29,8 @@ WINDOW_END_HOUR = 8
 # Merges per run. One per repository lets the others update before their
 # turn, and the total bounds the damage that a gate defect can do in one run.
 MAX_MERGES_PER_RUN = 5
+# GitHub refuses reruns 30 days after a run starts; one day of margin avoids the boundary.
+RERUN_MAX_AGE = timedelta(days=29)
 OK_CONCLUSIONS = ("SUCCESS", "SKIPPED", "NEUTRAL")
 VENDOR_HASH_LINE = re.compile(r'\s*vendorHash\s*=\s*"sha256-[A-Za-z0-9+/]{43}=";\s*')
 
@@ -509,17 +511,10 @@ def merge(gh, pr, approve):
 
 
 def rerun(gh, path, pr, run_ids):
-    """Rerun failed jobs and return the runs that GitHub refused to rerun."""
-    refused = []
+    """Rerun the failed jobs of each run."""
     for run_id in run_ids:
-        try:
-            gh.request("POST", f"{path}/actions/runs/{run_id}/rerun-failed-jobs")
-        except HttpError as error:
-            print(f"{pr['url']} rerun of {run_id} refused: HTTP {error.status}", flush=True)
-            refused.append(run_id)
-    if len(refused) < len(run_ids):
-        send(f"🔁 {pr['url']} - {pr['title']}")
-    return refused
+        gh.request("POST", f"{path}/actions/runs/{run_id}/rerun-failed-jobs")
+    send(f"🔁 {pr['url']} - {pr['title']}")
 
 
 def handle(gh, viewer, owner, repo, number, notified, may_merge):
@@ -532,17 +527,16 @@ def handle(gh, viewer, owner, repo, number, notified, may_merge):
     if re.fullmatch(r"[0-9a-f]{40}", pr["headRefOid"]):
         runs = gh.pages(f"{path}/actions/runs?head_sha={pr['headRefOid']}", key="workflow_runs")
     base = base_checks(gh, pr) if pr["baseOid"] and failing_names(pr["statusCheckRollup"]) else []
+    now = datetime.now(timezone.utc)
+    for run in runs:
+        if now - datetime.fromisoformat(run["created_at"]) > RERUN_MAX_AGE:
+            run["run_attempt"] = 2
 
     action, detail = decide(pr, runs, base, viewer)
     note = ""
-    if action == "rerun" and len(refused := rerun(gh, path, pr, detail)) == len(detail):
-        # GitHub refuses a rerun, for example 30 days after the run started.
-        # Count the refused runs as rerun, so the base comparison decides.
-        for run in runs:
-            if run["id"] in refused:
-                run["run_attempt"] = 2
-        action, detail = decide(pr, runs, base, viewer)
-    if action == "rebase":
+    if action == "rerun":
+        rerun(gh, path, pr, detail)
+    elif action == "rebase":
         gh.request("POST", f"{path}/issues/{number}/comments", {"body": "@dependabot rebase"})
     elif action == "approve-runs":
         try:
