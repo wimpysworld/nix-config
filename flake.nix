@@ -222,15 +222,19 @@
           compositor-query = import ./lib/tests/compositor-query.nix {
             inherit pkgs;
           };
-          dependabot-companion = pkgs.runCommand "dependabot-companion" { } ''
-            PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/companion/dependabot}/test_dependabot_companion.py
-            touch "$out"
-          '';
           communication-rules-hooks = import ./lib/tests/communication-rules-hooks.nix {
             inherit (nixpkgs) lib;
             inherit pkgs;
           };
           export-agentic-dots = self.packages.${system}.export-agentic-dots.tests;
+          merge-companion = pkgs.runCommand "merge-companion" { } ''
+            PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/companion}/test_merge_companion.py
+            touch "$out"
+          '';
+          release-companion = pkgs.runCommand "release-companion" { } ''
+            PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/companion}/test_release_companion.py
+            touch "$out"
+          '';
           gh-code-scanning-dismiss = import ./lib/tests/gh-code-scanning-dismiss.nix {
             inherit pkgs;
           };
