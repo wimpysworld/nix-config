@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from dependabot_companion import decide  # noqa: E402
+from dependabot_companion import decide, health_transition  # noqa: E402
 
 HEAD = "a" * 40
 VIEWER = "sith-skrye"
@@ -106,6 +106,18 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(decide(behind, [run()], [], VIEWER)[0], "update-branch")
         behind.update(author="app/github-actions", headRefName="update_flake_lock_action", rebaseRequested=False)
         self.assertEqual(decide(behind, [run()], [], VIEWER)[0], "update-branch")
+
+
+class HealthTest(unittest.TestCase):
+    def test_failure_streak_alerts_once_and_recovers_once(self):
+        error = RuntimeError("boom")
+        first, failing = health_transition(False, error, "companion", "host")
+        self.assertIsNotNone(first)
+        second, failing = health_transition(failing, error, "companion", "host")
+        self.assertIsNone(second)
+        recovered, failing = health_transition(failing, None, "companion", "host")
+        self.assertIsNotNone(recovered)
+        self.assertEqual(health_transition(failing, None, "companion", "host"), (None, False))
 
 
 if __name__ == "__main__":
