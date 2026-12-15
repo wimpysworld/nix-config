@@ -1,30 +1,28 @@
-"""Merge automated update pull requests when CI allows it.
+"""Merge automated update and release pull requests when CI allows it.
 
 The policy ports the automated classes of gh-bot-merge and the vendorHash
-rule of gh-workflow-approve. decide() holds every merge decision and makes no
+rule of gh-workflow-approve, and adds the version bump pull requests that the
+release companion opens. decide() holds every merge decision and makes no
 network call, so the unit tests cover it with plain dictionaries.
 """
 
-import json
-import os
 import re
-import socket
 import sys
-import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
-API = "https://api.github.com"
-TELEGRAM_API = "https://api.telegram.org"
-OWNERS = ("wimpysworld", "linuxmatters", "quickemu-project", "noughtylinux", "oval-tutu", "flexiondotorg")
+from common import OWNERS, HttpError, Notified, github, run_with_health, send
+
+NAME = "merge-companion"
+# The accounts that the release companion runs as on Skrye and Zannah.
+RELEASE_AUTHORS = ("sith-skrye", "sith-zannah")
+USERS = " ".join(f"user:{owner}" for owner in OWNERS)
 SEARCH_CLASSES = (
-    "author:app/dependabot " + " ".join(f"user:{owner}" for owner in OWNERS),
-    "author:app/github-actions " + " ".join(f"user:{owner}" for owner in OWNERS),
+    f"author:app/dependabot {USERS}",
+    f"author:app/github-actions {USERS}",
     "repo:wimpysworld/nix-config label:automated label:dependencies author:flexiondotorg",
+    *(f"author:{login} head:release/ {USERS}" for login in RELEASE_AUTHORS),
 )
 WINDOW_END_HOUR = 8
 # Merges per run. One per repository lets the others update before their
@@ -92,12 +90,6 @@ query($owner: String!, $repo: String!, $number: Int!) {
 )
 
 
-class HttpError(Exception):
-    def __init__(self, status, what):
-        super().__init__(f"HTTP {status} for {what}")
-        self.status = status
-
-
 # Policy. Every function in this section is pure.
 
 
@@ -132,6 +124,16 @@ def is_freshener(pr, owner, repo):
     )
 
 
+def is_release_bump(pr):
+    files = pr["files"]
+    return (
+        pr["author"] in RELEASE_AUTHORS
+        and re.fullmatch(r"release/[0-9]+\.[0-9]+\.[0-9]+", pr["headRefName"]) is not None
+        and len(files) > 0
+        and set(files) <= {"package.json", "package-lock.json"}
+    )
+
+
 def classify(pr, owner, repo):
     if is_dependabot(pr):
         return "dependabot"
@@ -139,6 +141,8 @@ def classify(pr, owner, repo):
         return "github-actions"
     if is_freshener(pr, owner, repo):
         return "freshener"
+    if is_release_bump(pr):
+        return "release"
     return None
 
 
@@ -195,7 +199,7 @@ def decide(pr, runs, base_checks, viewer):
         return "hold", "no head commit"
     if pr["commitOid"] != pr["headRefOid"]:
         return "wait", "check rollup is not for the head commit"
-    if pr_class == "freshener" and pr["changedFiles"] > len(pr["files"]):
+    if pr_class in ("freshener", "release") and pr["changedFiles"] > len(pr["files"]):
         return "hold", "changed file list is incomplete"
 
     # Ported from gh-bot-merge: a person or review bot has asked for something.
@@ -235,7 +239,7 @@ def decide(pr, runs, base_checks, viewer):
         return "wait", "more than 100 checks"
     if any(check_pending(c) for c in rollup):
         return "wait", "checks pending"
-    if not rollup and (pr_runs or pr_class == "freshener"):
+    if not rollup and (pr_runs or pr_class in ("freshener", "release")):
         return "wait", "checks have not registered"
 
     failing = failing_names(rollup)
@@ -262,91 +266,8 @@ def decide(pr, runs, base_checks, viewer):
 # GitHub and Telegram I/O.
 
 
-def read_secret(variable):
-    return Path(os.environ[variable]).read_text(encoding="utf-8").strip()
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
-# A redirect then surfaces as an HTTPError, so the token never follows it.
-OPENER = urllib.request.build_opener(NoRedirect)
-
-
-class GitHub:
-    def __init__(self, token):
-        self.token = token
-
-    def request(self, method, path, body=None, accept=(200, 201, 204)):
-        url = path if path.startswith("https://") else API + path
-        data = None if body is None else json.dumps(body).encode("utf-8")
-        request = urllib.request.Request(url, data=data, method=method)
-        request.add_header("Authorization", f"Bearer {self.token}")
-        request.add_header("Accept", "application/vnd.github+json")
-        request.add_header("X-GitHub-Api-Version", "2022-11-28")
-        request.add_header("User-Agent", "dependabot-companion")
-        if data is not None:
-            request.add_header("Content-Type", "application/json")
-        try:
-            with OPENER.open(request, timeout=30) as response:
-                status, raw = response.status, response.read()
-        except urllib.error.HTTPError as error:
-            status, raw = error.code, error.read()
-        if status not in accept:
-            raise HttpError(status, f"{method} {path.split('?')[0]}")
-        return status, json.loads(raw) if raw.strip() else None
-
-    def get(self, path):
-        return self.request("GET", path)[1]
-
-    def pages(self, path, key=None):
-        items, page = [], 1
-        while True:
-            separator = "&" if "?" in path else "?"
-            data = self.get(f"{path}{separator}per_page=100&page={page}")
-            batch = data[key] if key else data
-            items.extend(batch)
-            if len(batch) < 100:
-                return items
-            page += 1
-
-
-def send(text):
-    """Send one Telegram line, with one retry, and return whether it arrived.
-
-    A failure never stops a merge.
-    """
-    for attempt in (1, 2):
-        try:
-            bot = read_secret("DEPENDABOT_COMPANION_TELEGRAM_BOT_TOKEN_FILE")
-            raw_ids = read_secret("DEPENDABOT_COMPANION_TELEGRAM_CHAT_ID_FILE")
-            chat_id = next(part for part in re.split(r"[\s,]+", raw_ids) if part)
-            body = {"chat_id": chat_id, "text": text, "link_preview_options": {"is_disabled": True}}
-            request = urllib.request.Request(
-                f"{TELEGRAM_API}/bot{bot}/sendMessage",
-                data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with OPENER.open(request, timeout=20):
-                return True
-        except Exception as error:  # noqa: BLE001 - never stop a merge.
-            status = getattr(error, "code", "")
-            print(f"telegram: send attempt {attempt} failed: {type(error).__name__} {status}".rstrip(), flush=True)
-            if attempt == 1:
-                time.sleep(1)
-    return False
-
-
 def fetch_pr(gh, owner, repo, number):
-    _, data = gh.request(
-        "POST", "/graphql", {"query": PR_QUERY, "variables": {"owner": owner, "repo": repo, "number": number}}
-    )
-    if data.get("errors"):
-        raise RuntimeError("GraphQL errors: " + "; ".join(e.get("message", "") for e in data["errors"]))
-    repository = data["data"]["repository"]
+    repository = gh.graphql(PR_QUERY, {"owner": owner, "repo": repo, "number": number})["repository"]
     node = repository["pullRequest"]
     author = node.get("author") or {}
     login = author.get("login") or ""
@@ -409,14 +330,8 @@ def rebase_requested(gh, pr, viewer):
 
 
 def base_checks(gh, pr):
-    _, data = gh.request(
-        "POST",
-        "/graphql",
-        {"query": BASE_QUERY, "variables": {"owner": pr["owner"], "repo": pr["repo"], "oid": pr["baseOid"]}},
-    )
-    if data.get("errors"):
-        raise RuntimeError("GraphQL errors: " + "; ".join(e.get("message", "") for e in data["errors"]))
-    commit = data["data"]["repository"]["object"] or {}
+    data = gh.graphql(BASE_QUERY, {"owner": pr["owner"], "repo": pr["repo"], "oid": pr["baseOid"]})
+    commit = data["repository"]["object"] or {}
     return ((commit.get("statusCheckRollup") or {}).get("contexts") or {}).get("nodes") or []
 
 
@@ -482,35 +397,6 @@ def verify_vendor_hash(gh, pr, runs):
     return sorted({r["id"] for r in held})
 
 
-def state_dir():
-    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
-    return Path(base) / "dependabot-companion"
-
-
-def state_path():
-    return state_dir() / "notified.json"
-
-
-def failing_path():
-    # Present while runs fail, so one failure streak sends one alert.
-    return state_dir() / "failing"
-
-
-def load_notified():
-    try:
-        return set(json.loads(state_path().read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        return set()
-
-
-def save_notified(notified):
-    path = state_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
-    temp.write_text(json.dumps(sorted(notified)), encoding="utf-8")
-    temp.replace(path)
-
-
 def merge(gh, pr, approve):
     path = f"/repos/{pr['owner']}/{pr['repo']}"
     head = pr["headRefOid"]
@@ -552,14 +438,6 @@ def rerun(gh, path, pr, run_ids):
             send(f"🔁 {pr['url']} - {pr['title']}")
 
 
-def notify_once(pr, notified):
-    """Send one ⚠️ line per head commit, so a held pull request reports once."""
-    if pr["headRefOid"] not in notified:
-        send(f"⚠️ {pr['url']} - {pr['title']}")
-        notified.add(pr["headRefOid"])
-        save_notified(notified)
-
-
 def handle(gh, viewer, owner, repo, number, notified, may_merge):
     """Take one step on a pull request and return True when it merged."""
     pr = fetch_pr(gh, owner, repo, number)
@@ -591,13 +469,13 @@ def handle(gh, viewer, owner, repo, number, notified, may_merge):
             held = verify_vendor_hash(gh, pr, runs)
         except ValueError as error:
             action, note = "skip-notice", f"vendorHash verification failed: {error}"
-            notify_once(pr, notified)
+            notified.once(pr["headRefOid"], f"⚠️ {line}")
         else:
             for run_id in held:
                 gh.request("POST", f"{path}/actions/runs/{run_id}/approve")
             send(f"▶️ {line}")
     elif action == "skip-notice":
-        notify_once(pr, notified)
+        notified.once(pr["headRefOid"], f"⚠️ {line}")
     elif action == "merge" and not may_merge:
         action, detail = "wait", "merge cap reached for this run"
     elif action == "merge":
@@ -607,23 +485,10 @@ def handle(gh, viewer, owner, repo, number, notified, may_merge):
     return note == "merged"
 
 
-def health_transition(was_failing, error, name, host):
-    """Return the Telegram line for this run's outcome, or None, and whether runs now fail.
-
-    One failure streak sends one alert, and the first success after it sends one
-    recovery line. The message carries the exception type and text only, never a
-    traceback.
-    """
-    if error is not None:
-        message = None if was_failing else f"🚨 {name} on {host}: {type(error).__name__}: {error}"
-        return message, True
-    return (f"✅ {name} on {host}: recovered" if was_failing else None), False
-
-
 def run():
-    gh = GitHub(read_secret("DEPENDABOT_COMPANION_GITHUB_TOKEN_FILE"))
+    gh = github(NAME)
     viewer = gh.get("/user")["login"]
-    notified = load_notified()
+    notified = Notified(NAME)
     seen = set()
     merged_repos = set()
     for qualifiers in SEARCH_CLASSES:
@@ -648,22 +513,7 @@ def main():
     if not now_requested and datetime.now(ZoneInfo("Europe/London")).hour >= WINDOW_END_HOUR:
         print("outside the 00:00 to 08:00 Europe/London window", flush=True)
         return 0
-    marker = failing_path()
-    error = None
-    try:
-        run()
-    except Exception as caught:  # noqa: BLE001 - report the failure, then exit non-zero.
-        error = caught
-        print(f"run failed: {type(error).__name__}: {error}", flush=True)
-    message, failing = health_transition(marker.exists(), error, "dependabot-companion", socket.gethostname())
-    # The streak advances only when the line arrived, so a lost alert is sent again next run.
-    if message is None or send(message):
-        if failing:
-            marker.parent.mkdir(parents=True, exist_ok=True)
-            marker.touch()
-        else:
-            marker.unlink(missing_ok=True)
-    return 1 if error else 0
+    return run_with_health(NAME, run)
 
 
 if __name__ == "__main__":

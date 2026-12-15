@@ -1,4 +1,4 @@
-# Run by checks.<system>.dependabot-companion.
+# Run by checks.<system>.merge-companion.
 # Each case guards one failure mode of the merge gate in decide().
 import sys
 import unittest
@@ -6,7 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from dependabot_companion import decide, health_transition  # noqa: E402
+from common import health_transition  # noqa: E402
+from merge_companion import decide  # noqa: E402
 
 HEAD = "a" * 40
 VIEWER = "sith-skrye"
@@ -107,6 +108,25 @@ class DecideTest(unittest.TestCase):
         behind.update(author="app/github-actions", headRefName="update_flake_lock_action", rebaseRequested=False)
         self.assertEqual(decide(behind, [run()], [], VIEWER)[0], "update-branch")
 
+
+    def test_release_class_merges_only_a_version_bump(self):
+        def bump(**changes):
+            release = pr([check("build", "SUCCESS")])
+            release.update(
+                author="sith-zannah",
+                headRefName="release/1.2.4",
+                labels=[],
+                changedFiles=2,
+                files=["package.json", "package-lock.json"],
+            )
+            release.update(changes)
+            return decide(release, [run()], [], VIEWER)[0]
+
+        self.assertEqual(bump(), "merge")
+        self.assertEqual(bump(files=["package.json", "src/main.ts"]), "hold")
+        self.assertEqual(bump(changedFiles=3), "hold")
+        self.assertEqual(bump(author="flexiondotorg"), "hold")
+        self.assertEqual(bump(headRefName="release/next"), "hold")
 
 class HealthTest(unittest.TestCase):
     def test_failure_streak_alerts_once_and_recovers_once(self):
