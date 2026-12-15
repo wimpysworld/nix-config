@@ -35,6 +35,9 @@ NAME = "release-companion"
 HABERDASHER = "/repos/wimpysworld/Haberdasher/contents/haberdasher.yaml"
 # The old companion waited this long after a security merge, so that related fixes land in one release.
 COOLDOWN = timedelta(hours=2)
+# The unit stops a run after 25 minutes and a recipe can take 10, so a later
+# start could be killed between pushing a bump branch and opening its pull request.
+RECIPE_START_LIMIT = timedelta(minutes=13)
 
 TAG = re.compile(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)")
 BREAKING = re.compile(r"^[a-z]+(?:\([^)]+\))?!:", re.IGNORECASE)
@@ -277,6 +280,8 @@ def handle(gh, repo, notified, now, author):
     ]
     ci_state = ((status["defaultBranchRef"]["target"].get("statusCheckRollup") or {}).get("state")) or "NONE"
     action, detail = release_step(bump_prs, other_bumps, ci_state, None)
+    if action == "run-recipe" and datetime.now(timezone.utc) - now > RECIPE_START_LIMIT:
+        action, detail = "wait", "no run time left for just release"
     if action == "run-recipe":
         with tempfile.TemporaryDirectory(prefix=f"{NAME}-") as work:
             checkout(gh.token, repo, base, head, work)
