@@ -12,6 +12,9 @@ from pathlib import Path
 API = "https://api.github.com"
 TELEGRAM_API = "https://api.telegram.org"
 OWNERS = ("wimpysworld", "linuxmatters", "quickemu-project", "noughtylinux", "oval-tutu", "flexiondotorg")
+# The accounts that the companions run as on Skrye and Zannah. The Moltis agents
+# share them, so the merge companion checks what a release bump changes.
+COMPANION_ACCOUNTS = ("sith-skrye", "sith-zannah")
 
 
 class HttpError(Exception):

@@ -19,7 +19,7 @@ import sys
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
-from common import OWNERS, Notified, github, run_with_health, send
+from common import COMPANION_ACCOUNTS, OWNERS, Notified, github, run_with_health, send
 
 NAME = "release-companion"
 OPERATOR = "flexiondotorg"
@@ -31,6 +31,8 @@ PACKAGE_FILES = ("package.json", "package-lock.json")
 TAG = re.compile(r"(v?)([0-9]+)\.([0-9]+)\.([0-9]+)")
 VERSION_LINE = re.compile(r"^[ \t]*release-version:[ \t]*(.*?)[ \t\r]*$", re.MULTILINE)
 BREAKING = re.compile(r"^[a-z]+(?:\([^)]+\))?!:", re.IGNORECASE)
+BREAKING_FOOTER = re.compile(r"^BREAKING[ -]CHANGE:", re.MULTILINE)
+RELEASE_TITLE = re.compile(r"Release (v?[0-9]+\.[0-9]+\.[0-9]+)")
 FEATURE = re.compile(r"^feat(?:\([^)]+\))?:", re.IGNORECASE)
 SECURITY = re.compile(r"\bsecurity\b|\bcve-\d{4}-\d+\b|\bghsa-[a-z0-9-]+\b", re.IGNORECASE)
 
@@ -82,12 +84,12 @@ def is_security_pr(pr):
     )
 
 
-def security_version(latest_tag, subjects):
+def security_version(latest_tag, messages):
     """Return (tag, None) for the security release, or (None, reason) when it must hold."""
     major, minor, patch = semver(latest_tag)
     prefix = TAG.fullmatch(latest_tag).group(1)
-    lines = [subject.splitlines()[0].strip() if subject else "" for subject in subjects]
-    if any(
+    lines = [message.splitlines()[0].strip() if message else "" for message in messages]
+    if any(BREAKING_FOOTER.search(message or "") for message in messages) or any(
         BREAKING.match(line) or "breaking change" in line.lower() or "breaking-change" in line.lower() for line in lines
     ):
         return None, f"a breaking change is unreleased since {latest_tag}"
@@ -96,16 +98,19 @@ def security_version(latest_tag, subjects):
     return f"{prefix}{major}.{minor}.{patch + 1}", None
 
 
-def release_step(version, package_version, bump_prs, ci_state):
+def release_step(version, package_version, bump_prs, other_bumps, ci_state):
     """Return (action, detail) for a release of `version` from the default branch head.
 
     package_version is the package.json version at the head, or None when the
     repository has no package.json. bump_prs are the release/<version> pull
-    requests, each with `merged` and `open`.
+    requests, each with `merged` and `open`. other_bumps are the branches of
+    open companion bump pull requests for any other version.
     """
     if package_version is not None and package_version != version:
         if semver(package_version) is None or semver(package_version) > semver(version):
             return "hold", f"package.json carries {package_version}, which a bump to {version} would not follow"
+        if other_bumps:
+            return "hold", f"close {', '.join(sorted(other_bumps))} first"
         if any(pr["open"] for pr in bump_prs):
             return "wait", "version bump pull request open"
         if any(pr["merged"] for pr in bump_prs):
@@ -190,30 +195,34 @@ def operator_texts(gh, repo, issue):
 
 def due_security_release(gh, repo, status, now):
     """Return (tag, None, prs) for a due security release, or (None, reason, prs) when there is none."""
-    latest = status["latestRelease"]
-    published = latest["publishedAt"]
+    latest = status["latestRelease"]["tagName"]
     # An open security pull request waits, so that its fix joins this release.
     if any(is_security_pr(pr) for pr in gh.pages(f"/repos/{repo}/pulls?state=open")):
         return None, None, []
+    head = status["defaultBranchRef"]["target"]["oid"]
+    compare = gh.get(f"/repos/{repo}/compare/{latest}...{head}")
+    commits = compare.get("commits") or []
+    if compare.get("total_commits") != len(commits):
+        return None, f"too many commits since {latest} to classify", []
+    # A fix is unreleased when its merge commit is unreleased. The publish time
+    # of the release would miss a fix that merged between the tag and the publish.
+    unreleased = {c["sha"] for c in commits}
+    since = compare["base_commit"]["commit"]["committer"]["date"]
     merged, page = [], 1
     while True:
         batch = gh.get(f"/repos/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page={page}")
-        merged += [pr for pr in batch if is_security_pr(pr) and (pr.get("merged_at") or "") > published]
-        # A pull request merged after the release was also updated after it.
-        if len(batch) < 100 or batch[-1]["updated_at"] < published:
+        merged += [pr for pr in batch if is_security_pr(pr) and pr.get("merge_commit_sha") in unreleased]
+        # A pull request merged after the tag commit was also updated after it.
+        if len(batch) < 100 or batch[-1]["updated_at"] < since:
             break
         page += 1
+    merged = [pr for pr in merged if pr.get("merged_at")]
     if not merged:
         return None, None, []
     newest = max(datetime.fromisoformat(pr["merged_at"].replace("Z", "+00:00")) for pr in merged)
     if now - newest < COOLDOWN:
         return None, None, []
-    head = status["defaultBranchRef"]["target"]["oid"]
-    compare = gh.get(f"/repos/{repo}/compare/{latest['tagName']}...{head}")
-    commits = compare.get("commits") or []
-    if compare.get("total_commits") != len(commits):
-        return None, f"too many commits since {latest['tagName']} to classify", merged
-    tag, reason = security_version(latest["tagName"], [c["commit"]["message"] for c in commits])
+    tag, reason = security_version(latest, [c["commit"]["message"] for c in commits])
     return tag, reason, merged
 
 
@@ -295,12 +304,32 @@ def handle(gh, repo, issues, notified, now, sources):
     head = status["defaultBranchRef"]["target"]["oid"]
 
     tag = None
+    prefix = TAG.fullmatch(latest["tagName"]).group(1)
+    own = next(
+        (
+            i
+            for i in issues
+            if (i.get("user") or {}).get("login") in COMPANION_ACCOUNTS and RELEASE_TITLE.fullmatch(i["title"])
+        ),
+        None,
+    )
     if issue:
+        # A requested tag that exists is done, even once its release becomes the latest.
+        requested = [value for text in texts for value in VERSION_LINE.findall(text)][-1]
+        if TAG.fullmatch(requested) and tag_exists(gh, repo, prefix + requested.removeprefix("v")):
+            close_issue(gh, repo, issue, f"{prefix + requested.removeprefix('v')} exists.")
+            return "done", f"{requested} exists"
         try:
             tag = operator_version(texts, latest["tagName"])
         except ValueError as error:
             notified.once(f"{where}:{error}", f"⚠️ {where} - {error}")
             return "hold", str(error)
+    elif own:
+        # Keep the version of the companion's open issue, so a later feat commit never opens a second bump.
+        issue, where, tag = own, own["html_url"], RELEASE_TITLE.fullmatch(own["title"]).group(1)
+        if not tag_exists(gh, repo, tag) and semver(tag) <= semver(latest["tagName"]):
+            close_issue(gh, repo, issue, f"{latest['tagName']} is already released.")
+            return "done", f"{latest['tagName']} released"
     elif repo.lower() in sources and head != (latest.get("tagCommit") or {}).get("oid"):
         tag, reason, prs = due_security_release(gh, repo, status, now)
         if reason:
@@ -310,9 +339,7 @@ def handle(gh, repo, issues, notified, now, sources):
             return "hold", reason
         if tag and tag_exists(gh, repo, tag):
             return "skip", f"{tag} exists"
-        # The companion's own issue for this tag, if an earlier run opened it.
-        issue = next((i for i in issues if tag and i["title"] == f"Release {tag}"), None)
-        if tag and issue is None:
+        if tag:
             fixes = "\n".join(f"- {pr['html_url']} {pr['title']}" for pr in prs)
             body = (
                 f"Security fixes merged since {latest['tagName']}:\n\n{fixes}\n\n"
@@ -338,12 +365,22 @@ def handle(gh, repo, issues, notified, now, sources):
         {"open": pr["state"] == "open", "merged": bool(pr.get("merged_at"))}
         for pr in gh.pages(f"/repos/{repo}/pulls?state=all&head={owner}:release/{version}")
     ]
+    other_bumps = [
+        pr["head"]["ref"]
+        for pr in gh.pages(f"/repos/{repo}/pulls?state=open")
+        if pr["head"]["ref"].startswith("release/")
+        and pr["head"]["ref"] != f"release/{version}"
+        and pr["user"]["login"] in COMPANION_ACCOUNTS
+    ]
     ci_state = ((status["defaultBranchRef"]["target"].get("statusCheckRollup") or {}).get("state")) or "NONE"
-    action, detail = release_step(version, package_version, bump_prs, ci_state)
+    action, detail = release_step(version, package_version, bump_prs, other_bumps, ci_state)
+    if action == "open-bump":
+        try:
+            open_bump(gh, repo, status, version, issue, notified)
+        except ValueError as error:
+            action, detail = "hold", f"cannot bump the package version: {error}"
     if action == "hold":
         notified.once(f"{where}:{detail}", f"⚠️ {where} - {detail}")
-    elif action == "open-bump":
-        open_bump(gh, repo, status, version, issue, notified)
     elif action == "tag":
         create_tag(gh, repo, tag, head, issue)
     return action, f"{tag} {detail or ''}".rstrip()

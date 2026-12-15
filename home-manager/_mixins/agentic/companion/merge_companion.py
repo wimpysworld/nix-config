@@ -12,17 +12,15 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from common import OWNERS, HttpError, Notified, github, run_with_health, send
+from common import COMPANION_ACCOUNTS, OWNERS, HttpError, Notified, github, run_with_health, send
 
 NAME = "merge-companion"
-# The accounts that the release companion runs as on Skrye and Zannah.
-RELEASE_AUTHORS = ("sith-skrye", "sith-zannah")
 USERS = " ".join(f"user:{owner}" for owner in OWNERS)
 SEARCH_CLASSES = (
     f"author:app/dependabot {USERS}",
     f"author:app/github-actions {USERS}",
     "repo:wimpysworld/nix-config label:automated label:dependencies author:flexiondotorg",
-    *(f"author:{login} head:release/ {USERS}" for login in RELEASE_AUTHORS),
+    *(f"author:{login} head:release/ {USERS}" for login in COMPANION_ACCOUNTS),
 )
 WINDOW_END_HOUR = 8
 # Merges per run. One per repository lets the others update before their
@@ -31,6 +29,7 @@ MAX_MERGES_PER_RUN = 5
 # GitHub refuses reruns 30 days after a run starts; one day of margin avoids the boundary.
 RERUN_MAX_AGE = timedelta(days=29)
 OK_CONCLUSIONS = ("SUCCESS", "SKIPPED", "NEUTRAL")
+VERSION_LINE = re.compile(r'\s*"version"\s*:\s*"([^"]+)",?\s*')
 VENDOR_HASH_LINE = re.compile(r'\s*vendorHash\s*=\s*"sha256-[A-Za-z0-9+/]{43}=";\s*')
 
 CONTEXTS = """
@@ -127,11 +126,33 @@ def is_freshener(pr, owner, repo):
 def is_release_bump(pr):
     files = pr["files"]
     return (
-        pr["author"] in RELEASE_AUTHORS
+        pr["author"] in COMPANION_ACCOUNTS
         and re.fullmatch(r"release/[0-9]+\.[0-9]+\.[0-9]+", pr["headRefName"]) is not None
         and len(files) > 0
         and set(files) <= {"package.json", "package-lock.json"}
     )
+
+
+def changes_only_version(patches, version):
+    """Return whether each patch only swaps "version" lines, with every new value equal to `version`.
+
+    The Moltis agents share the companion accounts, so the author alone never
+    proves that a release bump is only a bump.
+    """
+    if not patches:
+        return False
+    for f in patches:
+        lines = [line for line in (f.get("patch") or "").split("\n") if line[:1] in ("+", "-")]
+        added = [line[1:] for line in lines if line[0] == "+"]
+        removed = [line[1:] for line in lines if line[0] == "-"]
+        limit = 1 if f["filename"] == "package.json" else 2
+        if f.get("status") != "modified" or not added or len(added) != len(removed) or len(added) > limit:
+            return False
+        if not all(VERSION_LINE.fullmatch(line) for line in removed):
+            return False
+        if not all((match := VERSION_LINE.fullmatch(line)) and match.group(1) == version for line in added):
+            return False
+    return True
 
 
 def classify(pr, owner, repo):
@@ -201,6 +222,8 @@ def decide(pr, runs, base_checks, viewer):
         return "wait", "check rollup is not for the head commit"
     if pr_class in ("freshener", "release") and pr["changedFiles"] > len(pr["files"]):
         return "hold", "changed file list is incomplete"
+    if pr_class == "release" and not changes_only_version(pr["releasePatches"], pr["headRefName"].removeprefix("release/")):
+        return "hold", "release bump changes more than the version"
 
     # Ported from gh-bot-merge: a person or review bot has asked for something.
     if pr["unresolvedThreads"] or pr["threadsTruncated"]:
@@ -315,6 +338,7 @@ def fetch_pr(gh, owner, repo, number):
         "statusCheckRollup": rollup,
         "rollupTruncated": bool((contexts.get("pageInfo") or {}).get("hasNextPage")),
         "rebaseRequested": False,
+        "releasePatches": [],
     }
 
 
@@ -442,6 +466,8 @@ def handle(gh, viewer, owner, repo, number, notified, may_merge):
     """Take one step on a pull request and return True when it merged."""
     pr = fetch_pr(gh, owner, repo, number)
     path = f"/repos/{owner}/{repo}"
+    if is_release_bump(pr):
+        pr["releasePatches"] = gh.pages(f"{path}/pulls/{number}/files")
     if is_dependabot(pr) and (pr["mergeable"] == "CONFLICTING" or pr["mergeStateStatus"] == "BEHIND"):
         pr["rebaseRequested"] = rebase_requested(gh, pr, viewer)
     runs = []
