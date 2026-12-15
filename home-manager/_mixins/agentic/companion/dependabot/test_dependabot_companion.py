@@ -1,0 +1,93 @@
+# Run by checks.<system>.dependabot-companion.
+# Each case guards one failure mode of the merge gate in decide().
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from dependabot_companion import decide  # noqa: E402
+
+HEAD = "a" * 40
+VIEWER = "sith-skrye"
+
+
+def pr(rollup):
+    return {
+        "owner": "wimpysworld",
+        "repo": "tailor",
+        "number": 1,
+        "url": "https://github.com/wimpysworld/tailor/pull/1",
+        "title": "Bump x",
+        "state": "OPEN",
+        "isArchived": False,
+        "isDraft": False,
+        "isCrossRepository": False,
+        "headRepositoryOwner": "wimpysworld",
+        "author": "app/dependabot",
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "headRefName": "dependabot/github_actions/x-1",
+        "headRefOid": HEAD,
+        "commitOid": HEAD,
+        "labels": ["dependencies"],
+        "changedFiles": 1,
+        "files": [".github/workflows/ci.yml"],
+        "latestReviews": [],
+        "statusCheckRollup": rollup,
+        "rollupTruncated": False,
+        "rebaseRequested": False,
+    }
+
+
+def check(name, conclusion, workflow="CI"):
+    return {
+        "__typename": "CheckRun",
+        "name": name,
+        "status": "COMPLETED",
+        "conclusion": conclusion,
+        "checkSuite": {"workflowRun": {"workflow": {"name": workflow}}},
+    }
+
+
+def run(status="completed", conclusion="success", attempt=1):
+    return {
+        "id": 7,
+        "event": "pull_request",
+        "head_sha": HEAD,
+        "status": status,
+        "conclusion": conclusion,
+        "run_attempt": attempt,
+    }
+
+
+class DecideTest(unittest.TestCase):
+    def test_green_checks_merge(self):
+        action, _ = decide(pr([check("build", "SUCCESS")]), [run()], [], VIEWER)
+        self.assertEqual(action, "merge")
+
+    def test_held_or_running_pull_request_run_waits(self):
+        for status, conclusion in (("action_required", "action_required"), ("in_progress", None)):
+            action, _ = decide(pr([check("build", "SUCCESS")]), [run(status, conclusion)], [], VIEWER)
+            self.assertEqual(action, "wait", status)
+
+    def test_red_check_reruns_only_on_first_attempt(self):
+        red = pr([check("build", "FAILURE")])
+        self.assertEqual(decide(red, [run(conclusion="failure", attempt=1)], [], VIEWER)[0], "rerun")
+        self.assertNotEqual(decide(red, [run(conclusion="failure", attempt=2)], [], VIEWER)[0], "rerun")
+
+    def test_red_check_that_also_fails_on_base_merges(self):
+        red = pr([check("build", "FAILURE")])
+        base = [check("build", "FAILURE")]
+        action, _ = decide(red, [run(conclusion="failure", attempt=2)], base, VIEWER)
+        self.assertEqual(action, "merge")
+
+    def test_red_check_that_passes_or_is_absent_on_base_skips(self):
+        red = pr([check("build", "FAILURE")])
+        for base in ([check("build", "SUCCESS")], [check("build", "FAILURE", workflow="Nightly")], []):
+            action, _ = decide(red, [run(conclusion="failure", attempt=2)], base, VIEWER)
+            self.assertEqual(action, "skip-notice")
+
+
+if __name__ == "__main__":
+    unittest.main()

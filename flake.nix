@@ -222,6 +222,10 @@
           compositor-query = import ./lib/tests/compositor-query.nix {
             inherit pkgs;
           };
+          dependabot-companion = pkgs.runCommand "dependabot-companion" { } ''
+            PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/companion/dependabot}/test_dependabot_companion.py
+            touch "$out"
+          '';
           communication-rules-hooks = import ./lib/tests/communication-rules-hooks.nix {
             inherit (nixpkgs) lib;
             inherit pkgs;
