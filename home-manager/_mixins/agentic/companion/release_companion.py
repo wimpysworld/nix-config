@@ -19,7 +19,7 @@ import sys
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
-from common import COMPANION_ACCOUNTS, OWNERS, Notified, github, run_with_health, send
+from common import COMPANION_ACCOUNTS, OWNERS, Notified, file_text, github, run_with_health, send, with_version
 
 NAME = "release-companion"
 OPERATOR = "flexiondotorg"
@@ -129,14 +129,11 @@ def bump_manifest(text, version, lock):
     Only the version strings change, so the file keeps its formatting. Raise
     ValueError when the result would differ from the expected JSON in any other way.
     """
-    expected = json.loads(text)
-    old = expected.get("version")
-    if not isinstance(old, str):
+    current = json.loads(text)
+    expected = with_version(current, version, lock)
+    if expected is None:
         raise ValueError("no version field")
-    expected["version"] = version
-    root = (expected.get("packages") or {}).get("") if lock else None
-    if isinstance(root, dict) and "version" in root:
-        root["version"] = version
+    old = current["version"]
     pattern = re.compile(r'("version"\s*:\s*")' + re.escape(old) + '"')
     new = text
     for _ in range(2):
@@ -161,18 +158,6 @@ def haberdasher_sources(text):
 
 
 # GitHub I/O.
-
-
-def file_text(gh, repo, path, ref):
-    """Return the text of `path` at `ref`, or None when it does not exist."""
-    status, meta = gh.request("GET", f"/repos/{repo}/contents/{path}?ref={ref}", accept=(200, 404))
-    if status == 404 or not isinstance(meta, dict):
-        return None
-    # The contents API leaves `content` empty above 1 MB, and a lock file can be larger.
-    content = meta.get("content") if meta.get("encoding") == "base64" else None
-    if not content:
-        content = gh.get(f"/repos/{repo}/git/blobs/{meta['sha']}")["content"]
-    return base64.b64decode(content).decode("utf-8")
 
 
 def release_issues(gh):
@@ -392,6 +377,9 @@ def run():
     now = datetime.now(timezone.utc)
     haberdasher = base64.b64decode(gh.get(HABERDASHER)["content"]).decode("utf-8")
     sources = {repo.lower(): repo for repo in haberdasher_sources(haberdasher)}
+    # A format change must alert, not silently stop every security release.
+    if not sources:
+        raise ValueError("haberdasher.yaml lists no sources")
     issues = release_issues(gh)
     for key in sorted(set(sources) | set(issues)):
         repo = issues[key][0]["repo"] if key in issues else sources[key]

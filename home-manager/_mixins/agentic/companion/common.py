@@ -1,5 +1,6 @@
 """GitHub, Telegram, state, and health alerts shared by the companions."""
 
+import base64
 import json
 import os
 import re
@@ -108,6 +109,30 @@ def send(text):
     return False
 
 
+def file_text(gh, repo, path, ref):
+    """Return the text of `path` at `ref`, or None when it does not exist."""
+    status, meta = gh.request("GET", f"/repos/{repo}/contents/{path}?ref={ref}", accept=(200, 404))
+    if status == 404 or not isinstance(meta, dict):
+        return None
+    # The contents API leaves `content` empty above 1 MB, and a lock file can be larger.
+    content = meta.get("content") if meta.get("encoding") == "base64" else None
+    if not content:
+        content = gh.get(f"/repos/{repo}/git/blobs/{meta['sha']}")["content"]
+    return base64.b64decode(content).decode("utf-8")
+
+
+def with_version(data, version, lock):
+    """Return a copy of a parsed package file with its own version set, as `npm version` sets it, or None."""
+    data = json.loads(json.dumps(data))
+    if not isinstance(data, dict) or not isinstance(data.get("version"), str):
+        return None
+    data["version"] = version
+    root = (data.get("packages") or {}).get("") if lock else None
+    if isinstance(root, dict) and "version" in root:
+        root["version"] = version
+    return data
+
+
 def github(name):
     return GitHub(read_secret("COMPANION_GITHUB_TOKEN_FILE"), name)
 
@@ -128,9 +153,9 @@ class Notified:
             self.keys = set()
 
     def once(self, key, text):
-        if key in self.keys:
+        # A line that never arrived is sent again next run.
+        if key in self.keys or not send(text):
             return
-        send(text)
         self.keys.add(key)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temp = self.path.with_suffix(".tmp")
