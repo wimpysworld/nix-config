@@ -512,9 +512,14 @@ def merge(gh, pr, approve):
 
 def rerun(gh, path, pr, run_ids):
     """Rerun the failed jobs of each run."""
-    for run_id in run_ids:
-        gh.request("POST", f"{path}/actions/runs/{run_id}/rerun-failed-jobs")
-    send(f"🔁 {pr['url']} - {pr['title']}")
+    done = 0
+    try:
+        for run_id in run_ids:
+            gh.request("POST", f"{path}/actions/runs/{run_id}/rerun-failed-jobs")
+            done += 1
+    finally:
+        if done:
+            send(f"🔁 {pr['url']} - {pr['title']}")
 
 
 def handle(gh, viewer, owner, repo, number, notified, may_merge):
