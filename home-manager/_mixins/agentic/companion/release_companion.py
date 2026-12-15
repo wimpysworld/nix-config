@@ -1,7 +1,7 @@
 """Release merged security fixes without waiting for a person.
 
-When a security pull request has merged into a Haberdasher source since its
-latest release, and a cooldown has passed, the companion opens a
+When a security fix has merged into a Haberdasher source since its latest
+release, and a cooldown has passed, the companion opens a
 `Security release X.Y.Z` issue. It then runs the project's own
 `just release X.Y.Z` on the default branch head once CI there is green. When
 the recipe commits a version bump, the companion opens that commit as a
@@ -136,7 +136,12 @@ def own_issue(gh, repo):
 
 
 def due_security_release(gh, repo, status, now):
-    """Return (version, None, prs) for a due security release, or (None, reason, prs) when there is none."""
+    """Return (version, None, fixes) for a due security release, or (None, reason, fixes) when there is none.
+
+    Dependabot security updates carry no security label, title, or branch, so a
+    runtime Dependabot alert fixed since the release tag counts as a fix. A
+    development dependency changes nothing that users install.
+    """
     latest = status["latestRelease"]["tagName"]
     # An open security pull request waits, so that its fix joins this release.
     if any(is_security_pr(pr) for pr in gh.pages(f"/repos/{repo}/pulls?state=open")):
@@ -159,13 +164,21 @@ def due_security_release(gh, repo, status, now):
             break
         page += 1
     merged = [pr for pr in merged if pr.get("merged_at")]
-    if not merged:
+    alerts = [
+        alert
+        for alert in gh.get(f"/repos/{repo}/dependabot/alerts?state=fixed&scope=runtime&sort=updated&direction=desc&per_page=100")
+        if (alert.get("fixed_at") or "") > since
+    ]
+    times = [pr["merged_at"] for pr in merged] + [alert["fixed_at"] for alert in alerts]
+    if not times:
         return None, None, []
-    newest = max(datetime.fromisoformat(pr["merged_at"].replace("Z", "+00:00")) for pr in merged)
-    if now - newest < COOLDOWN:
+    if now - max(datetime.fromisoformat(time.replace("Z", "+00:00")) for time in times) < COOLDOWN:
         return None, None, []
+    fixes = [f"- {pr['html_url']} {pr['title']}" for pr in merged] + [
+        f"- {alert['security_advisory']['ghsa_id']} in {alert['dependency']['package']['name']}" for alert in alerts
+    ]
     version, reason = security_version(latest, [c["commit"]["message"] for c in commits])
-    return version, reason, merged
+    return version, reason, fixes
 
 
 def ref_exists(gh, repo, ref):
@@ -230,7 +243,7 @@ def handle(gh, repo, notified, now, author):
             close_issue(gh, repo, issue, f"{latest['tagName']} is already released.")
             return "done", f"{latest['tagName']} released"
     elif head != (latest.get("tagCommit") or {}).get("oid"):
-        version, reason, prs = due_security_release(gh, repo, status, now)
+        version, reason, fixes = due_security_release(gh, repo, status, now)
         if reason:
             key = f"{repo}:{latest['tagName']}:{reason}"
             notified.once(key, f"⚠️ https://github.com/{repo} - security release held: {reason}")
@@ -239,9 +252,8 @@ def handle(gh, repo, notified, now, author):
             return "skip", "no security release due"
         if tag_exists(gh, repo, version):
             return "skip", f"{version} is tagged"
-        fixes = "\n".join(f"- {pr['html_url']} {pr['title']}" for pr in prs)
         body = (
-            f"Security fixes merged since {latest['tagName']}:\n\n{fixes}\n\n"
+            f"Security fixes merged since {latest['tagName']}:\n\n" + "\n".join(fixes) + "\n\n"
             f"The release companion runs `just release {version}` once CI on the default branch is green, "
             "opens any version bump that it commits as a pull request, and pushes the tag once the bump has merged."
         )
@@ -294,12 +306,17 @@ def run():
     # A format change must alert, not silently stop every security release.
     if not sources:
         raise ValueError("haberdasher.yaml lists no sources")
+    failed = []
     for repo in sorted(sources, key=str.lower):
         try:
             action, detail = handle(gh, repo, notified, now, author)
             print(f"{repo} {action} {detail}", flush=True)
         except Exception as error:  # noqa: BLE001 - one repository never stops the run.
             print(f"{repo} error {type(error).__name__}: {error}", flush=True)
+            failed.append(f"{repo}: {type(error).__name__}: {error}")
+    # A repository that fails every run never releases its fixes, so the health alert reports it.
+    if failed:
+        raise RuntimeError(f"{len(failed)} of {len(sources)} sources failed, first {failed[0]}")
 
 
 def main():
