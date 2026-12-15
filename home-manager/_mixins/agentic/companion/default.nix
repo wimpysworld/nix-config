@@ -19,12 +19,19 @@ let
     name: script:
     pkgs.writeShellApplication {
       inherit name;
-      runtimeInputs = [ pkgs.python3 ];
+      # The companions run each project's `just release` inside its `nix develop` shell.
+      runtimeInputs = [
+        pkgs.git
+        pkgs.just
+        pkgs.nix
+        pkgs.python3
+      ];
       text = ''exec python3 ${source}/${script} "$@"'';
     };
   mergeCompanion = mkCompanion "merge-companion" "merge_companion.py";
   releaseCompanion = mkCompanion "release-companion" "release_companion.py";
-  mkService = description: companion: {
+  # Each run ends before the other host's next slot.
+  mkService = description: companion: timeout: {
     Unit = {
       Description = description;
       Wants = [ "sops-nix.service" ];
@@ -33,8 +40,7 @@ let
     Service = {
       Type = "oneshot";
       ExecStart = lib.getExe companion;
-      # End the run before the other host's slot.
-      TimeoutStartSec = "10min";
+      TimeoutStartSec = timeout;
       Environment = [
         "COMPANION_GITHUB_TOKEN_FILE=${secrets.companion-github-token.path}"
         "COMPANION_TELEGRAM_BOT_TOKEN_FILE=${secrets.companion-telegram-bot-token.path}"
@@ -44,7 +50,7 @@ let
       ];
     };
   };
-  mergeService = mkService "Merge automated update and release pull requests" mergeCompanion;
+  mergeService = mkService "Merge automated update and release pull requests" mergeCompanion "14min";
   # The hosts take turns, so one acts while the other waits for CI.
   isSkrye = host.name == "skrye";
   mergeCalendar =
@@ -83,16 +89,16 @@ lib.mkIf
       merge-companion = mergeService;
       # Start this unit by hand to run outside the window. No timer starts it.
       # Type=exec lets `systemctl start` return as soon as the run begins, so
-      # RuntimeMaxSec takes over the 10-minute limit from TimeoutStartSec.
+      # RuntimeMaxSec takes over the limit from TimeoutStartSec.
       merge-companion-now = lib.recursiveUpdate mergeService {
         Unit.Description = "Merge automated update and release pull requests now";
         Service = {
           Type = "exec";
           ExecStart = "${lib.getExe mergeCompanion} --now";
-          RuntimeMaxSec = "10min";
+          RuntimeMaxSec = "14min";
         };
       };
-      release-companion = mkService "Cut requested and security patch releases" releaseCompanion;
+      release-companion = mkService "Release merged security fixes" releaseCompanion "25min";
     };
 
     systemd.user.timers = {
@@ -105,7 +111,7 @@ lib.mkIf
         Install.WantedBy = [ "timers.target" ];
       };
       release-companion = {
-        Unit.Description = "Cut requested and security patch releases hourly";
+        Unit.Description = "Release merged security fixes hourly";
         Timer = {
           OnCalendar = releaseCalendar;
           Persistent = false;
