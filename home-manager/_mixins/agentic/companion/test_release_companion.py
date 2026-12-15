@@ -24,13 +24,14 @@ class ReleaseTest(unittest.TestCase):
                 version(bad)
 
     def test_tag_waits_for_the_version_bump(self):
-        self.assertEqual(release_step("1.2.4", "1.2.3", [], "SUCCESS")[0], "open-bump")
-        self.assertEqual(release_step("1.2.4", "1.2.3", [{"open": True, "merged": False}], "SUCCESS")[0], "wait")
-        self.assertEqual(release_step("1.2.4", "1.2.3", [{"open": False, "merged": False}], "SUCCESS")[0], "hold")
-        self.assertEqual(release_step("1.2.4", "1.3.0", [], "SUCCESS")[0], "hold")
-        self.assertEqual(release_step("1.2.4", "1.2.4", [], "PENDING")[0], "wait")
-        self.assertEqual(release_step("1.2.4", "1.2.4", [], "SUCCESS")[0], "tag")
-        self.assertEqual(release_step("1.2.4", None, [], "SUCCESS")[0], "tag")
+        self.assertEqual(release_step("1.2.4", "1.2.3", [], [], "SUCCESS")[0], "open-bump")
+        self.assertEqual(release_step("1.2.4", "1.2.3", [{"open": True, "merged": False}], [], "SUCCESS")[0], "wait")
+        self.assertEqual(release_step("1.2.4", "1.2.3", [{"open": False, "merged": False}], [], "SUCCESS")[0], "hold")
+        self.assertEqual(release_step("1.2.4", "1.3.0", [], [], "SUCCESS")[0], "hold")
+        self.assertEqual(release_step("1.2.4", "1.2.3", [], ["release/1.3.0"], "SUCCESS")[0], "hold")
+        self.assertEqual(release_step("1.2.4", "1.2.4", [], [], "PENDING")[0], "wait")
+        self.assertEqual(release_step("1.2.4", "1.2.4", [], [], "SUCCESS")[0], "tag")
+        self.assertEqual(release_step("1.2.4", None, [], [], "SUCCESS")[0], "tag")
 
     def test_bump_changes_only_the_package_version(self):
         lock = json.dumps(
