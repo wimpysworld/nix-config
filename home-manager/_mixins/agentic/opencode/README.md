@@ -10,7 +10,7 @@ The module selects `inputs.llm-agents.packages.${system}.opencode2`. The current
 
 Server settings use native V2 fields in `opencode.json`. Terminal settings use `cli.json`, with native keybinding names and the built-in Catppuccin themes. The V1 Catppuccin generator is disabled. Linux hosts also receive the matching Herdr terminal plugin.
 
-No local model allowlist filters the catalogue. The default model is `opencode/glm-5.3-flash`, served through the pay-as-you-go OpenCode Zen provider. The configuration gives the built-in OpenCode Go provider no API key.
+No local model allowlist filters the catalogue. The default model is `opencode/deepseek-v4.1-flash`, served through the pay-as-you-go OpenCode Zen provider. The configuration gives the built-in OpenCode Go provider no API key.
 
 The launcher test expects OpenCode's built-in catalogue to resolve `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna` with Responses transport and zero-cost subscription accounting. Under OpenAI OAuth, Astra, Sol, and Terra use 500,000 input tokens, 128,000 output tokens, and 628,000 context tokens. Luna uses 272,000 input tokens, 128,000 output tokens, and 400,000 context tokens. Automatic compaction uses V2's resolved input limit and default reserve.
 
