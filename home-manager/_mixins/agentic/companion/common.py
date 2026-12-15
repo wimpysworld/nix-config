@@ -17,8 +17,6 @@ OWNERS = ("wimpysworld", "linuxmatters", "quickemu-project", "noughtylinux", "ov
 # The accounts that the companions run as on Skrye and Zannah. The Moltis agents
 # share them, so the merge companion checks what a release bump changes.
 COMPANION_ACCOUNTS = ("sith-skrye", "sith-zannah")
-# A cold `nix develop` downloads the project's toolchain first.
-RECIPE_TIMEOUT = 600
 
 
 class HttpError(Exception):
@@ -112,11 +110,11 @@ def send(text):
     return False
 
 
-def command(args, cwd, env, timeout):
+def command(args, cwd, env):
     """Run a command without a terminal and return its output; print the end of a failure's output."""
     try:
         return subprocess.run(
-            args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, check=True
+            args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True
         ).stdout.strip()
     except subprocess.CalledProcessError as error:
         print((error.stdout + error.stderr)[-2000:], flush=True)
@@ -141,7 +139,7 @@ def git(cwd, *args, token=None):
             "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
             "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
         }
-    return command(["git", *args], cwd, isolated(extra), 600)
+    return command(["git", *args], cwd, isolated(extra))
 
 
 def checkout(token, repo, branch, oid, dest):
@@ -166,7 +164,7 @@ def release_recipe(dest, version, author):
     """
     env = isolated(author)
     try:
-        recipes = command(["just", "--summary"], dest, env, 60).split()
+        recipes = command(["just", "--summary"], dest, env).split()
     except subprocess.CalledProcessError:
         return False
     if "release" not in recipes:
@@ -174,7 +172,7 @@ def release_recipe(dest, version, author):
     args = ["just", "release", version]
     if (Path(dest) / "flake.nix").exists():
         args = ["nix", "--extra-experimental-features", "nix-command flakes", "develop", "--no-write-lock-file", "--command", *args]
-    command(args, dest, env, RECIPE_TIMEOUT)
+    command(args, dest, env)
     return True
 
 

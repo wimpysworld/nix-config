@@ -35,9 +35,6 @@ NAME = "release-companion"
 HABERDASHER = "/repos/wimpysworld/Haberdasher/contents/haberdasher.yaml"
 # The old companion waited this long after a security merge, so that related fixes land in one release.
 COOLDOWN = timedelta(hours=2)
-# The unit stops a run after 25 minutes and a recipe can take 10, so a later
-# start could be killed between pushing a bump branch and opening its pull request.
-RECIPE_START_LIMIT = timedelta(minutes=13)
 
 TAG = re.compile(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)")
 BREAKING = re.compile(r"^[a-z]+(?:\([^)]+\))?!:", re.IGNORECASE)
@@ -87,16 +84,13 @@ def security_version(latest_tag, messages):
     return f"{major}.{minor}.{patch + 1}", None
 
 
-def release_step(bump_prs, other_bumps, ci_state, bumped):
+def release_step(bump_prs, ci_state, bumped):
     """Return (action, detail) for the release from the default branch head.
 
     bump_prs are the release/<version> pull requests, each with `merged` and
-    `open`. other_bumps are the branches of open companion bump pull requests
-    for any other version. bumped is None before the recipe has run, then
-    whether the recipe committed a version bump.
+    `open`. bumped is None before the recipe has run, then whether the recipe
+    committed a version bump.
     """
-    if other_bumps:
-        return "hold", f"close {', '.join(sorted(other_bumps))} first"
     if any(pr["open"] for pr in bump_prs):
         return "wait", "version bump pull request open"
     if ci_state != "SUCCESS":
@@ -200,16 +194,16 @@ def close_issue(gh, repo, issue, text):
 
 
 def open_bump(gh, repo, base, work, version, issue):
-    """Push the recipe's bump commit as release/<version> and open its pull request; return a hold reason or None."""
+    """Push the recipe's bump commit as release/<version> and open its pull request."""
     branch = f"release/{version}"
-    if ref_exists(gh, repo, f"heads/{branch}"):
-        return f"{branch} exists without an open pull request"
-    git(work, "push", "--quiet", f"https://github.com/{repo}.git", f"HEAD:refs/heads/{branch}", token=gh.token)
+    # A run that stopped after the push left the branch, so open its pull request.
+    # The merge companion checks the branch against the recipe before it merges.
+    if not ref_exists(gh, repo, f"heads/{branch}"):
+        git(work, "push", "--quiet", f"https://github.com/{repo}.git", f"HEAD:refs/heads/{branch}", token=gh.token)
     title = git(work, "log", "-1", "--format=%s")
     body = f"The version bump that `just release {version}` commits, for the security release.\n\nRefs #{issue['number']}"
     pr = gh.request("POST", f"/repos/{repo}/pulls", {"title": title, "head": branch, "base": base, "body": body})[1]
     send(f"🤲🏻 {pr['html_url']} - {title}")
-    return None
 
 
 def push_tag(gh, repo, work, version, head, issue):
@@ -271,27 +265,18 @@ def handle(gh, repo, notified, now, author):
         {"open": pr["state"] == "open", "merged": bool(pr.get("merged_at"))}
         for pr in gh.pages(f"/repos/{repo}/pulls?state=all&head={owner}:release/{version}")
     ]
-    other_bumps = [
-        pr["head"]["ref"]
-        for pr in gh.pages(f"/repos/{repo}/pulls?state=open")
-        if pr["head"]["ref"].startswith("release/")
-        and pr["head"]["ref"] != f"release/{version}"
-        and pr["user"]["login"] in COMPANION_ACCOUNTS
-    ]
     ci_state = ((status["defaultBranchRef"]["target"].get("statusCheckRollup") or {}).get("state")) or "NONE"
-    action, detail = release_step(bump_prs, other_bumps, ci_state, None)
-    if action == "run-recipe" and datetime.now(timezone.utc) - now > RECIPE_START_LIMIT:
-        action, detail = "wait", "no run time left for just release"
+    action, detail = release_step(bump_prs, ci_state, None)
     if action == "run-recipe":
         with tempfile.TemporaryDirectory(prefix=f"{NAME}-") as work:
             checkout(gh.token, repo, base, head, work)
             if not release_recipe(work, version, author):
                 action, detail = "hold", "no `just release` recipe"
             else:
-                action, detail = release_step(bump_prs, other_bumps, ci_state, git(work, "rev-parse", "HEAD") != head)
+                action, detail = release_step(bump_prs, ci_state, git(work, "rev-parse", "HEAD") != head)
             reason = None
             if action == "open-bump":
-                reason = open_bump(gh, repo, base, work, version, issue)
+                open_bump(gh, repo, base, work, version, issue)
             elif action == "tag":
                 reason = push_tag(gh, repo, work, version, head, issue)
             if reason:
