@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -58,7 +59,7 @@ PR_QUERY = (
     """
 query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
-    isArchived
+    isArchived deleteBranchOnMerge
     pullRequest(number: $number) {
       number url title state isDraft isCrossRepository
       headRepositoryOwner { login }
@@ -297,23 +298,26 @@ class GitHub:
 
 
 def send(text):
-    """Send one Telegram line. A failure is logged and never stops a merge."""
-    try:
-        bot = read_secret("DEPENDABOT_COMPANION_TELEGRAM_BOT_TOKEN_FILE")
-        raw_ids = read_secret("DEPENDABOT_COMPANION_TELEGRAM_CHAT_ID_FILE")
-        chat_id = next(part for part in re.split(r"[\s,]+", raw_ids) if part)
-        body = {"chat_id": chat_id, "text": text, "link_preview_options": {"is_disabled": True}}
-        request = urllib.request.Request(
-            f"{TELEGRAM_API}/bot{bot}/sendMessage",
-            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with OPENER.open(request, timeout=20):
-            pass
-    except Exception as error:  # noqa: BLE001 - never stop a merge.
-        status = getattr(error, "code", "")
-        print(f"telegram: send failed: {type(error).__name__} {status}".rstrip(), flush=True)
+    """Send one Telegram line, with one retry. A failure never stops a merge."""
+    for attempt in (1, 2):
+        try:
+            bot = read_secret("DEPENDABOT_COMPANION_TELEGRAM_BOT_TOKEN_FILE")
+            raw_ids = read_secret("DEPENDABOT_COMPANION_TELEGRAM_CHAT_ID_FILE")
+            chat_id = next(part for part in re.split(r"[\s,]+", raw_ids) if part)
+            body = {"chat_id": chat_id, "text": text, "link_preview_options": {"is_disabled": True}}
+            request = urllib.request.Request(
+                f"{TELEGRAM_API}/bot{bot}/sendMessage",
+                data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with OPENER.open(request, timeout=20):
+                return
+        except Exception as error:  # noqa: BLE001 - never stop a merge.
+            status = getattr(error, "code", "")
+            print(f"telegram: send attempt {attempt} failed: {type(error).__name__} {status}".rstrip(), flush=True)
+            if attempt == 1:
+                time.sleep(1)
 
 
 def fetch_pr(gh, owner, repo, number):
@@ -340,6 +344,7 @@ def fetch_pr(gh, owner, repo, number):
         "title": node["title"],
         "state": node["state"],
         "isArchived": repository["isArchived"],
+        "deleteBranchOnMerge": repository["deleteBranchOnMerge"],
         "isDraft": node["isDraft"],
         "isCrossRepository": node["isCrossRepository"],
         "headRepositoryOwner": (node.get("headRepositoryOwner") or {}).get("login") or "",
@@ -490,12 +495,31 @@ def merge(gh, pr, approve):
     if status != 200:
         return f"merge refused with HTTP {status}, retry next slot"
     send(f"🏁 {line}")
+    # GitHub deletes the branch itself when the repository asks for it.
+    if pr["deleteBranchOnMerge"]:
+        return "merged"
     ref = urllib.parse.quote(pr["headRefName"], safe="/")
     try:
-        gh.request("DELETE", f"{path}/git/refs/heads/{ref}", accept=(204, 422))
+        # 404 and 422 mean that the branch is already gone.
+        gh.request("DELETE", f"{path}/git/refs/heads/{ref}", accept=(204, 404, 422))
     except (HttpError, OSError) as error:
-        print(f"{pr['url']} branch delete failed: {type(error).__name__}", flush=True)
+        reason = f"HTTP {error.status}" if isinstance(error, HttpError) else type(error).__name__
+        print(f"{pr['url']} branch delete failed: {reason}", flush=True)
     return "merged"
+
+
+def rerun(gh, path, pr, run_ids):
+    """Rerun failed jobs and return the runs that GitHub refused to rerun."""
+    refused = []
+    for run_id in run_ids:
+        try:
+            gh.request("POST", f"{path}/actions/runs/{run_id}/rerun-failed-jobs")
+        except HttpError as error:
+            print(f"{pr['url']} rerun of {run_id} refused: HTTP {error.status}", flush=True)
+            refused.append(run_id)
+    if len(refused) < len(run_ids):
+        send(f"🔁 {pr['url']} - {pr['title']}")
+    return refused
 
 
 def handle(gh, viewer, owner, repo, number, notified, may_merge):
@@ -511,11 +535,15 @@ def handle(gh, viewer, owner, repo, number, notified, may_merge):
 
     action, detail = decide(pr, runs, base, viewer)
     note = ""
+    if action == "rerun" and len(refused := rerun(gh, path, pr, detail)) == len(detail):
+        # GitHub refuses a rerun, for example 30 days after the run started.
+        # Count the refused runs as rerun, so the base comparison decides.
+        for run in runs:
+            if run["id"] in refused:
+                run["run_attempt"] = 2
+        action, detail = decide(pr, runs, base, viewer)
     if action == "rebase":
         gh.request("POST", f"{path}/issues/{number}/comments", {"body": "@dependabot rebase"})
-    elif action == "rerun":
-        for run_id in detail:
-            gh.request("POST", f"{path}/actions/runs/{run_id}/rerun-failed-jobs")
     elif action == "approve-runs":
         try:
             held = verify_vendor_hash(gh, pr, runs)
@@ -524,6 +552,7 @@ def handle(gh, viewer, owner, repo, number, notified, may_merge):
         else:
             for run_id in held:
                 gh.request("POST", f"{path}/actions/runs/{run_id}/approve")
+            send(f"▶️ {pr['url']} - {pr['title']}")
     elif action == "skip-notice":
         if pr["headRefOid"] not in notified:
             send(f"⚠️ {pr['url']} - {pr['title']}")
