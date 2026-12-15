@@ -127,7 +127,8 @@ def with_version(data, version, lock):
     if not isinstance(data, dict) or not isinstance(data.get("version"), str):
         return None
     data["version"] = version
-    root = (data.get("packages") or {}).get("") if lock else None
+    packages = data.get("packages")
+    root = packages.get("") if lock and isinstance(packages, dict) else None
     if isinstance(root, dict) and "version" in root:
         root["version"] = version
     return data
