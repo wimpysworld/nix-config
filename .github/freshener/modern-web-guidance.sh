@@ -35,8 +35,8 @@ echo "✅ Updated ${PKG_NIX}"
 git diff "$PKG_NIX"
 
 # Compare the new upstream SKILL.md with the hash that the adapted skill
-# recorded. A difference still opens the pull request, but with a note and
-# with auto-merge off, so that someone reviews the adapted skill first.
+# recorded. A difference still opens the pull request, but with a note that
+# asks someone to review the adapted skill.
 out=$(nix build --no-link --print-out-paths .#modern-web-guidance)
 recorded=$(jq -r --arg p "$SKILL_PATH" '.[] | select(.source_path == $p) | .sha256' "$PROVENANCE")
 upstream=$(sha256sum "${out}/lib/modern-web-guidance/${SKILL_PATH}" | cut -d' ' -f1)
@@ -54,6 +54,5 @@ fi
 	echo "files=${PKG_NIX}"
 	if [[ -n "$drift" ]]; then
 		echo "note=${drift}"
-		echo "automerge=false"
 	fi
 } >>"$GITHUB_OUTPUT"

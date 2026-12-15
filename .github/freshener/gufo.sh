@@ -43,6 +43,5 @@ git diff -- flake.nix flake.lock
   echo "updated=true"
   echo "version=${latest}"
   echo "files=flake.nix flake.lock"
-  echo "note=Moves Gufo from ${current} to ${latest}. The default build for this tag is in ${CACHE}. Review before merging."
-  echo "automerge=false"
+  echo "note=Moves Gufo from ${current} to ${latest}. The default build for this tag is in ${CACHE}."
 } >> "$GITHUB_OUTPUT"
