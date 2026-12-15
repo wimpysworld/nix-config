@@ -74,9 +74,15 @@ lib.mkIf
     systemd.user.services = {
       dependabot-companion = service;
       # Start this unit by hand to run outside the window. No timer starts it.
+      # Type=exec lets `systemctl start` return as soon as the run begins, so
+      # RuntimeMaxSec takes over the 10-minute limit from TimeoutStartSec.
       dependabot-companion-now = lib.recursiveUpdate service {
         Unit.Description = "Merge automated update pull requests now";
-        Service.ExecStart = "${lib.getExe companion} --now";
+        Service = {
+          Type = "exec";
+          ExecStart = "${lib.getExe companion} --now";
+          RuntimeMaxSec = "10min";
+        };
       };
     };
 
