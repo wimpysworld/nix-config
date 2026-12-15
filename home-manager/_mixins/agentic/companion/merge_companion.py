@@ -6,14 +6,27 @@ release companion opens. decide() holds every merge decision and makes no
 network call, so the unit tests cover it with plain dictionaries.
 """
 
-import json
 import re
+import subprocess
 import sys
+import tempfile
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from common import COMPANION_ACCOUNTS, OWNERS, HttpError, Notified, file_text, github, run_with_health, send, with_version
+from common import (
+    COMPANION_ACCOUNTS,
+    OWNERS,
+    HttpError,
+    Notified,
+    checkout,
+    git,
+    github,
+    identity,
+    release_recipe,
+    run_with_health,
+    send,
+)
 
 NAME = "merge-companion"
 USERS = " ".join(f"user:{owner}" for owner in OWNERS)
@@ -124,32 +137,10 @@ def is_freshener(pr, owner, repo):
 
 
 def is_release_bump(pr):
-    files = pr["files"]
     return (
         pr["author"] in COMPANION_ACCOUNTS
         and re.fullmatch(r"release/[0-9]+\.[0-9]+\.[0-9]+", pr["headRefName"]) is not None
-        and "package.json" in files
-        and set(files) <= {"package.json", "package-lock.json"}
     )
-
-
-def is_exact_bump(files, version):
-    """Return whether each file equals its merge-base copy with only the package version set to `version`.
-
-    The Moltis agents share the companion accounts, so the author alone never
-    proves that a release bump is only a bump.
-    """
-    if "package.json" not in {f["path"] for f in files}:
-        return False
-    for f in files:
-        try:
-            base, head = json.loads(f["base"]), json.loads(f["head"])
-        except (TypeError, ValueError):
-            return False
-        expected = with_version(base, version, f["path"] != "package.json")
-        if expected is None or head != expected:
-            return False
-    return True
 
 
 def classify(pr, owner, repo):
@@ -217,10 +208,8 @@ def decide(pr, runs, base_checks, viewer):
         return "hold", "no head commit"
     if pr["commitOid"] != pr["headRefOid"]:
         return "wait", "check rollup is not for the head commit"
-    if pr_class in ("freshener", "release") and pr["changedFiles"] > len(pr["files"]):
+    if pr_class == "freshener" and pr["changedFiles"] > len(pr["files"]):
         return "hold", "changed file list is incomplete"
-    if pr_class == "release" and not is_exact_bump(pr["releaseFiles"], pr["headRefName"].removeprefix("release/")):
-        return "hold", "release bump changes more than the version"
 
     # Ported from gh-bot-merge: a person or review bot has asked for something.
     if pr["unresolvedThreads"] or pr["threadsTruncated"]:
@@ -276,6 +265,12 @@ def decide(pr, runs, base_checks, viewer):
         new_failures = failing - failing_names(base_checks)
         if new_failures:
             return "skip-notice", "failing: " + ", ".join(" / ".join(filter(None, key[1:])) for key in sorted(new_failures))
+
+    # Regenerating a bump runs the project's recipe, so it comes last.
+    if pr_class == "release" and pr["bumpMatches"] is None:
+        return "verify-bump", None
+    if pr_class == "release" and not pr["bumpMatches"]:
+        return "skip-notice", "differs from the bump that just release commits"
 
     approved = any(
         r["author"] == viewer and r["state"] == "APPROVED" and r["commit"] == pr["headRefOid"] for r in pr["latestReviews"]
@@ -335,7 +330,7 @@ def fetch_pr(gh, owner, repo, number):
         "statusCheckRollup": rollup,
         "rollupTruncated": bool((contexts.get("pageInfo") or {}).get("hasNextPage")),
         "rebaseRequested": False,
-        "releaseFiles": [],
+        "bumpMatches": None,
     }
 
 
@@ -418,6 +413,28 @@ def verify_vendor_hash(gh, pr, runs):
     return sorted({r["id"] for r in held})
 
 
+def bump_matches(gh, pr, author):
+    """Return whether `just release` at the merge base commits exactly the tree of the pull request head.
+
+    The Moltis agents share the companion accounts, so the author alone never
+    proves that a release bump is only a bump.
+    """
+    head = pr["headRefOid"]
+    with tempfile.TemporaryDirectory(prefix=f"{NAME}-") as work:
+        checkout(gh.token, f"{pr['owner']}/{pr['repo']}", pr["baseRefName"], pr["baseOid"], work)
+        git(work, "fetch", "--quiet", "origin", head, token=gh.token)
+        base = git(work, "merge-base", "HEAD", head)
+        git(work, "checkout", "--quiet", "-B", pr["baseRefName"], base, token=gh.token)
+        try:
+            if not release_recipe(work, pr["headRefName"].removeprefix("release/"), author):
+                return False
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            print(f"{pr['url']} just release failed: {type(error).__name__}", flush=True)
+            return False
+        made = git(work, "rev-parse", "HEAD")
+        return made != base and git(work, "rev-parse", f"{made}^{{tree}}") == git(work, "rev-parse", f"{head}^{{tree}}")
+
+
 def merge(gh, pr, approve):
     path = f"/repos/{pr['owner']}/{pr['repo']}"
     head = pr["headRefOid"]
@@ -459,21 +476,10 @@ def rerun(gh, path, pr, run_ids):
             send(f"🔁 {pr['url']} - {pr['title']}")
 
 
-def handle(gh, viewer, owner, repo, number, notified, may_merge):
+def handle(gh, viewer, author, owner, repo, number, notified, may_merge):
     """Take one step on a pull request and return True when it merged."""
     pr = fetch_pr(gh, owner, repo, number)
     path = f"/repos/{owner}/{repo}"
-    if is_release_bump(pr):
-        # Compare with the merge base, so base branch changes since the bump do not count.
-        base = gh.get(f"{path}/compare/{pr['baseOid']}...{pr['headRefOid']}")["merge_base_commit"]["sha"]
-        pr["releaseFiles"] = [
-            {
-                "path": f,
-                "base": file_text(gh, f"{owner}/{repo}", f, base),
-                "head": file_text(gh, f"{owner}/{repo}", f, pr["headRefOid"]),
-            }
-            for f in pr["files"]
-        ]
     if is_dependabot(pr) and (pr["mergeable"] == "CONFLICTING" or pr["mergeStateStatus"] == "BEHIND"):
         pr["rebaseRequested"] = rebase_requested(gh, pr, viewer)
     runs = []
@@ -486,6 +492,9 @@ def handle(gh, viewer, owner, repo, number, notified, may_merge):
             run["run_attempt"] = 2
 
     action, detail = decide(pr, runs, base, viewer)
+    if action == "verify-bump" and may_merge:
+        pr["bumpMatches"] = bump_matches(gh, pr, author)
+        action, detail = decide(pr, runs, base, viewer)
     note = ""
     line = f"{pr['url']} - {pr['title']}"
     if action == "rerun":
@@ -508,7 +517,7 @@ def handle(gh, viewer, owner, repo, number, notified, may_merge):
             send(f"▶️ {line}")
     elif action == "skip-notice":
         notified.once(pr["headRefOid"], f"⚠️ {line}")
-    elif action == "merge" and not may_merge:
+    elif action in ("merge", "verify-bump") and not may_merge:
         action, detail = "wait", "merge cap reached for this run"
     elif action == "merge":
         note = merge(gh, pr, detail["approve"])
@@ -520,6 +529,7 @@ def handle(gh, viewer, owner, repo, number, notified, may_merge):
 def run():
     gh = github(NAME)
     viewer = gh.get("/user")["login"]
+    author = identity(gh)
     notified = Notified(NAME)
     seen = set()
     merged_repos = set()
@@ -533,7 +543,7 @@ def run():
             seen.add(key)
             may_merge = len(merged_repos) < MAX_MERGES_PER_RUN and key[:2] not in merged_repos
             try:
-                if handle(gh, viewer, owner, repo, item["number"], notified, may_merge):
+                if handle(gh, viewer, author, owner, repo, item["number"], notified, may_merge):
                     merged_repos.add(key[:2])
             except Exception as error:  # noqa: BLE001 - one pull request never stops the run.
                 print(f"{item['html_url']} error {type(error).__name__}: {error}", flush=True)

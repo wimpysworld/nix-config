@@ -5,6 +5,7 @@ import json
 import os
 import re
 import socket
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -16,6 +17,8 @@ OWNERS = ("wimpysworld", "linuxmatters", "quickemu-project", "noughtylinux", "ov
 # The accounts that the companions run as on Skrye and Zannah. The Moltis agents
 # share them, so the merge companion checks what a release bump changes.
 COMPANION_ACCOUNTS = ("sith-skrye", "sith-zannah")
+# A cold `nix develop` downloads the project's toolchain first.
+RECIPE_TIMEOUT = 600
 
 
 class HttpError(Exception):
@@ -109,29 +112,70 @@ def send(text):
     return False
 
 
-def file_text(gh, repo, path, ref):
-    """Return the text of `path` at `ref`, or None when it does not exist."""
-    status, meta = gh.request("GET", f"/repos/{repo}/contents/{path}?ref={ref}", accept=(200, 404))
-    if status == 404 or not isinstance(meta, dict):
-        return None
-    # The contents API leaves `content` empty above 1 MB, and a lock file can be larger.
-    content = meta.get("content") if meta.get("encoding") == "base64" else None
-    if not content:
-        content = gh.get(f"/repos/{repo}/git/blobs/{meta['sha']}")["content"]
-    return base64.b64decode(content).decode("utf-8")
+def command(args, cwd, env, timeout):
+    """Run a command without a terminal and return its output; print the end of a failure's output."""
+    try:
+        return subprocess.run(
+            args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, check=True
+        ).stdout.strip()
+    except subprocess.CalledProcessError as error:
+        print((error.stdout + error.stderr)[-2000:], flush=True)
+        raise
 
 
-def with_version(data, version, lock):
-    """Return a copy of a parsed package file with its own version set, as `npm version` sets it, or None."""
-    data = json.loads(json.dumps(data))
-    if not isinstance(data, dict) or not isinstance(data.get("version"), str):
-        return None
-    data["version"] = version
-    packages = data.get("packages")
-    root = packages.get("") if lock and isinstance(packages, dict) else None
-    if isinstance(root, dict) and "version" in root:
-        root["version"] = version
-    return data
+def isolated(extra=None):
+    """Return an environment without the companion's secrets or the user's Git configuration."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("COMPANION_", "GIT_"))}
+    env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+    env.update(extra or {})
+    return env
+
+
+def git(cwd, *args, token=None):
+    """Run git, authenticated by `token` through the environment so that the token never reaches a file or argv."""
+    extra = {}
+    if token:
+        basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+        extra = {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+            "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
+        }
+    return command(["git", *args], cwd, isolated(extra), 600)
+
+
+def checkout(token, repo, branch, oid, dest):
+    """Clone `repo` into `dest` with `branch` at `oid`, so a recipe sees the commit whose CI was checked."""
+    git(None, "clone", "--quiet", "--filter=blob:none", "--branch", branch, f"https://github.com/{repo}.git", dest, token=token)
+    git(dest, "checkout", "--quiet", "-B", branch, oid)
+
+
+def identity(gh):
+    """Return the Git author and committer variables for the companion account."""
+    user = gh.get("/user")
+    name, email = user["login"], f"{user['id']}+{user['login']}@users.noreply.github.com"
+    return {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email, "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email}
+
+
+def release_recipe(dest, version, author):
+    """Run the project's `just release <version>` in `dest`, and return False when it has no such recipe.
+
+    Every project names its release recipe the same and bumps and tags in its
+    own way, so the companions never edit a manifest themselves. The recipe gets
+    no token, so it can only change the clone.
+    """
+    env = isolated(author)
+    try:
+        recipes = command(["just", "--summary"], dest, env, 60).split()
+    except subprocess.CalledProcessError:
+        return False
+    if "release" not in recipes:
+        return False
+    args = ["just", "release", version]
+    if (Path(dest) / "flake.nix").exists():
+        args = ["nix", "--extra-experimental-features", "nix-command flakes", "develop", "--no-write-lock-file", "--command", *args]
+    command(args, dest, env, RECIPE_TIMEOUT)
+    return True
 
 
 def github(name):
