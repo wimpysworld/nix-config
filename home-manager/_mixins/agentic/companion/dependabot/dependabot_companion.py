@@ -8,6 +8,7 @@ network call, so the unit tests cover it with plain dictionaries.
 import json
 import os
 import re
+import socket
 import sys
 import time
 import urllib.error
@@ -313,7 +314,10 @@ class GitHub:
 
 
 def send(text):
-    """Send one Telegram line, with one retry. A failure never stops a merge."""
+    """Send one Telegram line, with one retry, and return whether it arrived.
+
+    A failure never stops a merge.
+    """
     for attempt in (1, 2):
         try:
             bot = read_secret("DEPENDABOT_COMPANION_TELEGRAM_BOT_TOKEN_FILE")
@@ -327,12 +331,13 @@ def send(text):
                 method="POST",
             )
             with OPENER.open(request, timeout=20):
-                return
+                return True
         except Exception as error:  # noqa: BLE001 - never stop a merge.
             status = getattr(error, "code", "")
             print(f"telegram: send attempt {attempt} failed: {type(error).__name__} {status}".rstrip(), flush=True)
             if attempt == 1:
                 time.sleep(1)
+    return False
 
 
 def fetch_pr(gh, owner, repo, number):
@@ -477,9 +482,18 @@ def verify_vendor_hash(gh, pr, runs):
     return sorted({r["id"] for r in held})
 
 
-def state_path():
+def state_dir():
     base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
-    return Path(base) / "dependabot-companion" / "notified.json"
+    return Path(base) / "dependabot-companion"
+
+
+def state_path():
+    return state_dir() / "notified.json"
+
+
+def failing_path():
+    # Present while runs fail, so one failure streak sends one alert.
+    return state_dir() / "failing"
 
 
 def load_notified():
@@ -593,12 +607,20 @@ def handle(gh, viewer, owner, repo, number, notified, may_merge):
     return note == "merged"
 
 
-def main():
-    # --now skips the window guard for a manual run. The timer never passes it.
-    now_requested = sys.argv[1:] == ["--now"]
-    if not now_requested and datetime.now(ZoneInfo("Europe/London")).hour >= WINDOW_END_HOUR:
-        print("outside the 00:00 to 08:00 Europe/London window", flush=True)
-        return 0
+def health_transition(was_failing, error, name, host):
+    """Return the Telegram line for this run's outcome, or None, and whether runs now fail.
+
+    One failure streak sends one alert, and the first success after it sends one
+    recovery line. The message carries the exception type and text only, never a
+    traceback.
+    """
+    if error is not None:
+        message = None if was_failing else f"🚨 {name} on {host}: {type(error).__name__}: {error}"
+        return message, True
+    return (f"✅ {name} on {host}: recovered" if was_failing else None), False
+
+
+def run():
     gh = GitHub(read_secret("DEPENDABOT_COMPANION_GITHUB_TOKEN_FILE"))
     viewer = gh.get("/user")["login"]
     notified = load_notified()
@@ -618,7 +640,30 @@ def main():
                     merged_repos.add(key[:2])
             except Exception as error:  # noqa: BLE001 - one pull request never stops the run.
                 print(f"{item['html_url']} error {type(error).__name__}: {error}", flush=True)
-    return 0
+
+
+def main():
+    # --now skips the window guard for a manual run. The timer never passes it.
+    now_requested = sys.argv[1:] == ["--now"]
+    if not now_requested and datetime.now(ZoneInfo("Europe/London")).hour >= WINDOW_END_HOUR:
+        print("outside the 00:00 to 08:00 Europe/London window", flush=True)
+        return 0
+    marker = failing_path()
+    error = None
+    try:
+        run()
+    except Exception as caught:  # noqa: BLE001 - report the failure, then exit non-zero.
+        error = caught
+        print(f"run failed: {type(error).__name__}: {error}", flush=True)
+    message, failing = health_transition(marker.exists(), error, "dependabot-companion", socket.gethostname())
+    # The streak advances only when the line arrived, so a lost alert is sent again next run.
+    if message is None or send(message):
+        if failing:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch()
+        else:
+            marker.unlink(missing_ok=True)
+    return 1 if error else 0
 
 
 if __name__ == "__main__":
