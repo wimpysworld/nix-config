@@ -122,6 +122,7 @@ All systems live in `lib/registry-systems.toml` (schema `lib/registry-systems-sc
 ## Scripts, packages, and secrets
 
 - Write shell scripts with `pkgs.writeShellApplication`, never `writeShellScriptBin`. Give each script its own directory with `default.nix` and `script-name.sh`, list runtime tools in `runtimeInputs` (shellcheck runs automatically), and copy `home-manager/_mixins/scripts/_template/` for new scripts.
+- Give a systemd unit that runs a long job `Type = "exec"`, so `systemctl start` returns at once, and set no `TimeoutStartSec` or `RuntimeMaxSec` without a stated need, because a limit kills the job mid-flight. Keep `Type = "oneshot"` only where a later unit must wait for the job to finish.
 - Put custom packages under `pkgs/<name>/default.nix` and register them in `pkgs/default.nix`.
 - Encrypt secrets with sops-nix using age keys: user key `~/.config/sops/age/keys.txt` and host key `/var/lib/private/sops/age/keys.txt`. Edit with `sops secrets/secrets.yaml` or `sops secrets/host-<hostname>.yaml`, and rekey with `sops updatekeys secrets/secrets.yaml`.
 - `just inject-tokens` sends both age keys to `/tmp/injected-tokens/` on ISO media. Both keys are required for `install-system`.
