@@ -21,6 +21,9 @@ variant = "xhigh"
 model = "gemini-4-neon"
 variant = "high"
 
+[routing.opencode.providers.opencode]
+model = "deepseek-v4.1-flash"
+
 [routing.pi.anthropic]
 model = "claude-fable-5-2"
 thinking = "high"
@@ -32,6 +35,9 @@ thinking = "xhigh"
 [routing.pi.google]
 model = "gemini-4-neon"
 thinking = "high"
+
+[routing.pi.opencode]
+model = "deepseek-v4.1-flash"
 
 [routing.antigravity]
 model = "inherit"

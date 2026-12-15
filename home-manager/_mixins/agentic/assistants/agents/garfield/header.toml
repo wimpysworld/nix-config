@@ -22,6 +22,9 @@ variant = "high"
 model = "gemini-4-hydrogen"
 variant = "medium"
 
+[routing.opencode.providers.opencode]
+model = "deepseek-v4.1-flash"
+
 [routing.pi]
 
 [routing.pi.anthropic]
@@ -35,6 +38,9 @@ thinking = "high"
 [routing.pi.google]
 model = "gemini-4-hydrogen"
 thinking = "medium"
+
+[routing.pi.opencode]
+model = "deepseek-v4.1-flash"
 
 [routing.antigravity]
 model = "flash"
