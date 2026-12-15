@@ -243,7 +243,7 @@ let
       fi
 
       # Resume the most recent session by default. Skipped for management
-      # subcommands (install, update, ...), headless `-p` and `--mode` runs
+      # subcommands (install, update, ...), explicit `-p` and `--mode` runs
       # (pi-acp starts `pi --mode rpc`), and when the caller already selects
       # a session, so those paths are untouched.
       pi_mcp_config="''${AGENT_PI_MCP_CONFIG:-}"
@@ -270,16 +270,31 @@ let
           if [ -n "$pi_mcp_config" ]; then
             pi_mcp_args=(--mcp-config "$pi_mcp_config")
           fi
+          pi_mode=text
+          previous_arg=
           for arg in "$@"; do
+            if [[ "$previous_arg" == --mode ]]; then
+              pi_mode="$arg"
+            fi
+            previous_arg="$arg"
             case "$arg" in
+              --) break ;;
+              -p | --print)
+                pi_resume=()
+                pi_root_extension_args=()
+                ;;
               -ne | --no-extensions)
                 pi_root_extension_args=()
                 ;;
-              -c | --continue | -r | --resume | --session | --session-id | --fork | --no-session | -p | --print | --mode)
+              -c | --continue | -r | --resume | --session | --session-id | --fork | --no-session | --mode)
                 pi_resume=()
                 ;;
             esac
           done
+          # Pi opens the TUI only in text mode with both streams on terminals.
+          if [[ "$pi_mode" != text || ! -t 0 || ! -t 1 ]]; then
+            pi_root_extension_args=()
+          fi
           ;;
       esac
 

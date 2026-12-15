@@ -119,7 +119,7 @@ The other packages use Pi's npm integration. `typescript` supplies the compiler 
 
 ## Goal mode
 
-The `pi` launcher loads [Goal-X 0.36.4](https://github.com/tmonk/pi-goal-x/tree/v0.36.4) from a pinned npm archive in the Nix store. It passes Goal-X to the root session only. Tintinweb workers load their own extensions and do not inherit it. `--no-extensions` also skips Goal-X. After Home Manager activation, start a new Pi process to pick up the launcher change.
+The `pi` launcher loads [Goal-X 0.36.4](https://github.com/tmonk/pi-goal-x/tree/v0.36.4) from a pinned npm archive in the Nix store. It passes Goal-X to interactive root sessions only. Tintinweb workers load their own extensions and do not inherit it. `--no-extensions` also skips Goal-X. After Home Manager activation, start a new Pi process to pick up the launcher change.
 
 Use `/goal <objective>` to draft and confirm a goal, or `/goal-direct <objective>` to start a clear objective immediately. Use `/goal-pause` to stop automatic continuation and `/goal-resume` to continue. Keep the objective tied to a checkable result.
 
@@ -127,7 +127,7 @@ The defaults allow 12 automatic runs per start or resume, and limit each audit t
 
 ## Scheduled prompts
 
-The launcher loads [pi-schedule-prompt 0.5.1](https://github.com/tintinweb/pi-schedule-prompt/tree/v0.5.1) in top-level sessions only. Pi downloads the pinned npm package on first use and reuses its cache. The scheduler is separate from Tintinweb subagent scheduling, which stays disabled.
+The launcher loads [pi-schedule-prompt 0.5.1](https://github.com/tintinweb/pi-schedule-prompt/tree/v0.5.1) in interactive root sessions only. Print, JSON and RPC sessions, including ACP, do not run saved jobs. Pi downloads the pinned npm package on first use and reuses its cache. The scheduler is separate from Tintinweb subagent scheduling, which stays disabled.
 
 Use `/schedule-prompt` to manage jobs, or ask Pi to schedule a one-off, recurring or idle prompt. Jobs bind to the current session by default. They fire only while Pi is open, with no replay of missed runs. Jobs without a model override run in the current chat. Jobs with a model override run in a separate session and do not load the usual Pi extensions unless the job requests them.
 
