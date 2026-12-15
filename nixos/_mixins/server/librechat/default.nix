@@ -408,6 +408,7 @@ let
     in
     walk "" skillDir;
   excludedLibrechatSkills = [
+    "composer-reaper"
     "gh"
     "herdr"
     "slack"
