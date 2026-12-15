@@ -125,6 +125,12 @@ Use `/goal <objective>` to draft and confirm a goal, or `/goal-direct <objective
 
 The defaults allow 12 automatic runs per start or resume, and limit each audit to five minutes and 20 tool calls. `/goal-settings` can save overrides to the current project. The separate auditor can read and search files, but cannot run Bash or load project extensions. A verification command approved by the user remains available as a separate completion check.
 
+## Scheduled prompts
+
+The launcher loads [pi-schedule-prompt 0.5.1](https://github.com/tintinweb/pi-schedule-prompt/tree/v0.5.1) in top-level sessions only. Pi downloads the pinned npm package on first use and reuses its cache. The scheduler is separate from Tintinweb subagent scheduling, which stays disabled.
+
+Use `/schedule-prompt` to manage jobs, or ask Pi to schedule a one-off, recurring or idle prompt. Jobs bind to the current session by default. They fire only while Pi is open, with no replay of missed runs. Jobs without a model override run in the current chat. Jobs with a model override run in a separate session and do not load the usual Pi extensions unless the job requests them.
+
 `@juicesharp/rpiv-args` and `@juicesharp/rpiv-i18n` are not installed. Pi natively substitutes `$1`/`$@`/`$ARGUMENTS` inside prompt templates and appends trailing arguments as a follow-up `User:` message after skill bodies. `rpiv-args` extended placeholder substitution into skill bodies as well, which silently rewrites incidental `$1` and `$NNNN` matches inside reference content (for example SQL placeholder syntax and currency strings in the security skills); the Pi-native split is preferred.
 
 ## Status line
