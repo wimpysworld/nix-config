@@ -42,7 +42,7 @@ recorded=$(jq -r --arg p "$SKILL_PATH" '.[] | select(.source_path == $p) | .sha2
 upstream=$(sha256sum "${out}/lib/modern-web-guidance/${SKILL_PATH}" | cut -d' ' -f1)
 drift=""
 if [[ "$upstream" != "$recorded" ]]; then
-	drift="Upstream ${SKILL_PATH} changed in ${latest}. Review the adapted skill against it and update ${PROVENANCE} before merging."
+	drift="Upstream ${SKILL_PATH} changed in ${latest}. Review the adapted skill against it and update ${PROVENANCE}."
 	echo "::warning title=modern-web-guidance skill drift::${drift}"
 else
 	echo "✅ Upstream ${SKILL_PATH} is unchanged"
