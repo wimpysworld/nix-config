@@ -271,14 +271,14 @@ let
             pi_mcp_args=(--mcp-config "$pi_mcp_config")
           fi
           pi_mode=text
-          previous_arg=
-          for arg in "$@"; do
-            if [[ "$previous_arg" == --mode ]]; then
-              pi_mode="$arg"
-            fi
-            previous_arg="$arg"
-            case "$arg" in
+          pi_args=("$@")
+          for ((i = 0; i < $#; i++)); do
+            case "''${pi_args[i]}" in
               --) break ;;
+              --mode)
+                pi_resume=()
+                pi_mode="''${pi_args[i + 1]:-text}"
+                ;;
               -p | --print)
                 pi_resume=()
                 pi_root_extension_args=()
@@ -286,8 +286,18 @@ let
               -ne | --no-extensions)
                 pi_root_extension_args=()
                 ;;
-              -c | --continue | -r | --resume | --session | --session-id | --fork | --no-session | --mode)
+              -c | --continue | -r | --resume | --no-session)
                 pi_resume=()
+                ;;
+              # Pi consumes the next argument for these options, even if it is a flag or `--`.
+              --session | --session-id | --fork)
+                pi_resume=()
+                i=$((i + 1))
+                ;;
+              --provider | --model | --api-key | --system-prompt | --append-system-prompt | --name | -n | \
+              --session-dir | --models | --tools | -t | --exclude-tools | -xt | --thinking | --export | \
+              --extension | -e | --skill | --prompt-template | --theme)
+                i=$((i + 1))
                 ;;
             esac
           done
