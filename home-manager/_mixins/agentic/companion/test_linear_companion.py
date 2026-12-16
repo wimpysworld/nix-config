@@ -37,7 +37,7 @@ class StageTest(unittest.TestCase):
         updated = ("to-updated", "updated", None)
         self.assertEqual(decide(item(author_comment_at=LATER), issue(stage="waiting", waiting_at=EARLIER)), updated)
         self.assertIsNone(decide(item(author_comment_at=EARLIER), issue(stage="waiting", waiting_at=LATER)))
-        for stage in ("decide", "ready"):
+        for stage in ("waiting", "decide", "ready"):
             self.assertEqual(decide(item(is_pr=True, head="b"), issue(stage=stage, head="a")), updated)
         for state_type in ("completed", "canceled"):
             closed = issue(stage=None, state_type=state_type, closed_at=EARLIER)
@@ -78,8 +78,9 @@ class PlanTest(unittest.TestCase):
         issues = {f"https://github.com/o/quickemu/issues/{n}": linear("backlog") for n in (10, 11, 12)}
         _, gone, creates, missing = plan([*new, unlabelled], issues, {"quickemu": "id"}, set())
         made = []
-        create_oldest(creates, lambda item: made.append(item["html_url"][-1]) or True)
-        self.assertEqual(made, ["2", "3"])
+        # A failed create must not use up the cap, so the next oldest item is tried.
+        create_oldest(creates, lambda item: made.append(item["html_url"][-1]) or item["html_url"][-1] != "2")
+        self.assertEqual(made, ["2", "3", "1"])
         self.assertEqual(len(gone), 3)
         self.assertEqual(missing, {"nolabel"})
 

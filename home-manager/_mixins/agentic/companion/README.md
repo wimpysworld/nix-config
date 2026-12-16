@@ -1,6 +1,6 @@
 # Companions
 
-The companions are four small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Three act in GitHub through the sith account. The Linear companion acts in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and sends one line for each transition that it makes, from the host that makes it. None uses a model.
+The companions are four small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Three act in GitHub through the sith account. The Linear companion acts in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and sends one line for each recent transition that it makes, from the host that makes it. None uses a model.
 
 | Companion | What it does | When it runs |
 | --- | --- | --- |
