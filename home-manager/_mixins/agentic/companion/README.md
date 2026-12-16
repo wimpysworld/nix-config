@@ -25,23 +25,19 @@ The recipe gets no token and an empty Git configuration, so it can only change t
 
 GitHub holds the state: the open security release issue, the bump pull requests, branches, and tags. Every run reads it again, so a run that stops part way finishes its work on the next run. Each host also keeps two files in `~/.local/state/<companion>/`:
 
-- `notified.json` lists the held items that already sent a ⚠️ line, so each one reports once per host.
-- `failing` marks a failure streak, so the first failure sends one 🚨 line and the first success after it sends one ✅ line.
+- `notified.json` lists the held items that already sent a ✋🏻 line, so each one reports once per host.
+- `failing` marks a failure streak, so the first failure sends one 👇🏻 line and the first success after it sends one 👆🏻 line.
 
 ## Telegram lines
 
 | Line | Meaning |
 | --- | --- |
-| 🏁 | Pull request merged |
-| 👍 | Pull request approved before the merge |
-| 🤞🏻 | Rebase or branch update requested |
-| 🔁 | Failed jobs rerun |
-| ▶️ | Held workflow runs approved after the `vendorHash` check |
-| 🛡️ | Security release issue opened |
-| 🤲🏻 | Version bump pull request opened |
-| 🏷️ | Release tag pushed |
-| ⚠️ | Item held for a person |
-| 🚨 and ✅ | Companion run failing, and recovered |
+| 🏁 | Pull request merged, or release tag pushed |
+| 🤲🏻 | Security release issue or version bump pull request opened |
+| 🤞🏻 | Rebase, branch update, rerun, or approval of held runs requested |
+| ✋🏻 | Item held for you |
+| 👇🏻 | Companion run failing |
+| 👆🏻 | Companion run recovered |
 
 ## Run by hand
 
