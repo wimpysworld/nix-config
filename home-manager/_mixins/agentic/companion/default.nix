@@ -134,7 +134,7 @@ let
     }
     .${host.name};
   # One tombstone run a week per host, on different days, so a host that is down
-  # delays a closure by two days, not a week. launchd numbers Monday as 1.
+  # delays a closure by up to three days, not a week. launchd numbers Monday as 1.
   weekly =
     {
       skrye = {
