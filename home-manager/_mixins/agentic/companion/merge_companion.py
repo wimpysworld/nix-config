@@ -439,7 +439,6 @@ def merge(gh, pr, approve):
     line = f"{pr['url']} - {pr['title']}"
     if approve:
         gh.request("POST", f"{path}/pulls/{pr['number']}/reviews", {"event": "APPROVE", "commit_id": head})
-        send(f"👍 {line}")
     status, _ = gh.request(
         "PUT",
         f"{path}/pulls/{pr['number']}/merge",
@@ -471,7 +470,7 @@ def rerun(gh, path, pr, run_ids):
             done += 1
     finally:
         if done:
-            send(f"🔁 {pr['url']} - {pr['title']}")
+            send(f"🤞🏻 {pr['url']} - {pr['title']}")
 
 
 def handle(gh, viewer, author, owner, repo, number, notified, may_merge):
@@ -508,13 +507,13 @@ def handle(gh, viewer, author, owner, repo, number, notified, may_merge):
             held = verify_vendor_hash(gh, pr, runs)
         except ValueError as error:
             action, note = "skip-notice", f"vendorHash verification failed: {error}"
-            notified.once(pr["headRefOid"], f"⚠️ {line}")
+            notified.once(pr["headRefOid"], f"✋🏻 {line}")
         else:
             for run_id in held:
                 gh.request("POST", f"{path}/actions/runs/{run_id}/approve")
-            send(f"▶️ {line}")
+            send(f"🤞🏻 {line}")
     elif action == "skip-notice":
-        notified.once(pr["headRefOid"], f"⚠️ {line}")
+        notified.once(pr["headRefOid"], f"✋🏻 {line}")
     elif action in ("merge", "verify-bump") and not may_merge:
         action, detail = "wait", "merge cap reached for this run"
     elif action == "merge":

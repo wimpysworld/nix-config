@@ -186,7 +186,7 @@ def state_dir(name):
 
 
 class Notified:
-    """Keys that already sent a ⚠️ line, so a held item reports once."""
+    """Keys that already sent a ✋🏻 line, so a held item reports once."""
 
     def __init__(self, name):
         self.path = state_dir(name) / "notified.json"
@@ -214,9 +214,9 @@ def health_transition(was_failing, error, name, host):
     traceback.
     """
     if error is not None:
-        message = None if was_failing else f"🚨 {name} on {host}: {type(error).__name__}: {error}"
+        message = None if was_failing else f"👇🏻 {name} on {host}: {type(error).__name__}: {error}"
         return message, True
-    return (f"✅ {name} on {host}: recovered" if was_failing else None), False
+    return (f"👆🏻 {name} on {host}: recovered" if was_failing else None), False
 
 
 def run_with_health(name, run):

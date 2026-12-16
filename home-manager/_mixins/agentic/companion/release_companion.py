@@ -213,7 +213,7 @@ def push_tag(gh, repo, work, version, head, issue):
         return f"just release {version} made no {version} tag"
     tag = tags[0]
     git(work, "push", "--quiet", f"https://github.com/{repo}.git", f"refs/tags/{tag}:refs/tags/{tag}", token=gh.token)
-    send(f"🏷️ https://github.com/{repo}/tree/{tag} - {repo} {tag}")
+    send(f"🏁 https://github.com/{repo}/tree/{tag} - {repo} {tag}")
     close_issue(gh, repo, issue, f"Tagged {tag} at {head}.")
     return None
 
@@ -243,7 +243,7 @@ def handle(gh, repo, notified, now, author):
         version, reason, fixes = due_security_release(gh, repo, status, now)
         if reason:
             key = f"{repo}:{latest['tagName']}:{reason}"
-            notified.once(key, f"⚠️ https://github.com/{repo} - security release held: {reason}")
+            notified.once(key, f"✋🏻 https://github.com/{repo} - security release held: {reason}")
             return "hold", reason
         if version is None:
             return "skip", "no security release due"
@@ -257,7 +257,7 @@ def handle(gh, repo, notified, now, author):
         issue = gh.request(
             "POST", f"/repos/{repo}/issues", {"title": f"Security release {version}", "body": body, "labels": ["release"]}
         )[1]
-        send(f"🛡️ {issue['html_url']} - Security release {version}")
+        send(f"🤲🏻 {issue['html_url']} - Security release {version}")
     else:
         return "skip", "default branch head is released"
 
@@ -282,7 +282,7 @@ def handle(gh, repo, notified, now, author):
             if reason:
                 action, detail = "hold", reason
     if action == "hold":
-        notified.once(f"{issue['html_url']}:{detail}", f"⚠️ {issue['html_url']} - {detail}")
+        notified.once(f"{issue['html_url']}:{detail}", f"✋🏻 {issue['html_url']} - {detail}")
     return action, f"{version} {detail or ''}".rstrip()
 
 
