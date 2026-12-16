@@ -5,8 +5,8 @@ after ISSUE_QUIET with no author activity, when Martin or a sith agent had the l
 word. A non-draft pull request in `waiting` with a blocker from blockers(), or with
 that unanswered last word, gets a final notice after NOTICE_QUIET with no author
 activity, and closes NOTICE_QUIET after the notice. A draft pull request closes after
-DRAFT_QUIET with no author activity, whatever its stage. An item in `ready` never
-closes, and the companion never acts on an item from FRIENDS. Each closure posts one comment that says why and how to start again, and the
+DRAFT_QUIET with no author activity, in any stage except `ready`. An item in `ready`
+never closes, and the companion never acts on an item from FRIENDS. Each closure posts one comment that says why and how to start again, and the
 companion never reopens an item. It takes at most ACTION_CAP actions per run.
 verdict() holds every rule and makes no network call, so the unit tests cover it with
 plain data.
