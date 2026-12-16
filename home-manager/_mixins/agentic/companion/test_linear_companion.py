@@ -1,6 +1,7 @@
 # Run by checks.<system>.linear-companion.
 # Guards the stage rules: an author's reply, new commits, or a reopening move a tracked item
-# to updated, never to new, ready, or decide, and a closed item leaves its stage. Also guards the create cap:
+# to assess, never to merge or implement, a command on the wrong item type returns to decide, and a
+# closed item leaves its stage. Also guards the create cap:
 # a run creates only the two oldest untracked items and never caps closures. Also guards label creation:
 # only the label key creates a missing Repository label, and the item is tracked in the same run.
 import itertools
@@ -30,23 +31,23 @@ def item(state="open", is_pr=False, merged=False, state_reason=None, head=None, 
     }
 
 
-def issue(stage: str | None = "new", state_type="backlog", head=None, waiting_at=None, closed_at=None):
+def issue(stage: str | None = "assess", state_type="backlog", head=None, waiting_at=None, closed_at=None):
     return {"stage": stage, "state_type": state_type, "head": head, "waiting_at": waiting_at, "closed_at": closed_at}
 
 
 class StageTest(unittest.TestCase):
-    def test_contributor_action_moves_to_updated_and_never_to_new_ready_or_decide(self):
-        updated = ("to-updated", "updated", None)
-        self.assertEqual(decide(item(author_comment_at=LATER), issue(stage="waiting", waiting_at=EARLIER)), updated)
+    def test_contributor_action_moves_to_assess_and_never_to_a_command(self):
+        assess = ("to-assess", "assess", None)
+        self.assertEqual(decide(item(author_comment_at=LATER), issue(stage="waiting", waiting_at=EARLIER)), assess)
         self.assertIsNone(decide(item(author_comment_at=EARLIER), issue(stage="waiting", waiting_at=LATER)))
-        for stage in ("waiting", "decide", "ready"):
-            self.assertEqual(decide(item(is_pr=True, head="b"), issue(stage=stage, head="a")), updated)
+        for stage in ("waiting", "decide", "merge"):
+            self.assertEqual(decide(item(is_pr=True, head="b"), issue(stage=stage, head="a")), assess)
         for state_type in ("completed", "canceled"):
             closed = issue(stage=None, state_type=state_type, closed_at=EARLIER)
-            self.assertEqual(decide(item(reopened_at=LATER), closed), ("reopen", "updated", "backlog"))
+            self.assertEqual(decide(item(reopened_at=LATER), closed), ("reopen", "assess", "backlog"))
             # Martin closed the Linear issue after the last reopening, so it stays closed.
             self.assertIsNone(decide(item(reopened_at=EARLIER), issue(stage=None, state_type=state_type, closed_at=LATER)))
-        stages = (None, "new", "updated", "waiting", "ready", "decide")
+        stages = (None, "assess", "waiting", "decide", "merge", "implement")
         times = (None, EARLIER, LATER)
         for stage, state_type, state, is_pr, reply, head, reopened in itertools.product(
             stages, ("backlog", "completed", "canceled"), ("open", "closed"), (False, True), times, (None, "a", "b"), times
@@ -54,13 +55,23 @@ class StageTest(unittest.TestCase):
             linear_issue = issue(stage, state_type, head="a", waiting_at=EARLIER, closed_at=EARLIER)
             result = decide(item(state, is_pr, head=head, author_comment_at=reply, reopened_at=reopened), linear_issue)
             if result is not None:
-                self.assertNotIn(result[1], ("new", "ready", "decide"))
+                self.assertNotIn(result[1], ("merge", "implement"))
+                # Only a command on the wrong item type goes back to decide.
+                wrong_type = (stage, is_pr) in (("merge", False), ("implement", True))
+                self.assertEqual(result[1] == "decide", wrong_type and state == "open" and state_type == "backlog")
+
+    def test_command_on_the_wrong_item_type_returns_to_decide(self):
+        back = ("to-decide", "decide", None)
+        self.assertEqual(decide(item(is_pr=False), issue(stage="merge")), back)
+        self.assertEqual(decide(item(is_pr=True, head="a"), issue(stage="implement", head="a")), back)
+        self.assertIsNone(decide(item(is_pr=True, head="a"), issue(stage="merge", head="a")))
+        self.assertIsNone(decide(item(is_pr=False), issue(stage="implement")))
 
 
 class ClosureTest(unittest.TestCase):
     def test_closed_item_leaves_its_stage(self):
         merged = item("closed", is_pr=True, merged=True)
-        self.assertEqual(decide(merged, issue(stage="ready")), ("close", None, "Done"))
+        self.assertEqual(decide(merged, issue(stage="merge")), ("close", None, "Done"))
         completed = item("closed", state_reason="completed")
         self.assertEqual(decide(completed, issue(stage="waiting")), ("close", None, "Done"))
         not_planned = item("closed", state_reason="not_planned")

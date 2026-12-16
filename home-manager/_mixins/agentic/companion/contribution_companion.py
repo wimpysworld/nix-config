@@ -1,10 +1,10 @@
-"""Assess community issues and pull requests in the `new` or `updated` stage.
+"""Assess community issues and pull requests in the `assess` stage.
 
 Each run asks the local model about at most ASSESS_CAP items, oldest first. It
 rewrites the three opening lines of the Linear description (Next, Recommend and
 Answer) and moves the issue to `decide` or `waiting` in one update. A missing or
 malformed model answer writes nothing. The companion never reviews code, never
-sets `ready`, and posts no comments. A pull request waits for CI. A pull request
+sets `merge` or `implement`, and posts no comments. A pull request waits for CI. A pull request
 with a blocker from blockers() goes to `waiting`, because only its author can clear
 it. Otherwise gate() decides whether the companion approves runs that GitHub holds.
 request(), validate(), blockers(), gate() and describe() make no network call, so
@@ -169,12 +169,13 @@ def describe(old, result, login, url, head, held=False):
     its closing fence. Linear may return the `+++` fence that the API writes as `>>>`,
     so either form ends the block. Any other description moves below the new block.
     """
+    accept = "merge" if "/pull/" in url else "implement"
     if held:
-        who, answer = "Martin", "approve the runs on GitHub, then set updated to re-assess, or cancel the issue."
+        who, answer = "Martin", "approve the runs on GitHub, then set assess, or cancel the issue."
     elif result["next"] == "martin":
-        who, answer = "Martin", "set ready to accept, waiting to ask the author, or cancel the issue."
+        who, answer = "Martin", f"set {accept} to accept, or cancel the issue."
     else:
-        who, answer = login, f"nothing until {login} acts, or set ready to accept now, or cancel the issue."
+        who, answer = login, f"nothing until {login} acts, or set {accept} to accept now, or cancel the issue."
     lines = [
         f"Next: {who} - {result['action']}",
         f"Recommend: {result['recommend']}",
@@ -337,7 +338,7 @@ def run():
     lt = token()
     cfg = setup(lt)
     notified = Notified(NAME)
-    stage_names = {cfg["stages"][name]: name for name in ("new", "updated") if name in cfg["stages"]}
+    stage_names = {cfg["stages"][name]: name for name in ("assess",) if name in cfg["stages"]}
     picked = {}
     for url, found in linear_issues(lt).items():
         node = found["issue"]

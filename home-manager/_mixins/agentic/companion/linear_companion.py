@@ -2,10 +2,11 @@
 
 Each run compares every open community item with the Community Contributions
 issues in Linear. It creates Linear issues for at most CREATE_CAP untracked
-items, oldest first, moves an item to `updated` when its author answers, its head
-moves, or it reopens, and closes the Linear issue when the GitHub item closes. decide()
-holds every transition and makes no network call, so the unit tests cover it with plain
-dictionaries. The companion never posts a comment and never sets any other stage.
+items, oldest first, moves an item to `assess` when its author answers, its head
+moves, or it reopens, returns a command that does not fit the item's type to `decide`,
+and closes the Linear issue when the GitHub item closes. decide() holds every transition
+and makes no network call, so the unit tests cover it with plain dictionaries. The
+companion never posts a comment and never sets any other stage.
 """
 
 import json
@@ -27,6 +28,8 @@ PROJECT_ID = "4274360a-4bcd-4b21-91ea-2e894b02e7c9"
 # Search results name apps by their bot login.
 SKIP_AUTHORS = ("flexiondotorg", *COMPANION_ACCOUNTS, "dependabot[bot]", "github-actions[bot]")
 CREATE_CAP = 2
+# Martin's commands that fit one item type, mapped to whether that type is a pull request.
+COMMAND_TYPES = {"merge": True, "implement": False}
 
 SETUP_QUERY = """
 query($team: String!, $labels: IssueLabelFilter) {
@@ -97,7 +100,7 @@ def decide(item, issue):
     """
     is_open = item["state"] == "open"
     if issue is None:
-        return ("create", "new", None) if is_open else None
+        return ("create", "assess", None) if is_open else None
     if not is_open:
         if issue["stage"] or issue["state_type"] not in ("completed", "canceled"):
             done = item["merged"] if item["is_pr"] else item["state_reason"] == "completed"
@@ -106,8 +109,10 @@ def decide(item, issue):
     if issue["state_type"] in ("completed", "canceled"):
         # Martin can close a Linear issue while its item stays open, so only a later reopening counts.
         if item["reopened_at"] and issue["closed_at"] and item["reopened_at"] > issue["closed_at"]:
-            return "reopen", "updated", "backlog"
+            return "reopen", "assess", "backlog"
         return None
+    if issue["stage"] in COMMAND_TYPES and COMMAND_TYPES[issue["stage"]] != item["is_pr"]:
+        return "to-decide", "decide", None
     replied = (
         issue["stage"] == "waiting"
         and issue["waiting_at"]
@@ -115,8 +120,8 @@ def decide(item, issue):
         and item["author_comment_at"] > issue["waiting_at"]
     )
     pushed = item["is_pr"] and issue["head"] and item["head"] != issue["head"]
-    if replied or (pushed and issue["stage"] in ("waiting", "decide", "ready")):
-        return "to-updated", "updated", None
+    if replied or (pushed and issue["stage"] in ("waiting", "decide", "merge")):
+        return "to-assess", "assess", None
     return None
 
 
@@ -139,9 +144,11 @@ def telegram_line(action, status, item, facts, issue, key):
         return f"🏁 {line}: " + ("merged" if facts["is_pr"] else "completed")
     if action == "close":
         return f"🚩 {line}: " + ("closed unmerged" if facts["is_pr"] else "closed")
+    if action == "to-decide":
+        return f"✋🏻 {line}: {issue['stage']} is only for " + ("issues" if facts["is_pr"] else "pull requests")
     if issue["waiting_at"] and facts["author_comment_at"] and facts["author_comment_at"] > issue["waiting_at"]:
-        return f"🗨️ {line}: author replied"
-    return f"🧑🏻‍💻 {line}: new commits, was {issue['stage']}"
+        return f"🧑🏻‍⚖️ {line}: author replied"
+    return f"🧑🏻‍⚖️ {line}: new commits, was {issue['stage']}"
 
 
 def plan(open_items, issues, repos, stages):
@@ -270,14 +277,14 @@ def linear_issues(lt):
         after = page["pageInfo"]["endCursor"]
 
 
-def ready_heads():
-    """Return the stored head of each open community pull request in `ready`.
+def merge_heads():
+    """Return the stored head of each open community pull request in `merge`.
 
     The keys are lower-case (owner, repo, number). The contribution companion
     assesses only the stored head, so it is the head that Martin accepted.
     """
     lt = token()
-    ready = setup(lt)["stages"]["ready"]
+    merge = setup(lt)["stages"]["merge"]
     heads = {}
     for url, found in linear_issues(lt).items():
         node = found["issue"]
@@ -285,7 +292,7 @@ def ready_heads():
         owner, repo, kind, number = url.split("/")[3:7]
         if kind != "pull" or not head or node["state"]["type"] in ("completed", "canceled"):
             continue
-        if any(label["id"] == ready for label in node["labels"]["nodes"]):
+        if any(label["id"] == merge for label in node["labels"]["nodes"]):
             heads[(owner, repo, int(number))] = head
     return heads
 
@@ -374,7 +381,7 @@ def handle(gh, lt, item, cfg, found):
             "teamId": TEAM_ID,
             "projectId": PROJECT_ID,
             "title": item["title"],
-            "labelIds": [cfg["repos"][url.split("/")[4]], cfg["stages"]["new"]],
+            "labelIds": [cfg["repos"][url.split("/")[4]], cfg["stages"]["assess"]],
             "stateId": cfg["backlog"],
         }
         created = linear(lt, ISSUE_CREATE, {"input": data})["issueCreate"]["issue"]
@@ -388,7 +395,7 @@ def handle(gh, lt, item, cfg, found):
         if text := telegram_line(action, status, item, facts, issue, created["identifier"]):
             send(text)
         return
-    if action in ("to-updated", "reopen", "close"):
+    if action in ("to-assess", "to-decide", "reopen", "close"):
         data = {"removedLabelIds": current} if current else {}
         if stage:
             data["addedLabelIds"] = [cfg["stages"][stage]]
