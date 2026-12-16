@@ -5,15 +5,15 @@ The companions are two small Python programs that run for `martin` on Skrye and 
 | Companion | What it does | When it runs |
 | --- | --- | --- |
 | `merge-companion` | Merges automated update pull requests and the release companion's version bumps once CI allows it | Every 30 minutes |
-| `release-companion` | Releases merged security fixes in the Haberdasher sources | Every 30 minutes |
+| `release-companion` | Releases merged security fixes in the Haberdasher sources | Every hour |
 
-The hosts take turns 10 minutes apart, so one acts while the others wait for CI. Each release run starts five minutes after the same host's merge run.
+The hosts merge 10 minutes apart, so one acts while the others wait for CI. A release is rare and waits two hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes.
 
 | Host | Merge companion | Release companion |
 | --- | --- | --- |
-| Skrye | :00, :30 | :05, :35 |
-| Zannah | :10, :40 | :15, :45 |
-| Traya | :20, :50 | :25, :55 |
+| Skrye | :00, :30 | :05 |
+| Zannah | :10, :40 | :45 |
+| Traya | :20, :50 | :25 |
 
 ## Merge companion
 
