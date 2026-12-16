@@ -8,7 +8,7 @@ other step to the merge companion, which merges once the head is approved.
 import re
 import sys
 
-from common import API, github, identity, run_with_health, send
+from common import API, OWNERS, github, identity, run_with_health, send
 from merge_companion import AUTHORS, approved_on_head, bump_matches, candidates, decide, gather
 
 NAME = "review-companion"
@@ -17,13 +17,19 @@ INBOX_TYPES = ("PullRequest", "Issue")
 # pull requests merge. Bots are left out, because cubic quotes pull request
 # text and Dependabot carries upstream release notes, which anyone can write.
 TRUSTED = AUTHORS
+# Only Martin's invitations to his own repositories are accepted, so no one
+# else can add the agents to a repository, and neither can he to a third-party one.
+INVITER = "flexiondotorg"
+# The thread reasons that ask the account to do something. Others on an open item are done.
+ASKED = ("assign", "mention", "review_requested")
 
 
 def inbox_done(thread, subject, viewer):
     """Return why a notification thread is done, or None to leave it in the inbox.
 
     subject is the REST pull request or issue, or None when it no longer
-    exists. Mentions and review requests on open items stay for a person.
+    exists. Mentions, assignments, and unanswered review requests on open
+    items stay for a person.
     """
     if thread["subject"]["type"] not in INBOX_TYPES:
         return "not a pull request or issue"
@@ -35,7 +41,33 @@ def inbox_done(thread, subject, viewer):
     # A team request may include the account, so it stays while any team request is open.
     if thread["reason"] == "review_requested" and viewer not in requested and not subject.get("requested_teams"):
         return "review request answered"
+    if thread["reason"] not in ASKED:
+        return f"nothing asked ({thread['reason']})"
     return None
+
+
+def accept_invitation(invitation):
+    """Return whether to accept a repository invitation."""
+    owner = ((invitation.get("repository") or {}).get("owner") or {}).get("login") or ""
+    return (
+        not invitation.get("expired")
+        and (invitation.get("inviter") or {}).get("login") == INVITER
+        and owner.lower() in OWNERS
+    )
+
+
+def accept_invitations(gh):
+    for invitation in gh.pages("/user/repository_invitations"):
+        repo = invitation["repository"]
+        if not accept_invitation(invitation):
+            print(f"{repo['html_url']} invitation left pending", flush=True)
+            continue
+        try:
+            gh.request("PATCH", f"/user/repository_invitations/{invitation['id']}", accept=(204,))
+        except Exception as error:  # noqa: BLE001 - one invitation never stops the run.
+            print(f"{repo['html_url']} invitation error {type(error).__name__}: {error}", flush=True)
+            continue
+        send(f"🫶🏻 {repo['html_url']} - invitation accepted")
 
 
 def untrusted_mention(thread, subject, comment, viewer):
@@ -119,6 +151,8 @@ def run():
             review(gh, viewer, author, owner, repo, number)
         except Exception as error:  # noqa: BLE001 - one pull request never stops the run.
             print(f"{url} error {type(error).__name__}: {error}", flush=True)
+    # Accept first, so that the inbox clean-up clears the invitation notifications.
+    accept_invitations(gh)
     clear_inbox(gh, viewer)
 
 
