@@ -28,40 +28,49 @@ let
       ];
       text = ''exec python3 ${source}/${script} "$@"'';
     };
-  mergeCompanion = mkCompanion "merge-companion" "merge_companion.py";
-  releaseCompanion = mkCompanion "release-companion" "release_companion.py";
-  mkService = description: companion: {
-    Unit = {
-      Description = description;
-      Wants = [ "sops-nix.service" ];
-      After = [ "sops-nix.service" ];
+  environment = {
+    COMPANION_GITHUB_TOKEN_FILE = secrets.companion-github-token.path;
+    COMPANION_TELEGRAM_BOT_TOKEN_FILE = secrets.companion-telegram-bot-token.path;
+    COMPANION_TELEGRAM_CHAT_ID_FILE = secrets.companion-telegram-chat-id.path;
+    SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+  };
+  # The hosts take turns 10 minutes apart, so one acts while the others wait
+  # for CI. Each release run starts five minutes after the same host's merge run.
+  offset =
+    {
+      skrye = 0;
+      zannah = 10;
+      traya = 20;
+    }
+    .${host.name};
+  companions = {
+    merge-companion = {
+      description = "Merge automated update and reviewed pull requests";
+      package = mkCompanion "merge-companion" "merge_companion.py";
+      minutes = [
+        offset
+        (offset + 30)
+      ];
     };
-    Service = {
-      # Type=exec lets `systemctl start` return as soon as the run begins.
-      Type = "exec";
-      ExecStart = lib.getExe companion;
-      Environment = [
-        "COMPANION_GITHUB_TOKEN_FILE=${secrets.companion-github-token.path}"
-        "COMPANION_TELEGRAM_BOT_TOKEN_FILE=${secrets.companion-telegram-bot-token.path}"
-        "COMPANION_TELEGRAM_CHAT_ID_FILE=${secrets.companion-telegram-chat-id.path}"
-        "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
+    release-companion = {
+      description = "Release merged security fixes";
+      package = mkCompanion "release-companion" "release_companion.py";
+      minutes = [
+        (offset + 5)
+        (offset + 35)
       ];
     };
   };
-  # The hosts take turns, so one acts while the other waits for CI. Each
-  # release run starts five minutes after the same host's merge run.
-  isSkrye = host.name == "skrye";
-  mergeCalendar = if isSkrye then "*-*-* *:00,30:00" else "*-*-* *:15,45:00";
-  releaseCalendar = if isSkrye then "*-*-* *:05,35:00" else "*-*-* *:20,50:00";
+  pad = minute: lib.fixedWidthNumber 2 minute;
 in
 lib.mkIf
   (
     noughtyLib.isUser [ "martin" ]
     && noughtyLib.isHost [
       "skrye"
+      "traya"
       "zannah"
     ]
-    && host.is.linux
   )
   {
     sops.secrets = {
@@ -82,27 +91,44 @@ lib.mkIf
       };
     };
 
-    systemd.user.services = {
-      merge-companion = mkService "Merge automated update and release pull requests" mergeCompanion;
-      release-companion = mkService "Release merged security fixes" releaseCompanion;
-    };
+    systemd.user.services = lib.mkIf host.is.linux (
+      lib.mapAttrs (_: companion: {
+        Unit = {
+          Description = companion.description;
+          Wants = [ "sops-nix.service" ];
+          After = [ "sops-nix.service" ];
+        };
+        Service = {
+          # Type=exec lets `systemctl start` return as soon as the run begins.
+          Type = "exec";
+          ExecStart = lib.getExe companion.package;
+          Environment = lib.mapAttrsToList (name: value: "${name}=${value}") environment;
+        };
+      }) companions
+    );
 
-    systemd.user.timers = {
-      merge-companion = {
-        Unit.Description = "Merge automated update and release pull requests every 30 minutes";
+    systemd.user.timers = lib.mkIf host.is.linux (
+      lib.mapAttrs (_: companion: {
+        Unit.Description = "${companion.description} every 30 minutes";
         Timer = {
-          OnCalendar = mergeCalendar;
+          OnCalendar = "*-*-* *:${lib.concatMapStringsSep "," pad companion.minutes}:00";
           Persistent = false;
         };
         Install.WantedBy = [ "timers.target" ];
-      };
-      release-companion = {
-        Unit.Description = "Release merged security fixes every 30 minutes";
-        Timer = {
-          OnCalendar = releaseCalendar;
-          Persistent = false;
+      }) companions
+    );
+
+    # macOS has no systemd. launchd never starts a second run while one is active.
+    launchd.agents = lib.mkIf host.is.darwin (
+      lib.mapAttrs (name: companion: {
+        enable = true;
+        config = {
+          ProgramArguments = [ (lib.getExe companion.package) ];
+          EnvironmentVariables = environment;
+          StartCalendarInterval = map (minute: { Minute = minute; }) companion.minutes;
+          StandardOutPath = "${config.home.homeDirectory}/Library/Logs/${name}.log";
+          StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/${name}.log";
         };
-        Install.WantedBy = [ "timers.target" ];
-      };
-    };
+      }) companions
+    );
   }

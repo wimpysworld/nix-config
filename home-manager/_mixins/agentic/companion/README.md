@@ -1,24 +1,25 @@
 # Companions
 
-The companions are two small Python programs that run as systemd user services for `martin` on Skrye and Zannah. They read GitHub, act through the host's sith account, and report each action as one Telegram line. Neither uses a model.
+The companions are two small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub, act through the host's sith account, and report each action as one Telegram line. Neither uses a model.
 
 | Companion | What it does | When it runs |
 | --- | --- | --- |
 | `merge-companion` | Merges automated update pull requests and the release companion's version bumps once CI allows it | Every 30 minutes |
 | `release-companion` | Releases merged security fixes in the Haberdasher sources | Every 30 minutes |
 
-The hosts take turns, so one acts while the other waits for CI. Each release run starts five minutes after the same host's merge run.
+The hosts take turns 10 minutes apart, so one acts while the others wait for CI. Each release run starts five minutes after the same host's merge run.
 
 | Host | Merge companion | Release companion |
 | --- | --- | --- |
 | Skrye | :00, :30 | :05, :35 |
-| Zannah | :15, :45 | :20, :50 |
+| Zannah | :10, :40 | :15, :45 |
+| Traya | :20, :50 | :25, :55 |
 
 ## Merge companion
 
 The merge companion searches the owners in `OWNERS` for open pull requests from Dependabot, from GitHub Actions, and from the authors in `AUTHORS`: Martin and the three sith agents. `decide()` in `merge_companion.py` holds every rule, and it makes no network call. Each run merges at most one pull request per repository and five in total.
 
-A pull request from an author merges when it is not a draft, cubic has reviewed its head commit, every review thread is resolved, every check passes, and GitHub allows the merge. A draft never merges, so keep a pull request in draft while you want to test it. The companion approves the head first, except on a pull request that its own account opened, because GitHub refuses a self-approval. The other host approves that one on its turn.
+A pull request from an author merges when it is not a draft, cubic has reviewed its head commit, every review thread is resolved, every check passes, and GitHub allows the merge. A draft never merges, so keep a pull request in draft while you want to test it. The companion approves the head first, except on a pull request that its own account opened, because GitHub refuses a self-approval. Another host approves that one on its turn.
 
 A version bump from the release companion merges only when the project's `just release` at the merge base commits exactly the same tree, because the Moltis agents share the sith accounts.
 
@@ -51,11 +52,18 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 
 ## Run by hand
 
-The units use `Type=exec`, so `systemctl start` returns as soon as the run begins.
+On Skrye and Zannah, the units use `Type=exec`, so `systemctl start` returns as soon as the run begins.
 
 ```sh
 systemctl --user start release-companion
 journalctl --user -u release-companion -f
+```
+
+On Traya, each run writes to `~/Library/Logs/<companion>.log`.
+
+```sh
+launchctl kickstart gui/$(id -u)/org.nix-community.home.release-companion
+tail -f ~/Library/Logs/release-companion.log
 ```
 
 ## Tests

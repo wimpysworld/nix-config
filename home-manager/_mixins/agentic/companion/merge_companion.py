@@ -7,7 +7,6 @@ network call, so the unit tests cover it with plain dictionaries.
 """
 
 import re
-import subprocess
 import sys
 import tempfile
 import urllib.parse
@@ -438,11 +437,9 @@ def bump_matches(gh, pr, author):
         git(work, "fetch", "--quiet", "origin", head, token=gh.token)
         base = git(work, "merge-base", "HEAD", head)
         git(work, "checkout", "--quiet", "-B", pr["baseRefName"], base, token=gh.token)
-        try:
-            if not release_recipe(work, pr["headRefName"].removeprefix("release/"), author):
-                return False
-        except subprocess.CalledProcessError as error:
-            print(f"{pr['url']} just release failed: {type(error).__name__}", flush=True)
+        # A recipe that fails here, such as one without a dev shell for this platform,
+        # raises, so the other hosts decide instead of a misleading hold.
+        if not release_recipe(work, pr["headRefName"].removeprefix("release/"), author):
             return False
         made = git(work, "rev-parse", "HEAD")
         return made != base and git(work, "rev-parse", f"{made}^{{tree}}") == git(work, "rev-parse", f"{head}^{{tree}}")
