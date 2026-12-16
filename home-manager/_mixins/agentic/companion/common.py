@@ -287,6 +287,16 @@ class Notified:
         if key in self.keys or not send(text):
             return
         self.keys.add(key)
+        self.save()
+
+    def forget(self, prefix):
+        """Drop the keys that start with prefix."""
+        kept = {key for key in self.keys if not key.startswith(prefix)}
+        if kept != self.keys:
+            self.keys = kept
+            self.save()
+
+    def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temp = self.path.with_suffix(".tmp")
         temp.write_text(json.dumps(sorted(self.keys)), encoding="utf-8")

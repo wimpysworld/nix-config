@@ -188,6 +188,8 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
         "addedLabelIds": [cfg["stages"][target]],
     }
     linear(lt, ISSUE_UPDATE, {"id": node["id"], "input": data})
+    # A valid assessment ends the failure, so the item no longer goes last.
+    notified.forget(f"{node['id']}:")
     print(f"{url} {stage} to {target}", flush=True)
     if fresh(again):
         line = f"{link} - {again['title']} ({key})"
