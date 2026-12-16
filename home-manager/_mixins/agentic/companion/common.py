@@ -18,9 +18,9 @@ OWNERS = ("wimpysworld", "linuxmatters", "quickemu-project", "noughtylinux", "ov
 # The accounts that the companions run as on Skrye, Zannah, and Traya. The Moltis agents
 # share them, so the merge companion checks what a release bump changes.
 COMPANION_ACCOUNTS = ("sith-skrye", "sith-traya", "sith-zannah")
-# Friends and long-term maintainers, in lower case. The tombstone companion never acts on
+# Friends, long-term maintainers, and their agents, in lower case. The tombstone companion never acts on
 # their items. They get no other privilege.
-FRIENDS = ("lj3954", "lukewh", "popey", "marxjohnson", "stuartlangridge")
+FRIENDS = ("lj3954", "lukewh", "popey", "minnielove2026", "marxjohnson", "stuartlangridge")
 MODEL = "qwen4-35b-a3b"
 CONNECT_TIMEOUT = 3
 # Covers a model load and the preamble prefill. A longer wait means a busy session.
