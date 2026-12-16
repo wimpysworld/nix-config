@@ -1,20 +1,21 @@
 # Companions
 
-The companions are three small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub, act through the host's sith account, and report each action as one Telegram line. None uses a model.
+The companions are four small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub, act through the host's sith account, and report each action as one Telegram line. The Linear companion sends only the 👇🏻 and 👆🏻 health lines. None uses a model.
 
 | Companion | What it does | When it runs |
 | --- | --- | --- |
 | `review-companion` | Approves pull requests that pass the merge gate, and clears the account's notification inbox | Every 30 minutes |
 | `merge-companion` | Merges approved pull requests once CI allows it | Every 30 minutes |
 | `release-companion` | Releases merged security fixes in the Haberdasher sources | Every hour |
+| `linear-companion` | Tracks community issues and pull requests in the Community Contributions Linear project | Every 30 minutes |
 
-The hosts merge 10 minutes apart, so one acts while the others wait for CI. Each host reviews five minutes before it merges, so it merges what it has just approved. A release is rare and waits six hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes.
+The hosts merge 10 minutes apart, so one acts while the others wait for CI. Each host reviews five minutes before it merges, so it merges what it has just approved. A release is rare and waits six hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes. The Linear companion runs at minutes that no other companion uses, and a Linear run starts somewhere every 10 minutes.
 
-| Host | Review companion | Merge companion | Release companion |
-| --- | --- | --- | --- |
-| Skrye | :25, :55 | :00, :30 | :05 |
-| Zannah | :05, :35 | :10, :40 | :45 |
-| Traya | :15, :45 | :20, :50 | :25 |
+| Host | Review companion | Merge companion | Release companion | Linear companion |
+| --- | --- | --- | --- | --- |
+| Skrye | :25, :55 | :00, :30 | :05 | :08, :38 |
+| Zannah | :05, :35 | :10, :40 | :45 | :18, :48 |
+| Traya | :15, :45 | :20, :50 | :25 | :28, :58 |
 
 ## Review and merge companions
 
@@ -40,9 +41,20 @@ Once CI on the default branch is green, the companion runs the project's own `ju
 
 The recipe gets no token and an empty Git configuration, so it cannot push. It runs as `martin` with no sandbox, so it can still write outside the clone and use the network. The token reaches `git clone` and `git push` through the environment.
 
+## Linear companion
+
+The Linear companion searches the owners in `OWNERS` for issues and pull requests updated in the last two hours, open and closed. It skips items from Martin, the sith agents, Dependabot, and GitHub Actions. `decide()` in `linear_companion.py` holds every transition, and it makes no network call.
+
+- A new open item gets a Linear issue in Backlog with a GitHub link attachment, its repository label from the `Repository` group, and `new` from the `Stage` group.
+- An item in `waiting` returns to `new` when its author comments after `waiting` was set. The time comes from the Linear issue history.
+- A pull request returns to `new` when its head commit changes, from any stage other than `new`, including `ready`.
+- When the item closes, a merged pull request or a completed issue sets Done, and any other closure sets Canceled. Both remove the stage label.
+
+The companion never sets any other stage or status, and it posts no comments. It stores the pull request head in the attachment metadata. A migrated issue without a stored head records the head and keeps its stage. Each host acts as its own Linear app and reads the token from the Moltis cache in `~/.local/state/moltis/linear-<host>/`, so the two programs share one token. When a repository has no label in the `Repository` group, the companion creates nothing for that item, and the run fails once with the missing label names. When you add the label within two hours of the item's last update, the next run creates the issue. Otherwise the item waits for its next update.
+
 ## State
 
-GitHub holds the state: the open security release issue, the bump pull requests, branches, and tags. Every run reads it again, so a run that stops part way finishes its work on the next run. Each host also keeps two files in `~/.local/state/<companion>/`:
+GitHub holds the state: the open security release issue, the bump pull requests, branches, and tags. Every run reads it again, so a run that stops part way finishes its work on the next run. The Linear companion keeps no item state, because Linear holds the stages and the stored heads. Each host also keeps two files in `~/.local/state/<companion>/`:
 
 - `notified.json` lists the held items that already sent a ✋🏻 line, so each one reports once per host.
 - `failing` marks a failure streak, so the first failure sends one 👇🏻 line and the first success after it sends one 👆🏻 line.
@@ -80,4 +92,4 @@ tail -f ~/Library/Logs/release-companion.log
 
 ## Tests
 
-`checks.<system>.merge-companion`, `checks.<system>.release-companion`, and `checks.<system>.review-companion` in `flake.nix` run the matching `test_*.py` file. Run any of them with `python3` to test without Nix.
+`checks.<system>.linear-companion`, `checks.<system>.merge-companion`, `checks.<system>.release-companion`, and `checks.<system>.review-companion` in `flake.nix` run the matching `test_*.py` file. Run any of them with `python3` to test without Nix.
