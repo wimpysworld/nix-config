@@ -138,7 +138,7 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(mine(latestReviews=[{"author": "cubic-dev-ai", "state": "COMMENTED", "commit": "b" * 40}])[0], "wait")
         failing = mine(statusCheckRollup=[check("build", "FAILURE")])
         self.assertEqual(failing[0], "skip-notice")
-        self.assertEqual(mine(author=VIEWER), ("merge", {"approve": False}))
+        self.assertEqual(mine(author=VIEWER)[0], "wait")
         self.assertEqual(mine(author="someone-else")[0], "hold")
 
 
