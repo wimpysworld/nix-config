@@ -55,7 +55,7 @@ Set "action" to what the person in "next" does, in their own terms, in one short
 When Martin must ask the author something, "action" and "recommend" say what Martin asks.
 Set "recommend" to your recommendation to Martin, in one short sentence.
 For a pull request, judge its scope, its completeness and the contributor's sentiment, not the code, and start "recommend" with "review pending".
-A failing check in "checks" is a reason for the author to act, unless a comment explains it.
+A failing check in "checks" is a reason for the author to act, unless its "base" is not "success" or a comment explains it.
 Set "detail" to the reasons behind the assessment, in short Markdown paragraphs or bullets.
 Each of action and recommend is one line. No line in detail starts with "+++" or ">>>"."""
 
@@ -106,12 +106,15 @@ def validate(result, is_pr):
     return clean
 
 
-def blockers(pr, runs, reviews):
+def blockers(pr, runs, reviews, base):
     """Return what the author must do before the pull request can merge, as verb phrases.
 
     `runs` are the workflow runs at the head, and `reviews` are the pull request reviews.
-    A held run is not a failure, because it waits for Martin. A trusted reviewer's change
-    request counts until that reviewer approves or dismisses it.
+    `base` maps a workflow ID to its latest completed conclusion on the base branch. A
+    failing check counts only when the same workflow passed there, because a failure that
+    the base branch shares is Martin's to fix. A held run is not a failure, because it
+    waits for Martin. A trusted reviewer's change request counts until that reviewer
+    approves or dismisses it.
     """
     found = []
     if pr["draft"]:
@@ -121,7 +124,7 @@ def blockers(pr, runs, reviews):
     # GitHub computes mergeability in the background, so "unknown" waits for a later run.
     if pr.get("mergeable_state") == "dirty":
         found.append("resolve the merge conflicts")
-    if any(r.get("conclusion") in FAILED for r in runs if not is_held(r)):
+    if any(r.get("conclusion") in FAILED and base.get(r.get("workflow_id")) == "success" for r in runs if not is_held(r)):
         found.append("fix the failing checks")
     latest = {}
     for review in reviews:
@@ -231,6 +234,20 @@ def base_workflows(gh, base, ref):
     return None if any(not text for text in texts) else texts
 
 
+def base_conclusions(gh, base, ref, runs):
+    """Return the latest completed push run conclusion on `ref` for each workflow that failed at the head.
+
+    A workflow with no such run maps to None, so its failure never blames the author.
+    """
+    found = {}
+    for run in runs:
+        if run.get("conclusion") in FAILED and not is_held(run) and run["workflow_id"] not in found:
+            path = f"{base}/actions/workflows/{run['workflow_id']}/runs?branch={ref}&event=push&status=completed&per_page=1"
+            latest = gh.get(path)["workflow_runs"]
+            found[run["workflow_id"]] = latest[0]["conclusion"] if latest else None
+    return found
+
+
 def run_states(gh, base, head):
     """Return the workflow runs at `head` and the set of their IDs, statuses and conclusions."""
     runs = gh.pages(f"{base}/actions/runs?head_sha={head}", key="workflow_runs")
@@ -260,7 +277,8 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
         if any(r.get("status") != "completed" for r in runs if not is_held(r)):
             print(f"{url} skip CI running", flush=True)
             return
-        blocked = blockers(pr, runs, gh.pages(f"{base}/pulls/{pr['number']}/reviews"))
+        conclusions = base_conclusions(gh, base, pr["base"]["ref"], runs)
+        blocked = blockers(pr, runs, gh.pages(f"{base}/pulls/{pr['number']}/reviews"), conclusions)
         if held and not blocked:
             workflows = base_workflows(gh, base, pr["base"]["ref"])
             created = gh.get(f"/users/{facts['author']}")["created_at"]
@@ -273,7 +291,11 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
                 send(f"🤞🏻 {link} - {item['title']} ({key}): CI approved")
                 return
         elif not held:
-            facts["checks"] = [{"workflow": r.get("name"), "conclusion": r.get("conclusion")} for r in runs]
+            facts["checks"] = [
+                {"workflow": r.get("name"), "conclusion": r.get("conclusion")}
+                | ({"base": conclusions.get(r["workflow_id"])} if r.get("workflow_id") in conclusions else {})
+                for r in runs
+            ]
     asked.append(url)
     result = validate(infer(*request(facts), SCHEMA, effort=EFFORT), is_pr)
     if result is None:

@@ -138,9 +138,10 @@ class AssessmentTest(unittest.TestCase):
 
     def test_blockers(self):
         pr = {"draft": False, "head": {"repo": {"id": 1}}, "mergeable_state": "clean"}
-        passed = {"conclusion": "success", "status": "completed", "event": "pull_request"}
-        held = {"conclusion": "action_required", "status": "completed", "event": "pull_request"}
-        self.assertEqual(blockers(pr, [passed, held], []), [])
+        passed = {"conclusion": "success", "status": "completed", "event": "pull_request", "workflow_id": 9}
+        held = {"conclusion": "action_required", "status": "completed", "event": "pull_request", "workflow_id": 8}
+        base = {9: "success"}
+        self.assertEqual(blockers(pr, [passed, held], [], base), [])
         cases = [
             ({**pr, "draft": True}, [], [], "mark the draft ready for review"),
             ({**pr, "head": {"repo": None}}, [], [], "replace the deleted head fork"),
@@ -150,7 +151,7 @@ class AssessmentTest(unittest.TestCase):
         ]
         for case_pr, runs, reviews, phrase in cases:
             with self.subTest(phrase=phrase):
-                self.assertEqual(blockers(case_pr, runs, reviews), [phrase])
+                self.assertEqual(blockers(case_pr, runs, reviews, base), [phrase])
         # A later approval clears a change request, and an untrusted reviewer never blocks.
         cleared = [
             {"user": {"login": "flexiondotorg"}, "state": "CHANGES_REQUESTED"},
@@ -158,7 +159,11 @@ class AssessmentTest(unittest.TestCase):
             {"user": {"login": "flexiondotorg"}, "state": "APPROVED"},
             {"user": {"login": "drive-by"}, "state": "CHANGES_REQUESTED"},
         ]
-        self.assertEqual(blockers(pr, [], cleared), [])
+        self.assertEqual(blockers(pr, [], cleared, base), [])
+        # A failure that the base branch shares, or that the base branch never ran, is not the author's.
+        failed = [{**passed, "conclusion": "failure"}]
+        self.assertEqual(blockers(pr, failed, [], {9: "failure"}), [])
+        self.assertEqual(blockers(pr, failed, [], {9: None}), [])
 
 
 if __name__ == "__main__":
