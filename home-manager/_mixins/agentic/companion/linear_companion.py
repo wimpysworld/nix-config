@@ -14,9 +14,9 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
-from common import COMPANION_ACCOUNTS, OPENER, OWNERS, HttpError, github, run_with_health
+from common import COMPANION_ACCOUNTS, OPENER, OWNERS, HttpError, github, run_with_health, send
 
 NAME = "linear-companion"
 LINEAR_API = "https://api.linear.app/graphql"
@@ -38,7 +38,7 @@ PROJECT_ISSUES_QUERY = """
 query($project: String!, $team: ID, $after: String) {
   project(id: $project) {
     issues(first: 250, after: $after, filter: { team: { id: { eq: $team } } }) {
-      nodes { id state { type } completedAt canceledAt labels(first: 20) { nodes { id } } attachments(first: 10) { nodes { url metadata } } }
+      nodes { id identifier state { type } completedAt canceledAt labels(first: 20) { nodes { id } } attachments(first: 10) { nodes { url metadata } } }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -108,6 +108,33 @@ def decide(item, issue):
     if replied or (pushed and issue["stage"] in ("waiting", "decide", "ready")):
         return "to-updated", "updated", None
     return None
+
+
+def telegram_line(action, status, item, facts, issue, key):
+    """Return the Telegram line for one decide() result, or None when the transition stays silent.
+
+    A closure of an issue that Linear already shows as closed only removes its stage. An item
+    untouched on GitHub for more than a day is backlog catch-up, except a deletion.
+    """
+    url = item["html_url"]
+    if action == "close" and issue["state_type"] in ("completed", "canceled"):
+        return None
+    if item.get("deleted"):
+        return f"🗑️ {url} ({key}): deleted"
+    if parse_time(item["updated_at"]) < datetime.now(UTC) - timedelta(days=1):
+        return None
+    line = f"{url} - {item['title']} ({key})"
+    if action == "create":
+        return f"✨ {line}"
+    if action == "reopen":
+        return f"🪵 {line}: reopened"
+    if action == "close" and status == "Done":
+        return f"✅ {line}: " + ("merged" if facts["is_pr"] else "completed")
+    if action == "close":
+        return f"🛑 {line}: " + ("closed unmerged" if facts["is_pr"] else "closed")
+    if issue["waiting_at"] and facts["author_comment_at"] and facts["author_comment_at"] > issue["waiting_at"]:
+        return f"💬 {line}: author replied"
+    return f"🧑🏻‍💻 {line}: new commits, was {issue['stage']}"
 
 
 def plan(open_items, issues, repos, stages):
@@ -325,6 +352,8 @@ def handle(gh, lt, item, cfg, found):
             linear(lt, ISSUE_DELETE, {"id": created["id"]})
             raise
         print(f"{url} create {created['identifier']}", flush=True)
+        if text := telegram_line(action, status, item, facts, issue, created["identifier"]):
+            send(text)
         return
     if action in ("to-updated", "reopen", "close"):
         data = {"removedLabelIds": current} if current else {}
@@ -333,10 +362,24 @@ def handle(gh, lt, item, cfg, found):
         if status:
             data["stateId"] = cfg[status]
         linear(lt, ISSUE_UPDATE, {"id": issue_id, "input": data})
+        if text := telegram_line(action, status, item, facts, issue, found["issue"]["identifier"]):
+            send(text)
     # Linear updates an attachment with the same URL, so the stored head follows the pull request.
     if issue is not None and facts["head"] and facts["head"] != issue["head"]:
         attach(lt, issue_id, url, facts)
     print(f"{url} {action or 'none'} {status or stage or ''}".rstrip(), flush=True)
+
+
+def report_transfer(lt, url, found):
+    """Send one line for a transferred item, and mark its attachment so that later runs stay silent."""
+    metadata = found["metadata"] or {}
+    if metadata.get("transferred"):
+        return
+    owner, repo, _, number = url.split("/")[3:7]
+    # Linear replaces the metadata of an attachment with the same URL, so the stored head is kept.
+    data = {"issueId": found["issue"]["id"], "url": url, "title": f"{owner}/{repo}#{number}", "metadata": {**metadata, "transferred": True}}
+    linear(lt, ATTACHMENT_CREATE, {"input": data})
+    send(f"🚚 {url} ({found['issue']['identifier']}): transferred, fix by hand")
 
 
 def repo_visible(gh, owner, repo):
@@ -363,9 +406,14 @@ def run():
             # A deleted item closes as Canceled. A transferred item would otherwise fail every run.
             # GitHub also answers 404 when the account loses access, so the repository must still answer.
             if isinstance(error, HttpError) and error.status in (404, 410) and repo_visible(gh, owner, repo):
-                tracked.append(({"html_url": url, "number": int(number), "state": "closed"}, issues[url]))
+                tracked.append(({"html_url": url, "number": int(number), "state": "closed", "deleted": True}, issues[url]))
             elif isinstance(error, HttpError) and error.status in (301, 302, 307, 308):
                 print(f"{url} skip {error}", flush=True)
+                try:
+                    report_transfer(lt, url, issues[url])
+                except Exception as report_error:  # noqa: BLE001 - one item never stops the run.
+                    print(f"{url} error {type(report_error).__name__}: {report_error}", flush=True)
+                    failed.append(url)
             else:
                 print(f"{url} error {type(error).__name__}: {error}", flush=True)
                 failed.append(url)
