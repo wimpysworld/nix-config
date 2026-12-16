@@ -28,12 +28,16 @@ from common import (
 )
 
 NAME = "merge-companion"
+# Martin and the sith agents that act for him. Their pull requests merge once
+# the code reviewer has reviewed the head and every rule below holds.
+AUTHORS = ("flexiondotorg", "sith-skrye", "sith-traya", "sith-zannah")
+REVIEWER = "cubic-dev-ai"
 USERS = " ".join(f"user:{owner}" for owner in OWNERS)
+# The author searches also find the freshener and the release bumps.
 SEARCH_CLASSES = (
     f"author:app/dependabot {USERS}",
     f"author:app/github-actions {USERS}",
-    "repo:wimpysworld/nix-config label:automated label:dependencies author:flexiondotorg",
-    *(f"author:{login} head:release/ {USERS}" for login in COMPANION_ACCOUNTS),
+    *(f"author:{login} {USERS}" for login in AUTHORS),
 )
 # Merges per run. One per repository lets the others update before their
 # turn, and the total bounds the damage that a gate defect can do in one run.
@@ -150,6 +154,8 @@ def classify(pr, owner, repo):
         return "freshener"
     if is_release_bump(pr):
         return "release"
+    if pr["author"] in AUTHORS:
+        return "author"
     return None
 
 
@@ -210,10 +216,12 @@ def decide(pr, runs, base_checks, viewer):
         return "hold", "changed file list is incomplete"
 
     # Ported from gh-bot-merge: a person or review bot has asked for something.
+    # An author's pull request is still being worked on, so it waits without a notice.
+    asked = "wait" if pr_class == "author" else "skip-notice"
     if pr["unresolvedThreads"] or pr["threadsTruncated"]:
-        return "skip-notice", "unresolved review thread"
+        return asked, "unresolved review thread"
     if pr["reviewDecision"] == "CHANGES_REQUESTED" or any(r["state"] == "CHANGES_REQUESTED" for r in pr["latestReviews"]):
-        return "skip-notice", "changes requested"
+        return asked, "changes requested"
 
     conflicting = pr["mergeable"] == "CONFLICTING"
     if pr_class == "dependabot" and conflicting:
@@ -246,7 +254,7 @@ def decide(pr, runs, base_checks, viewer):
         return "wait", "more than 100 checks"
     if any(check_pending(c) for c in rollup):
         return "wait", "checks pending"
-    if not rollup and (pr_runs or pr_class in ("freshener", "release")):
+    if not rollup and (pr_runs or pr_class in ("freshener", "release", "author")):
         return "wait", "checks have not registered"
 
     failing = failing_names(rollup)
@@ -260,9 +268,16 @@ def decide(pr, runs, base_checks, viewer):
         )
         if rerun:
             return "rerun", rerun
-        new_failures = failing - failing_names(base_checks)
+        # An author's pull request needs every check green, even one that also fails on the base.
+        new_failures = failing if pr_class == "author" else failing - failing_names(base_checks)
         if new_failures:
             return "skip-notice", "failing: " + ", ".join(" / ".join(filter(None, key[1:])) for key in sorted(new_failures))
+
+    # The review and its findings arrive together, so a review of the head means that no finding is still to come.
+    if pr_class == "author" and not any(
+        r["author"] == REVIEWER and r["commit"] == pr["headRefOid"] for r in pr["latestReviews"]
+    ):
+        return "wait", f"{REVIEWER} has not reviewed the head"
 
     # Regenerating a bump runs the project's recipe, so it comes last.
     if pr_class == "release" and pr["bumpMatches"] is None:

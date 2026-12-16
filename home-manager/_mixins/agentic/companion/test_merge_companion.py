@@ -121,8 +121,25 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(bump(), "verify-bump")
         self.assertEqual(bump(bumpMatches=False), "skip-notice")
         self.assertEqual(bump(bumpMatches=True), "merge")
-        self.assertEqual(bump(author="flexiondotorg", bumpMatches=True), "hold")
-        self.assertEqual(bump(headRefName="release/next", bumpMatches=True), "hold")
+        self.assertEqual(bump(author="someone-else", bumpMatches=True), "hold")
+        # Any other branch from a companion account takes the author route and waits for a review.
+        self.assertEqual(bump(headRefName="release/next", bumpMatches=True), "wait")
+
+
+    def test_author_class_merges_only_after_a_review_of_the_head(self):
+        def mine(**changes):
+            own = pr([check("build", "SUCCESS")])
+            own.update(author="flexiondotorg", headRefName="feat/x", labels=[])
+            own["latestReviews"] = [{"author": "cubic-dev-ai", "state": "COMMENTED", "commit": HEAD}]
+            own.update(changes)
+            return decide(own, [run()], [check("build", "FAILURE")], VIEWER)
+
+        self.assertEqual(mine(), ("merge", {"approve": True}))
+        self.assertEqual(mine(latestReviews=[{"author": "cubic-dev-ai", "state": "COMMENTED", "commit": "b" * 40}])[0], "wait")
+        failing = mine(statusCheckRollup=[check("build", "FAILURE")])
+        self.assertEqual(failing[0], "skip-notice")
+        self.assertEqual(mine(author=VIEWER), ("merge", {"approve": False}))
+        self.assertEqual(mine(author="someone-else")[0], "hold")
 
 
 class HealthTest(unittest.TestCase):
