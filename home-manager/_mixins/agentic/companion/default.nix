@@ -70,7 +70,8 @@ let
   # CI. Each host reviews five minutes before it merges, so it merges what it
   # just approved. A release is rare and waits six hours after a fix, so each
   # host checks once an hour, five minutes after one of its merge runs. The
-  # Linear companion runs at minutes that no other companion uses.
+  # Linear and contribution companions run at minutes that no other companion
+  # uses, and each contribution run starts five minutes after a Linear run.
   minutes =
     {
       skrye = {
@@ -87,6 +88,10 @@ let
           8
           38
         ];
+        contribution = [
+          13
+          43
+        ];
       };
       zannah = {
         review = [
@@ -102,6 +107,10 @@ let
           18
           48
         ];
+        contribution = [
+          23
+          53
+        ];
       };
       traya = {
         review = [
@@ -116,6 +125,10 @@ let
         linear = [
           28
           58
+        ];
+        contribution = [
+          3
+          33
         ];
       };
     }
@@ -145,6 +158,18 @@ let
       minutes = minutes.linear;
       every = "every 30 minutes";
       # The same token cache as Moltis, so the two share one Linear app token.
+      environment = {
+        COMPANION_LINEAR_CLIENT_ID_FILE = secrets.companion-linear-client-id.path;
+        COMPANION_LINEAR_CLIENT_SECRET_FILE = secrets.companion-linear-client-secret.path;
+        COMPANION_LINEAR_TOKEN_CACHE = "${config.xdg.stateHome}/moltis/linear-${host.name}";
+        PYTHONPATH = "${../moltis/linear-token}";
+      };
+    };
+    contribution-companion = {
+      description = "Assess new and updated community items in Linear";
+      package = mkCompanion "contribution-companion" "contribution_companion.py";
+      minutes = minutes.contribution;
+      every = "every 30 minutes";
       environment = {
         COMPANION_LINEAR_CLIENT_ID_FILE = secrets.companion-linear-client-id.path;
         COMPANION_LINEAR_CLIENT_SECRET_FILE = secrets.companion-linear-client-secret.path;

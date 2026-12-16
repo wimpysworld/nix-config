@@ -239,6 +239,10 @@
             PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/companion}/test_linear_companion.py
             touch "$out"
           '';
+          contribution-companion = pkgs.runCommand "contribution-companion" { } ''
+            PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/companion}/test_contribution_companion.py
+            touch "$out"
+          '';
           release-companion = pkgs.runCommand "release-companion" { } ''
             PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/companion}/test_release_companion.py
             touch "$out"
