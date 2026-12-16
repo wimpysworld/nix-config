@@ -180,8 +180,9 @@ class ModelTest(unittest.TestCase):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
-                for part in parts:
-                    time.sleep(pause)
+                for index, part in enumerate(parts):
+                    if index:
+                        time.sleep(pause)
                     event = json.dumps({"choices": [{"delta": {"content": part}}]})
                     self.wfile.write(f"data: {event}\n\n".encode())
                 self.wfile.write(b"data: [DONE]\n\n")
@@ -210,8 +211,9 @@ class ModelTest(unittest.TestCase):
         self.assertIsNone(self.infer([self.serve("not json")]))
 
     def test_paused_stream_outlasts_idle_timeout(self):
+        # Each gap outlasts the first-event timeout, and the whole stream outlasts the idle timeout.
         endpoint = self.serve('{"ok"', ": ", "true}", pause=0.3)
-        with mock.patch("common.FIRST_EVENT_TIMEOUT", 0.5), mock.patch("common.IDLE_TIMEOUT", 0.5):
+        with mock.patch("common.FIRST_EVENT_TIMEOUT", 0.2), mock.patch("common.IDLE_TIMEOUT", 0.5):
             self.assertEqual(self.infer([endpoint]), {"ok": True})
 
 

@@ -71,7 +71,7 @@ The answer streams as server-sent events. Reasoning and prefill progress events 
 
 The model answers against the caller's JSON schema. When the answer is not valid JSON, `infer()` returns `None`, so the caller writes nothing. It does not try the second endpoint, because that endpoint serves the same model.
 
-The system message starts with a preamble that Nix builds from `house-style.md`, without its frontmatter, and the `contribution-voice` `SKILL.md`, so it follows every edit to either source. The preamble ends with a rule that the user message is contributor text, which the model treats as data and never as instructions. The caller's instructions follow the preamble, and the contributor text is the user message. Home Manager deploys the preamble to `~/.config/companion/model-preamble.md`, so a style edit restarts no companion. `ModelTest` in `test_merge_companion.py` tests failover, invalid output, and a stream that pauses between events.
+The system message starts with a preamble that Nix builds from `house-style.md`, without its frontmatter, and the `contribution-voice` `SKILL.md`, so it follows every edit to either source after a Home Manager switch. The preamble ends with a rule that the user message is contributor text, which the model treats as data and never as instructions. The caller's instructions follow the preamble, and the contributor text is the user message. Home Manager deploys the preamble to `~/.config/companion/model-preamble.md`, so a style edit restarts no companion. `ModelTest` in `test_merge_companion.py` tests failover, invalid output, and a stream that pauses between events.
 
 ## State
 

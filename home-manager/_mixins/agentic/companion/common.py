@@ -142,11 +142,12 @@ def infer(instructions, data, schema, effort="low"):
             response = connection.getresponse()
             if response.status != 200:
                 raise HttpError(response.status, endpoint)
-            # Each server-sent event, including reasoning and progress, resets the idle timeout.
+            # Each data event, including reasoning and progress, resets the idle timeout.
+            # A keepalive comment does not, so a queued request still fails over.
             for line in response:
-                sock.settimeout(IDLE_TIMEOUT)
                 if not line.startswith(b"data: "):
                     continue
+                sock.settimeout(IDLE_TIMEOUT)
                 payload = line[6:].strip()
                 if payload == b"[DONE]":
                     break
