@@ -1,7 +1,7 @@
 # Run by checks.<system>.review-companion.
 # Guards the inbox rules: clear what is finished, keep open review requests and trusted
-# mentions, report only mentions from untrusted accounts, and accept only Martin's
-# invitations to his own repositories.
+# mentions, report only mentions from untrusted accounts, react to them on the right
+# endpoint, and accept only Martin's invitations to his own repositories.
 import sys
 import unittest
 from pathlib import Path
@@ -32,10 +32,16 @@ class InboxTest(unittest.TestCase):
         self.assertIsNotNone(inbox_done(thread(kind="CheckSuite"), None, VIEWER))
 
     def test_reports_only_mentions_from_untrusted_accounts(self):
-        def comment(login, body=f"Thanks @{VIEWER}"):
-            return {"html_url": "comment", "user": {"login": login}, "body": body}
+        def comment(login, body=f"Thanks @{VIEWER}", url="https://api.github.com/repos/o/r/issues/comments/9"):
+            return {"html_url": "comment", "url": url, "user": {"login": login}, "body": body}
 
-        self.assertEqual(untrusted_mention(thread(), comment("someone"), VIEWER), ("comment", "someone"))
+        self.assertEqual(
+            untrusted_mention(thread(), comment("someone"), VIEWER),
+            ("comment", "someone", "https://api.github.com/repos/o/r/issues/comments/9/reactions"),
+        )
+        # A pull request description takes the reaction through its issue.
+        pr = comment("someone", url="https://api.github.com/repos/o/r/pulls/7")
+        self.assertEqual(untrusted_mention(thread(), pr, VIEWER)[2], "https://api.github.com/repos/o/r/issues/7/reactions")
         self.assertIsNone(untrusted_mention(thread(), comment("flexiondotorg"), VIEWER))
         self.assertIsNone(untrusted_mention(thread(), comment("sith-zannah"), VIEWER))
         # A latest comment without the mention leaves the author of the mention unknown, so it stays.

@@ -32,7 +32,7 @@ A version bump from the release companion passes only when the project's `just r
 
 Each review run first accepts the account's repository invitations that Martin sent for a repository whose owner is in `OWNERS`. Both conditions stop anyone adding the agents to a third-party repository. It declines every other invitation, so each one reports once.
 
-Each review run clears its own account's inbox. It marks a thread done when its pull request or issue is closed, merged or gone, when the thread is about anything else, such as a CI run, or when nothing on an open item asks the account to act. A thread asks when it is a mention, an assignment, or a review request that the account has not answered. A mention by any account outside `AUTHORS` sends one 👋🏻 line that links to the mentioning comment, and the thread is then marked done, so the companions ignore it. When the latest comment does not hold the mention, its author is unknown, so the thread stays for a person. Bots count as outside `AUTHORS`, because cubic quotes pull request text and Dependabot carries upstream release notes. Mentions by `AUTHORS` and open review requests stay, for a future handler. GitHub brings a done thread back when new activity arrives, so a new mention reports again.
+Each review run clears its own account's inbox. It marks a thread done when its pull request or issue is closed, merged or gone, when the thread is about anything else, such as a CI run, or when nothing on an open item asks the account to act. A thread asks when it is a mention, an assignment, or a review request that the account has not answered. A mention by any account outside `AUTHORS` gets a 👀 reaction from the mentioned account, so the contributor sees that it was read. The reaction goes on the mentioning comment, or on the issue or pull request when the mention is in its description. The companion then sends one 👋🏻 line that links to the mentioning comment, and marks the thread done, so the companions ignore it. A failed reaction still sends the line and fails the run, so 👇🏻 reports it. When the latest comment does not hold the mention, its author is unknown, so the thread stays for a person. Bots count as outside `AUTHORS`, because cubic quotes pull request text and Dependabot carries upstream release notes. Mentions by `AUTHORS` and open review requests stay, for a future handler. GitHub brings a done thread back when new activity arrives, so a new mention reports again.
 
 ## Release companion
 
@@ -114,7 +114,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 🤲🏻 | Security release issue or version bump pull request opened |
 | 🤞🏻 | Rebase, branch update, rerun, or approval of held runs requested, or held CI runs approved on a community pull request (`CI approved`) |
 | ✋🏻 | Item held for you, including a merge that a repository rule refuses |
-| 👋🏻 | Mention by an account outside `AUTHORS`, ignored |
+| 👋🏻 | Mention by an account outside `AUTHORS`, ignored, with `👀 added` when the reaction succeeded |
 | 🫶🏻 | Repository invitation accepted |
 | 🖕🏻 | Repository invitation declined |
 | ✨ | Community item tracked in Linear as `new` |
