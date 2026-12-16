@@ -79,18 +79,23 @@ class Tombstone(unittest.TestCase):
         self.assertIn(NOTICE, warned[1])
         closed = verdict(**{**pr, "timeline": [push(60), notice(15)]})
         self.assertEqual(closed[0], "close")
-        stays_open = [
+        silent = [
             {"waiting_at": at(10)},
             {"blocked": []},
             {"stage": "decide"},
             {"timeline": [push(60), notice(10)]},
+        ]
+        for change in silent:
+            with self.subTest(change=change):
+                self.assertIsNone(verdict(**{**pr, **change}))
+        # A notice followed by author activity, or from before `waiting`, leads to a fresh notice.
+        renotice = [
             {"timeline": [push(60), notice(20), comment(AUTHOR, 15)]},
             {"timeline": [push(60), notice(30)]},
         ]
-        for change in stays_open:
+        for change in renotice:
             with self.subTest(change=change):
-                result = verdict(**{**pr, **change})
-                self.assertNotEqual(result and result[0], "close")
+                self.assertEqual(verdict(**{**pr, **change})[0], "notice")
 
     def test_draft_closes_after_its_own_period(self):
         draft = {
