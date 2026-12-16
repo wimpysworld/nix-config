@@ -61,7 +61,7 @@ Every open Community Contributions issue carries one label from the `Stage` grou
 
 A command on the wrong item type, `merge` on an issue or `implement` on a pull request, returns the item to `decide` with one ✋🏻 line.
 
-The stage sets the Linear status, so Todo holds only the items that wait for you. A status changed by hand goes back to the status of the stage on the next run, with no Telegram line. Closed issues keep Done or Canceled.
+For an open issue with a stage, the stage sets the Linear status, so Todo holds only the items that wait for you. A status changed by hand goes back to the status of the stage on the next run, with no Telegram line. Closed or stage-less issues keep their existing status.
 
 ## Linear companion
 
