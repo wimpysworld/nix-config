@@ -51,15 +51,17 @@ The recipe gets no token and an empty Git configuration, so it cannot push. It r
 
 Every open Community Contributions issue carries one label from the `Stage` group, and each stage names whose turn it is. You act only on items in `decide`, by setting a command.
 
-| Stage | Whose turn | What happens next |
-| --- | --- | --- |
-| `assess` | Contribution companion | It moves the item to `decide` or `waiting`. Set it yourself to ask for a re-assessment |
-| `decide` | You | You set a command, or cancel the Linear issue |
-| `waiting` | The author | A reply or new commits move the item to `assess`, or the tombstone companion closes it |
-| `merge` | Merge companion, pull requests only | It merges at the assessed head. New commits move the item to `assess` |
-| `implement` | Nobody yet, issues only | It stays parked until a companion can implement it |
+| Stage | Status | Whose turn | What happens next |
+| --- | --- | --- | --- |
+| `assess` | Backlog | Contribution companion | It moves the item to `decide` or `waiting`. Set it yourself to ask for a re-assessment |
+| `decide` | Todo | You | You set a command, or cancel the Linear issue |
+| `waiting` | In Progress | The author | A reply or new commits move the item to `assess`, or the tombstone companion closes it |
+| `merge` | In Review | Merge companion, pull requests only | It merges at the assessed head. New commits move the item to `assess` |
+| `implement` | In Progress | Nobody yet, issues only | It stays parked until a companion can implement it |
 
 A command on the wrong item type, `merge` on an issue or `implement` on a pull request, returns the item to `decide` with one ✋🏻 line.
+
+The stage sets the Linear status, so Todo holds only the items that wait for you. A status changed by hand goes back to the status of the stage on the next run, with no Telegram line. Closed issues keep Done or Canceled.
 
 ## Linear companion
 
@@ -74,7 +76,7 @@ Each run compares every open issue and pull request of the owners in `OWNERS` wi
 
 Every transition line goes out, however old the GitHub item, so catch-up on a backlog shows on Telegram. A line about a Linear issue links to it as `https://linear.app/wimpress/issue/<key>`, which Linear opens without the title slug. A head record, new commits on an item in `assess`, and a stage removal from an issue that is already Done or Canceled send no line.
 
-The companion never sets `waiting`, `merge`, or `implement`, sets `decide` only for a command on the wrong item type, changes a status only to create, close, or reopen, and it posts no comments. It stores the pull request head in the attachment metadata. A migrated issue without a stored head records the head and keeps its stage. Each host acts as its own Linear app and reads the token from the Moltis cache in `~/.local/state/moltis/linear-<host>/`, so the two programs share one token. When a repository has no label in the `Repository` group, the companion creates one with the repository's GitHub name, sends one 🏷️ line, and tracks the item in the same run. Only this call uses the label key, `moltis/label_api_key` in `secrets/linear.yaml`, which can create labels and nothing else, and only the Linear companion gets it. When the label cannot be created, the item waits, and every run fails with the missing label names. The failure streak sends one 👇🏻 line. An item that waits for a label does not count towards the cap. Two repositories with the same name under different owners share one label.
+The companion never sets `waiting`, `merge`, or `implement`, sets `decide` only for a command on the wrong item type, and it posts no comments. It stores the pull request head in the attachment metadata. A migrated issue without a stored head records the head and keeps its stage. Each host acts as its own Linear app and reads the token from the Moltis cache in `~/.local/state/moltis/linear-<host>/`, so the two programs share one token. When a repository has no label in the `Repository` group, the companion creates one with the repository's GitHub name, sends one 🏷️ line, and tracks the item in the same run. Only this call uses the label key, `moltis/label_api_key` in `secrets/linear.yaml`, which can create labels and nothing else, and only the Linear companion gets it. When the label cannot be created, the item waits, and every run fails with the missing label names. The failure streak sends one 👇🏻 line. An item that waits for a label does not count towards the cap. Two repositories with the same name under different owners share one label.
 
 ## Contribution companion
 

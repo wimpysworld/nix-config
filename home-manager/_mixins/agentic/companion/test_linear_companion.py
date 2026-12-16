@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from linear_companion import TEAM_ID, add_labels, create_oldest, decide, plan  # noqa: E402
+from linear_companion import STAGE_STATUS, TEAM_ID, add_labels, create_oldest, decide, plan  # noqa: E402
 
 EARLIER = datetime(2026, 12, 1, tzinfo=timezone.utc)
 LATER = datetime(2026, 12, 2, tzinfo=timezone.utc)
@@ -31,37 +31,43 @@ def item(state="open", is_pr=False, merged=False, state_reason=None, head=None, 
     }
 
 
-def issue(stage: str | None = "assess", state_type="backlog", head=None, waiting_at=None, closed_at=None):
-    return {"stage": stage, "state_type": state_type, "head": head, "waiting_at": waiting_at, "closed_at": closed_at}
+def issue(stage: str | None = "assess", state_type="backlog", head=None, waiting_at=None, closed_at=None, status=None):
+    status = status or STAGE_STATUS.get(stage)
+    return {"stage": stage, "state_type": state_type, "status": status, "head": head, "waiting_at": waiting_at, "closed_at": closed_at}
 
 
 class StageTest(unittest.TestCase):
     def test_contributor_action_moves_to_assess_and_never_to_a_command(self):
-        assess = ("to-assess", "assess", None)
+        assess = ("to-assess", "assess", "Backlog")
         self.assertEqual(decide(item(author_comment_at=LATER), issue(stage="waiting", waiting_at=EARLIER)), assess)
         self.assertIsNone(decide(item(author_comment_at=EARLIER), issue(stage="waiting", waiting_at=LATER)))
         for stage in ("waiting", "decide", "merge"):
             self.assertEqual(decide(item(is_pr=True, head="b"), issue(stage=stage, head="a")), assess)
         for state_type in ("completed", "canceled"):
             closed = issue(stage=None, state_type=state_type, closed_at=EARLIER)
-            self.assertEqual(decide(item(reopened_at=LATER), closed), ("reopen", "assess", "backlog"))
+            self.assertEqual(decide(item(reopened_at=LATER), closed), ("reopen", "assess", "Backlog"))
             # Martin closed the Linear issue after the last reopening, so it stays closed.
             self.assertIsNone(decide(item(reopened_at=EARLIER), issue(stage=None, state_type=state_type, closed_at=LATER)))
         stages = (None, "assess", "waiting", "decide", "merge", "implement")
         times = (None, EARLIER, LATER)
-        for stage, state_type, state, is_pr, reply, head, reopened in itertools.product(
-            stages, ("backlog", "completed", "canceled"), ("open", "closed"), (False, True), times, (None, "a", "b"), times
+        statuses = (None, "Backlog", "Todo", "In Progress", "In Review")
+        for stage, state_type, state, is_pr, reply, head, reopened, status in itertools.product(
+            stages, ("backlog", "completed", "canceled"), ("open", "closed"), (False, True), times, (None, "a", "b"), times, statuses
         ):
-            linear_issue = issue(stage, state_type, head="a", waiting_at=EARLIER, closed_at=EARLIER)
+            linear_issue = issue(stage, state_type, head="a", waiting_at=EARLIER, closed_at=EARLIER, status=status)
             result = decide(item(state, is_pr, head=head, author_comment_at=reply, reopened_at=reopened), linear_issue)
             if result is not None:
                 self.assertNotIn(result[1], ("merge", "implement"))
                 # Only a command on the wrong item type goes back to decide.
                 wrong_type = (stage, is_pr) in (("merge", False), ("implement", True))
                 self.assertEqual(result[1] == "decide", wrong_type and state == "open" and state_type == "backlog")
+            if stage and state == "open" and state_type == "backlog":
+                # Whatever happens, an open issue ends in the status of its stage, so a status set by hand goes back.
+                action, new_stage, new_status = result or (None, None, None)
+                self.assertEqual(new_status or linear_issue["status"], STAGE_STATUS[new_stage or stage])
 
     def test_command_on_the_wrong_item_type_returns_to_decide(self):
-        back = ("to-decide", "decide", None)
+        back = ("to-decide", "decide", "Todo")
         self.assertEqual(decide(item(is_pr=False), issue(stage="merge")), back)
         self.assertEqual(decide(item(is_pr=True, head="a"), issue(stage="implement", head="a")), back)
         self.assertIsNone(decide(item(is_pr=True, head="a"), issue(stage="merge", head="a")))
