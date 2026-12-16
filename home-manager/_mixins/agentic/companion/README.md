@@ -114,7 +114,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 👍🏻 | Pull request approved for the merge companion |
 | 🏁 | Pull request merged, or release tag pushed |
 | 🤲🏻 | Security release issue or version bump pull request opened |
-| 🤞🏻 | Rebase, recreate, branch update, rerun, or approval of held runs requested, or held CI runs approved on a community pull request (`CI approved`) |
+| 🤞🏻 | Action taken to move a pull request on, named at the end of the line: `rebase requested`, `recreate requested`, `branch updated`, `held runs approved`, or `CI approved` on a community pull request. A rerun of failed jobs links the workflow run instead of the pull request, as `<run url> - <workflow> rerun for <title>`, one line per run |
 | ✋🏻 | Item held for you, including a merge that a repository rule refuses |
 | 👋🏻 | Mention by an account outside `AUTHORS`, ignored, with `👀 added` when the reaction succeeded |
 | 🫶🏻 | Repository invitation accepted |

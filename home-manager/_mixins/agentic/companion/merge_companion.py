@@ -515,16 +515,14 @@ def merge(gh, pr, notified):
     return "merged"
 
 
-def rerun(gh, path, pr, run_ids):
-    """Rerun the failed jobs of each run."""
-    done = 0
-    try:
-        for run_id in run_ids:
-            gh.request("POST", f"{path}/actions/runs/{run_id}/rerun-failed-jobs")
-            done += 1
-    finally:
-        if done:
-            send(f"🤞🏻 {pr['url']} - {pr['title']}")
+def rerun(gh, path, pr, run_ids, runs):
+    """Rerun the failed jobs of each run, and report each run by its own URL."""
+    by_id = {r["id"]: r for r in runs}
+    for run_id in run_ids:
+        gh.request("POST", f"{path}/actions/runs/{run_id}/rerun-failed-jobs")
+        run = by_id.get(run_id, {})
+        url = run.get("html_url") or f"{pr['url'].split('/pull/')[0]}/actions/runs/{run_id}"
+        send(f"🤞🏻 {url} - {run.get('name') or 'workflow'} rerun for {pr['title']}")
 
 
 def candidates(gh):
@@ -570,13 +568,13 @@ def handle(gh, viewer, author, owner, repo, number, notified, may_merge):
     note = ""
     line = f"{pr['url']} - {pr['title']}"
     if action == "rerun":
-        rerun(gh, path, pr, detail)
+        rerun(gh, path, pr, detail, runs)
     elif action in ("rebase", "recreate"):
         gh.request("POST", f"{path}/issues/{number}/comments", {"body": f"@dependabot {action}"})
-        send(f"🤞🏻 {line}")
+        send(f"🤞🏻 {line}: {action} requested")
     elif action == "update-branch":
         gh.request("PUT", f"{path}/pulls/{number}/update-branch", {"expected_head_sha": pr["headRefOid"]}, accept=(202,))
-        send(f"🤞🏻 {line}")
+        send(f"🤞🏻 {line}: branch updated")
     elif action == "approve-runs":
         try:
             held = verify_vendor_hash(gh, pr, runs)
@@ -586,7 +584,7 @@ def handle(gh, viewer, author, owner, repo, number, notified, may_merge):
         else:
             for run_id in held:
                 gh.request("POST", f"{path}/actions/runs/{run_id}/approve")
-            send(f"🤞🏻 {line}")
+            send(f"🤞🏻 {line}: held runs approved")
     elif action == "skip-notice":
         notified.once(pr["headRefOid"], f"✋🏻 {line}")
     elif action == "approve":
