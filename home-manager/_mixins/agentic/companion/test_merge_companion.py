@@ -50,6 +50,8 @@ def pr(rollup):
         "statusCheckRollup": rollup,
         "rollupTruncated": False,
         "rebaseRequested": False,
+        "extraCommits": 0,
+        "foreignAuthor": "",
         "bumpMatches": None,
     }
 
@@ -123,6 +125,21 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(decide(behind, [run()], [], VIEWER)[0], "update-branch")
         behind.update(author="app/github-actions", headRefName="update_flake_lock_action", rebaseRequested=False)
         self.assertEqual(decide(behind, [run()], [], VIEWER)[0], "update-branch")
+
+    def test_dependabot_request_never_repeats_or_discards_a_foreign_commit(self):
+        rows = (
+            ({"mergeStateStatus": "BEHIND"}, "rebase"),
+            ({"mergeStateStatus": "BEHIND", "rebaseRequested": True}, "update-branch"),
+            ({"mergeStateStatus": "BEHIND", "extraCommits": 1}, "update-branch"),
+            ({"mergeable": "CONFLICTING"}, "rebase"),
+            ({"mergeable": "CONFLICTING", "extraCommits": 1}, "recreate"),
+            ({"mergeable": "CONFLICTING", "extraCommits": 2, "foreignAuthor": "someone"}, "hold"),
+            ({"mergeable": "CONFLICTING", "extraCommits": 1, "rebaseRequested": True}, "hold"),
+        )
+        for changes, action in rows:
+            dependabot = pr([check("build", "SUCCESS")])
+            dependabot.update(changes)
+            self.assertEqual(decide(dependabot, [run()], [], VIEWER)[0], action, changes)
 
 
     def test_release_class_merges_only_a_regenerated_bump(self):

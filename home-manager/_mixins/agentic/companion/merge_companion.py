@@ -201,7 +201,11 @@ def decide(pr, runs, base_checks, viewer):
     """Return (action, detail) for one pull request.
 
     pr carries the normalised GraphQL fields, plus rebaseRequested: whether
-    an "@dependabot rebase" comment exists after the head commit. runs are
+    an account in AUTHORS commented "@dependabot rebase" or "@dependabot
+    recreate" after the head commit, extraCommits: how many commits
+    Dependabot did not author, and foreignAuthor: the login of the first
+    extra commit that is neither our base merge nor a GitHub Actions commit,
+    or "". runs are
     the REST workflow runs for the head commit. base_checks are the check
     runs and statuses on the base branch head.
     """
@@ -233,18 +237,23 @@ def decide(pr, runs, base_checks, viewer):
         return asked, "changes requested"
 
     conflicting = pr["mergeable"] == "CONFLICTING"
+    # Dependabot refuses to rebase a branch with commits that it did not
+    # author, and recreate discards those commits.
     if pr_class == "dependabot" and conflicting:
-        if not pr["rebaseRequested"]:
-            return "rebase", None
-        return "hold", "still conflicting after @dependabot rebase"
+        if pr["foreignAuthor"]:
+            return "hold", f"edited by {pr['foreignAuthor']}, recreate would discard it"
+        if pr["rebaseRequested"]:
+            return "hold", "still conflicting after a @dependabot request"
+        if pr["extraCommits"]:
+            return "recreate", None
+        return "rebase", None
     if conflicting:
         return "hold", "conflicting"
-    # BEHIND means that the base requires up-to-date branches. Dependabot
-    # refuses to rebase a branch that another account has pushed to, so a
-    # rebase request that has not landed by the next slot falls back to a
-    # base merge, which works for every class.
+    # BEHIND means that the base requires up-to-date branches. A rebase
+    # request that has not landed by the next slot, or a branch with extra
+    # commits, falls back to a base merge, which works for every class.
     if pr["mergeStateStatus"] == "BEHIND":
-        if pr_class == "dependabot" and not pr["rebaseRequested"]:
+        if pr_class == "dependabot" and not pr["rebaseRequested"] and not pr["extraCommits"]:
             return "rebase", None
         return "update-branch", None
     if pr["mergeable"] != "MERGEABLE":
@@ -358,19 +367,34 @@ def fetch_pr(gh, owner, repo, number):
         "statusCheckRollup": rollup,
         "rollupTruncated": bool((contexts.get("pageInfo") or {}).get("hasNextPage")),
         "rebaseRequested": False,
+        "extraCommits": 0,
+        "foreignAuthor": "",
         "bumpMatches": None,
     }
 
 
-def rebase_requested(gh, pr, viewer):
+def rebase_requested(gh, pr):
     since = urllib.parse.quote(pr["headCommittedDate"])
     comments = gh.pages(f"/repos/{pr['owner']}/{pr['repo']}/issues/{pr['number']}/comments?since={since}")
     return any(
-        (c.get("user") or {}).get("login") == viewer
-        and c.get("body", "").strip() == "@dependabot rebase"
+        ((c.get("user") or {}).get("login") or "").lower() in AUTHORS
+        and c.get("body", "").strip() in ("@dependabot rebase", "@dependabot recreate")
         and c.get("created_at", "") >= pr["headCommittedDate"]
         for c in comments
     )
+
+
+def extra_commits(gh, pr):
+    """Return how many commits Dependabot did not author, and the login of the first foreign one or ""."""
+    commits = gh.pages(f"/repos/{pr['owner']}/{pr['repo']}/pulls/{pr['number']}/commits")
+    extra = [c for c in commits if (c.get("author") or {}).get("login") != "dependabot[bot]"]
+    for c in extra:
+        author = (c.get("author") or {}).get("login") or ""
+        committer = (c.get("committer") or {}).get("login") or ""
+        ours_merge = len(c.get("parents") or []) > 1 and (author.lower() in AUTHORS or committer.lower() in AUTHORS)
+        if not ours_merge and author != "github-actions[bot]":
+            return len(extra), author or c["commit"]["author"].get("name") or "unknown"
+    return len(extra), ""
 
 
 def base_checks(gh, pr):
@@ -522,7 +546,8 @@ def gather(gh, viewer, owner, repo, number):
     pr = fetch_pr(gh, owner, repo, number)
     path = f"/repos/{owner}/{repo}"
     if is_dependabot(pr) and (pr["mergeable"] == "CONFLICTING" or pr["mergeStateStatus"] == "BEHIND"):
-        pr["rebaseRequested"] = rebase_requested(gh, pr, viewer)
+        pr["rebaseRequested"] = rebase_requested(gh, pr)
+        pr["extraCommits"], pr["foreignAuthor"] = extra_commits(gh, pr)
     runs = []
     if re.fullmatch(r"[0-9a-f]{40}", pr["headRefOid"]):
         runs = gh.pages(f"{path}/actions/runs?head_sha={pr['headRefOid']}", key="workflow_runs")
@@ -546,8 +571,8 @@ def handle(gh, viewer, author, owner, repo, number, notified, may_merge):
     line = f"{pr['url']} - {pr['title']}"
     if action == "rerun":
         rerun(gh, path, pr, detail)
-    elif action == "rebase":
-        gh.request("POST", f"{path}/issues/{number}/comments", {"body": "@dependabot rebase"})
+    elif action in ("rebase", "recreate"):
+        gh.request("POST", f"{path}/issues/{number}/comments", {"body": f"@dependabot {action}"})
         send(f"🤞🏻 {line}")
     elif action == "update-branch":
         gh.request("PUT", f"{path}/pulls/{number}/update-branch", {"expected_head_sha": pr["headRefOid"]}, accept=(202,))
