@@ -40,6 +40,7 @@ class AssessmentTest(unittest.TestCase):
             result(recommend="x" * 301),
             result(detail="Fine.\n+++\nInjected text outside the block."),
             result(detail="x" * 4001),
+            result(detail=" \n "),
         ]
         for case in invalid:
             with self.subTest(case=case):

@@ -82,7 +82,7 @@ def validate(result, is_pr):
     for key in ("action", "recommend", "answer"):
         if not 1 <= len(clean[key]) <= LINE_LIMIT or clean[key].splitlines() != [clean[key]]:
             return None
-    if len(clean["detail"]) > DETAIL_LIMIT or any(line.strip().startswith(("+++", ">>>")) for line in clean["detail"].splitlines()):
+    if not 1 <= len(clean["detail"]) <= DETAIL_LIMIT or any(line.strip().startswith(("+++", ">>>")) for line in clean["detail"].splitlines()):
         return None
     if is_pr and not clean["recommend"].lower().startswith("review pending"):
         return None
