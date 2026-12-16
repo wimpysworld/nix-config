@@ -1540,9 +1540,8 @@ in
         };
 
         heartbeat = {
-          # The internal heartbeat runs `HEARTBEAT.md`, which is the GitHub
-          # maintenance prompt: sweeps, Dependabot merges, and security alert
-          # fixes. It stays off on every host.
+          # The internal heartbeat runs `HEARTBEAT.md`, which has no scheduled
+          # tasks. It stays off on every host.
           enabled = false;
           every = "360m";
           model = githubUpdateModel;
