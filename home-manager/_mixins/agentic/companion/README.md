@@ -28,7 +28,7 @@ A version bump from the release companion passes only when the project's `just r
 
 ## Notifications
 
-Each review run clears its own account's inbox. It marks a thread done when its pull request or issue is closed, merged or gone, when the thread is about anything else, such as a CI run, or when the account has answered the review request. Mentions and review requests on open items stay, for a future handler. GitHub brings a done thread back when new activity arrives.
+Each review run clears its own account's inbox. It marks a thread done when its pull request or issue is closed, merged or gone, when the thread is about anything else, such as a CI run, or when the account has answered the review request. A mention by any account outside `AUTHORS` sends one 👋🏻 line that links to the mentioning comment, and the thread is then marked done, so the companions ignore it. When the latest comment does not hold the mention, the line links to the pull request or issue and names its author instead. Bots count as outside `AUTHORS`, because cubic quotes pull request text and Dependabot carries upstream release notes. Mentions by `AUTHORS` and open review requests stay, for a future handler. GitHub brings a done thread back when new activity arrives, so a new mention reports again.
 
 ## Release companion
 
@@ -54,6 +54,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 🤲🏻 | Security release issue or version bump pull request opened |
 | 🤞🏻 | Rebase, branch update, rerun, or approval of held runs requested |
 | ✋🏻 | Item held for you |
+| 👋🏻 | Mention by an account outside `AUTHORS`, ignored |
 | 👇🏻 | Companion run failing |
 | 👆🏻 | Companion run recovered |
 
