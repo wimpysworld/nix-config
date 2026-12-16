@@ -154,8 +154,11 @@ def run():
         except Exception as error:  # noqa: BLE001 - one pull request never stops the run.
             print(f"{url} error {type(error).__name__}: {error}", flush=True)
     # Answer invitations first, so that the inbox clean-up clears their notifications.
-    answer_invitations(gh)
-    clear_inbox(gh, viewer)
+    # The clean-up runs even when invitations fail, and the failure still reports.
+    try:
+        answer_invitations(gh)
+    finally:
+        clear_inbox(gh, viewer)
 
 
 def main():
