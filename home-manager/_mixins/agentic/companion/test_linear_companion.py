@@ -58,6 +58,9 @@ class StageTest(unittest.TestCase):
             result = decide(item(state, is_pr, head=head, author_comment_at=reply, reopened_at=reopened), linear_issue)
             if result is not None:
                 self.assertNotIn(result[1], ("merge", "implement"))
+                # The status correction never touches a closed issue or an issue with no stage.
+                if result[0] == "status":
+                    self.assertTrue(stage and state == "open" and state_type == "backlog")
                 # Only a command on the wrong item type goes back to decide.
                 wrong_type = (stage, is_pr) in (("merge", False), ("implement", True))
                 self.assertEqual(result[1] == "decide", wrong_type and state == "open" and state_type == "backlog")
