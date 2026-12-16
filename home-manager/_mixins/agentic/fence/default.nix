@@ -72,10 +72,13 @@ let
     devices = {
       mode = "minimal";
       # Hardware-accelerated OpenGL and Vulkan for games and GPU tools, plus
-      # KVM for hardware-accelerated virtual machines.
+      # KVM for hardware-accelerated virtual machines. Mesa llvmpipe, GStreamer,
+      # and the libcamera software ISP use udmabuf to share memfd buffers as
+      # dmabufs without a copy. The host grants it to the active seat user.
       allow = [
         "/dev/dri"
         "/dev/kvm"
+        "/dev/udmabuf"
       ]
       # AMD hosts can run ROCm even when they select Vulkan by default.
       ++ lib.optional (host.is.linux && host.gpu.hasAmd) "/dev/kfd"
