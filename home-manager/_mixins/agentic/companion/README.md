@@ -5,9 +5,14 @@ The companions are two small Python programs that run as systemd user services f
 | Companion | What it does | When it runs |
 | --- | --- | --- |
 | `merge-companion` | Merges automated update pull requests and the release companion's version bumps once CI allows it | Every 30 minutes |
-| `release-companion` | Releases merged security fixes in the Haberdasher sources | Every hour |
+| `release-companion` | Releases merged security fixes in the Haberdasher sources | Every 30 minutes |
 
-The hosts take turns: Skrye runs at :00 and :30 for merges and at :05 for releases, Zannah at :15 and :45 for merges and at :35 for releases. One host acts while the other waits for CI.
+The hosts take turns, so one acts while the other waits for CI. Each release run starts five minutes after the same host's merge run.
+
+| Host | Merge companion | Release companion |
+| --- | --- | --- |
+| Skrye | :00, :30 | :05, :35 |
+| Zannah | :15, :45 | :20, :50 |
 
 ## Merge companion
 
