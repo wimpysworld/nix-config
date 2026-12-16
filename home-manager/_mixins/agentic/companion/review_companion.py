@@ -5,13 +5,18 @@ companion acts only on its approve and verify-bump steps, and leaves every
 other step to the merge companion, which merges once the head is approved.
 """
 
+import re
 import sys
 
 from common import API, github, identity, run_with_health, send
-from merge_companion import approved_on_head, bump_matches, candidates, decide, gather
+from merge_companion import AUTHORS, approved_on_head, bump_matches, candidates, decide, gather
 
 NAME = "review-companion"
 INBOX_TYPES = ("PullRequest", "Issue")
+# The accounts whose mentions an agent may act on: the same accounts whose
+# pull requests merge. Bots are left out, because cubic quotes pull request
+# text and Dependabot carries upstream release notes, which anyone can write.
+TRUSTED = AUTHORS
 
 
 def inbox_done(thread, subject, viewer):
@@ -31,6 +36,38 @@ def inbox_done(thread, subject, viewer):
     if thread["reason"] == "review_requested" and viewer not in requested and not subject.get("requested_teams"):
         return "review request answered"
     return None
+
+
+def untrusted_mention(thread, subject, comment, viewer):
+    """Return (url, login) for a mention by an untrusted account, or None.
+
+    comment is the thread's latest comment, or None. When it does not mention
+    the viewer, the mention is in the subject or an earlier comment, so the
+    subject and its author stand in.
+    """
+    if thread["reason"] != "mention":
+        return None
+    source = subject
+    if comment and re.search(rf"@{re.escape(viewer)}(?![\w-])", comment.get("body") or "", re.IGNORECASE):
+        source = comment
+    login = (source.get("user") or {}).get("login") or ""
+    if login.lower() in TRUSTED:
+        return None
+    return source["html_url"], login
+
+
+def fetch(gh, url):
+    """Return the GitHub API resource at a notification URL, or None when it is gone."""
+    # The token goes only to the GitHub API.
+    if not url.startswith(f"{API}/repos/"):
+        raise ValueError(f"not a GitHub API URL: {url}")
+    status, body = gh.request("GET", url, accept=(200, 404, 410))
+    return body if status == 200 else None
+
+
+def mark_done(gh, thread, reason):
+    gh.request("DELETE", f"/notifications/threads/{thread['id']}", accept=(204,))
+    print(f"notification {thread['id']} done: {reason}", flush=True)
 
 
 def review(gh, viewer, author, owner, repo, number):
@@ -56,17 +93,19 @@ def clear_inbox(gh, viewer):
     for thread in gh.pages("/notifications?all=true&is_done=false", size=50):
         try:
             subject = None
-            url = thread["subject"].get("url") or ""
             if thread["subject"]["type"] in INBOX_TYPES:
-                # The token goes only to the GitHub API.
-                if not url.startswith(f"{API}/repos/"):
-                    continue
-                status, body = gh.request("GET", url, accept=(200, 404, 410))
-                subject = body if status == 200 else None
+                subject = fetch(gh, thread["subject"].get("url") or "")
             reason = inbox_done(thread, subject, viewer)
             if reason:
-                gh.request("DELETE", f"/notifications/threads/{thread['id']}", accept=(204,))
-                print(f"notification {thread['id']} done: {reason}", flush=True)
+                mark_done(gh, thread, reason)
+                continue
+            if thread["reason"] != "mention":
+                continue
+            latest = thread["subject"].get("latest_comment_url")
+            mention = untrusted_mention(thread, subject, fetch(gh, latest) if latest else None, viewer)
+            # An untrusted mention is reported once and ignored. A new mention brings the thread back.
+            if mention and send(f"👋🏻 {mention[0]} - mentioned by {mention[1]}"):
+                mark_done(gh, thread, f"untrusted mention by {mention[1]}")
         except Exception as error:  # noqa: BLE001 - one thread never stops the run.
             print(f"notification {thread.get('id')} error {type(error).__name__}: {error}", flush=True)
 
