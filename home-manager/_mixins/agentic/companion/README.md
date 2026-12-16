@@ -49,7 +49,7 @@ The recipe gets no token and an empty Git configuration, so it cannot push. It r
 
 ## Stages
 
-Every Community Contributions issue carries one label from the `Stage` group, and each stage names whose turn it is. You act only on items in `decide`, by setting a command.
+Every open Community Contributions issue carries one label from the `Stage` group, and each stage names whose turn it is. You act only on items in `decide`, by setting a command.
 
 | Stage | Whose turn | What happens next |
 | --- | --- | --- |
