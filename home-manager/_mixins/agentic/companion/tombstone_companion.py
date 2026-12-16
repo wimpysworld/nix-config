@@ -6,7 +6,7 @@ word. A non-draft pull request in `waiting` with a blocker from blockers(), or w
 that unanswered last word, gets a final notice after NOTICE_QUIET with no author
 activity, and closes NOTICE_QUIET after the notice. A draft pull request closes after
 DRAFT_QUIET with no author activity, whatever its stage. An item in `ready` never
-closes. Each closure posts one comment that says why and how to start again, and the
+closes, and the companion never acts on an item from FRIENDS. Each closure posts one comment that says why and how to start again, and the
 companion never reopens an item. It takes at most ACTION_CAP actions per run.
 verdict() holds every rule and makes no network call, so the unit tests cover it with
 plain data.
@@ -15,7 +15,7 @@ plain data.
 import sys
 from datetime import UTC, datetime, timedelta
 
-from common import github, run_with_health, send
+from common import FRIENDS, github, run_with_health, send
 from contribution_companion import TRUSTED, base_conclusions, blockers, join
 from linear_companion import (
     LINEAR_ISSUE,
@@ -173,6 +173,9 @@ def run():
     for item in sorted(open_items(gh), key=lambda i: i["created_at"]):
         if acted == ACTION_CAP:
             break
+        # GitHub logins ignore case, and the API can return either.
+        if item["user"]["login"].lower() in FRIENDS:
+            continue
         found = issues.get(item["html_url"].lower())
         # The Linear companion reports a transferred item once, and GitHub only redirects it.
         if found and (found["metadata"] or {}).get("transferred"):
