@@ -55,7 +55,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 🏁 | Pull request merged, or release tag pushed |
 | 🤲🏻 | Security release issue or version bump pull request opened |
 | 🤞🏻 | Rebase, branch update, rerun, or approval of held runs requested |
-| ✋🏻 | Item held for you |
+| ✋🏻 | Item held for you, including a merge that a repository rule refuses |
 | 👋🏻 | Mention by an account outside `AUTHORS`, ignored |
 | 🫶🏻 | Repository invitation accepted |
 | 🖕🏻 | Repository invitation declined |
