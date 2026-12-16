@@ -342,9 +342,7 @@ def run():
     for url, found in linear_issues(lt).items():
         node = found["issue"]
         stages = [stage_names[label["id"]] for label in node["labels"]["nodes"] if label["id"] in stage_names]
-        # The Linear companion reports a transferred item once, and GitHub only redirects it.
-        transferred = (found["metadata"] or {}).get("transferred")
-        if stages and not transferred and node["state"]["type"] not in ("completed", "canceled"):
+        if stages and node["state"]["type"] not in ("completed", "canceled"):
             picked.setdefault(node["id"], (url, found, stages[0]))
 
     # An item that already failed goes last, so one item that always fails never blocks the queue.
