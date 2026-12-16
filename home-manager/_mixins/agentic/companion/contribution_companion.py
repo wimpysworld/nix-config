@@ -108,7 +108,7 @@ def gate(held, head, draft, files, workflows, created, now):
         return "it changes files under .github/"
     if workflows is None:
         return "the base workflow files could not be read"
-    if any("self-hosted" in text for text in workflows):
+    if any("self-hosted" in text.lower() for text in workflows):
         return "a base workflow uses self-hosted runners"
     if parse_time(created) > now - MIN_ACCOUNT_AGE:
         return "the author's GitHub account is under 30 days old"
