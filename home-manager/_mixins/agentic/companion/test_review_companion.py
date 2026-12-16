@@ -32,17 +32,16 @@ class InboxTest(unittest.TestCase):
         self.assertIsNotNone(inbox_done(thread(kind="CheckSuite"), None, VIEWER))
 
     def test_reports_only_mentions_from_untrusted_accounts(self):
-        pr = {"html_url": "pr", "user": {"login": "contributor"}}
-
         def comment(login, body=f"Thanks @{VIEWER}"):
             return {"html_url": "comment", "user": {"login": login}, "body": body}
 
-        self.assertEqual(untrusted_mention(thread(), pr, comment("someone"), VIEWER), ("comment", "someone"))
-        self.assertIsNone(untrusted_mention(thread(), pr, comment("flexiondotorg"), VIEWER))
-        self.assertIsNone(untrusted_mention(thread(), pr, comment("sith-zannah"), VIEWER))
-        # A latest comment without the mention points back to the subject and its author.
-        self.assertEqual(untrusted_mention(thread(), pr, comment("flexiondotorg", "LGTM"), VIEWER), ("pr", "contributor"))
-        self.assertIsNone(untrusted_mention(thread(reason="comment"), pr, comment("someone"), VIEWER))
+        self.assertEqual(untrusted_mention(thread(), comment("someone"), VIEWER), ("comment", "someone"))
+        self.assertIsNone(untrusted_mention(thread(), comment("flexiondotorg"), VIEWER))
+        self.assertIsNone(untrusted_mention(thread(), comment("sith-zannah"), VIEWER))
+        # A latest comment without the mention leaves the author of the mention unknown, so it stays.
+        self.assertIsNone(untrusted_mention(thread(), comment("someone", "LGTM"), VIEWER))
+        self.assertIsNone(untrusted_mention(thread(), None, VIEWER))
+        self.assertIsNone(untrusted_mention(thread(reason="comment"), comment("someone"), VIEWER))
 
     def test_accepts_only_martins_invitations_to_his_own_repositories(self):
         def invitation(inviter, owner, expired=False):

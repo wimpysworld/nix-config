@@ -73,22 +73,21 @@ def answer_invitations(gh):
             send(f"🖕🏻 {repo['html_url']} - invitation from {inviter} declined")
 
 
-def untrusted_mention(thread, subject, comment, viewer):
+def untrusted_mention(thread, comment, viewer):
     """Return (url, login) for a mention by an untrusted account, or None.
 
-    comment is the thread's latest comment, or None. When it does not mention
-    the viewer, the mention is in the subject or an earlier comment, so the
-    subject and its author stand in.
+    comment is the thread's latest comment, which is the pull request or issue
+    itself when it has no comments, or None. When it does not hold the mention,
+    the author of the mention is unknown, so the thread stays for a person.
     """
-    if thread["reason"] != "mention":
+    if thread["reason"] != "mention" or not comment:
         return None
-    source = subject
-    if comment and re.search(rf"@{re.escape(viewer)}(?![\w-])", comment.get("body") or "", re.IGNORECASE):
-        source = comment
-    login = (source.get("user") or {}).get("login") or ""
+    if not re.search(rf"@{re.escape(viewer)}(?![\w-])", comment.get("body") or "", re.IGNORECASE):
+        return None
+    login = (comment.get("user") or {}).get("login") or ""
     if login.lower() in TRUSTED:
         return None
-    return source["html_url"], login
+    return comment["html_url"], login
 
 
 def fetch(gh, url):
@@ -137,7 +136,7 @@ def clear_inbox(gh, viewer):
             if thread["reason"] != "mention":
                 continue
             latest = thread["subject"].get("latest_comment_url")
-            mention = untrusted_mention(thread, subject, fetch(gh, latest) if latest else None, viewer)
+            mention = untrusted_mention(thread, fetch(gh, latest) if latest else None, viewer)
             # An untrusted mention is reported once and ignored. A new mention brings the thread back.
             if mention and send(f"👋🏻 {mention[0]} - mentioned by {mention[1]}"):
                 mark_done(gh, thread, f"untrusted mention by {mention[1]}")
