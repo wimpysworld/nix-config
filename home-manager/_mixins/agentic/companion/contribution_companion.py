@@ -28,6 +28,7 @@ from common import (
 from linear_companion import (
     ISSUE_UPDATE,
     LINEAR_ISSUE,
+    STAGE_STATUS,
     linear,
     linear_issues,
     parse_time,
@@ -324,6 +325,7 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
         "description": describe(issue["description"], result, facts["author"], link, head, held=bool(reason)),
         "removedLabelIds": [cfg["stages"][stage]],
         "addedLabelIds": [cfg["stages"][target]],
+        "stateId": cfg["states"][STAGE_STATUS[target]],
     }
     linear(lt, ISSUE_UPDATE, {"id": node["id"], "input": data})
     # A valid assessment ends the failure, so the item no longer goes last.

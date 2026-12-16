@@ -30,10 +30,18 @@ SKIP_AUTHORS = ("flexiondotorg", *COMPANION_ACCOUNTS, "dependabot[bot]", "github
 CREATE_CAP = 2
 # Martin's commands that fit one item type, mapped to whether that type is a pull request.
 COMMAND_TYPES = {"merge": True, "implement": False}
+# The status that each stage shows, so Todo holds only the items that wait for Martin.
+STAGE_STATUS = {
+    "assess": "Backlog",
+    "decide": "Todo",
+    "waiting": "In Progress",
+    "implement": "In Progress",
+    "merge": "In Review",
+}
 
 SETUP_QUERY = """
 query($team: String!, $labels: IssueLabelFilter) {
-  team(id: $team) { states { nodes { id name type position } } }
+  team(id: $team) { states { nodes { id name } } }
   issueLabels(first: 250, filter: $labels) { nodes { id name parent { id name } } }
 }
 """
@@ -43,7 +51,7 @@ PROJECT_ISSUES_QUERY = """
 query($project: String!, $team: ID, $after: String) {
   project(id: $project) {
     issues(first: 250, after: $after, filter: { team: { id: { eq: $team } } }) {
-      nodes { id identifier state { type } completedAt canceledAt labels(first: 20) { nodes { id } } attachments(first: 10) { nodes { id url metadata } } }
+      nodes { id identifier state { type name } completedAt canceledAt labels(first: 20) { nodes { id } } attachments(first: 10) { nodes { id url metadata } } }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -96,7 +104,8 @@ def decide(item, issue):
     """Return (action, stage, status) for one GitHub item and its Linear issue, or None.
 
     item: state, merged, state_reason, is_pr, head, author_comment_at, reopened_at.
-    issue: stage, state_type, head, waiting_at, closed_at; None when no Linear issue exists.
+    issue: stage, state_type, status, head, waiting_at, closed_at; None when no Linear issue exists.
+    status is the Linear status name. An open issue with a stage always ends in its STAGE_STATUS.
     """
     is_open = item["state"] == "open"
     if issue is None:
@@ -109,10 +118,10 @@ def decide(item, issue):
     if issue["state_type"] in ("completed", "canceled"):
         # Martin can close a Linear issue while its item stays open, so only a later reopening counts.
         if item["reopened_at"] and issue["closed_at"] and item["reopened_at"] > issue["closed_at"]:
-            return "reopen", "assess", "backlog"
+            return "reopen", "assess", STAGE_STATUS["assess"]
         return None
     if issue["stage"] in COMMAND_TYPES and COMMAND_TYPES[issue["stage"]] != item["is_pr"]:
-        return "to-decide", "decide", None
+        return "to-decide", "decide", STAGE_STATUS["decide"]
     replied = (
         issue["stage"] == "waiting"
         and issue["waiting_at"]
@@ -121,7 +130,10 @@ def decide(item, issue):
     )
     pushed = item["is_pr"] and issue["head"] and item["head"] != issue["head"]
     if replied or (pushed and issue["stage"] in ("waiting", "decide", "merge")):
-        return "to-assess", "assess", None
+        return "to-assess", "assess", STAGE_STATUS["assess"]
+    # The stage is the source of truth, so a status changed by hand goes back.
+    if issue["stage"] in STAGE_STATUS and issue["status"] != STAGE_STATUS[issue["stage"]]:
+        return "status", None, STAGE_STATUS[issue["stage"]]
     return None
 
 
@@ -233,16 +245,13 @@ def setup(lt):
     """Return the team's statuses and the Repository and Stage labels, each keyed by name."""
     labels = {"parent": {"name": {"in": ["Repository", "Stage"]}}, "or": [{"team": {"id": {"eq": TEAM_ID}}}, {"team": {"null": True}}]}
     data = linear(lt, SETUP_QUERY, {"team": TEAM_ID, "labels": labels})
-    states = sorted(data["team"]["states"]["nodes"], key=lambda s: s["position"])
     groups, group_ids = {"Repository": {}, "Stage": {}}, {}
     for label in data["issueLabels"]["nodes"]:
         groups[label["parent"]["name"]][label["name"].lower()] = label["id"]
         group_ids[label["parent"]["name"]] = label["parent"]["id"]
     return {
         "repo_group": group_ids.get("Repository"),
-        "Done": next(s["id"] for s in states if s["name"] == "Done"),
-        "Canceled": next(s["id"] for s in states if s["name"] == "Canceled"),
-        "backlog": next(s["id"] for s in states if s["type"] == "backlog"),
+        "states": {s["name"]: s["id"] for s in data["team"]["states"]["nodes"]},
         "repos": groups["Repository"],
         "stages": groups["Stage"],
     }
@@ -325,6 +334,7 @@ def gather(gh, lt, item, url, cfg, found):
     issue = {
         "stage": stage_ids[current[0]] if current else None,
         "state_type": node["state"]["type"],
+        "status": node["state"]["name"],
         "head": (found["metadata"] or {}).get("head"),
         "waiting_at": None,
         "closed_at": None,
@@ -382,7 +392,7 @@ def handle(gh, lt, item, cfg, found):
             "projectId": PROJECT_ID,
             "title": item["title"],
             "labelIds": [cfg["repos"][url.split("/")[4]], cfg["stages"]["assess"]],
-            "stateId": cfg["backlog"],
+            "stateId": cfg["states"][STAGE_STATUS["assess"]],
         }
         created = linear(lt, ISSUE_CREATE, {"input": data})["issueCreate"]["issue"]
         try:
@@ -400,10 +410,13 @@ def handle(gh, lt, item, cfg, found):
         if stage:
             data["addedLabelIds"] = [cfg["stages"][stage]]
         if status:
-            data["stateId"] = cfg[status]
+            data["stateId"] = cfg["states"][status]
         linear(lt, ISSUE_UPDATE, {"id": issue_id, "input": data})
         if text := telegram_line(action, status, item, facts, issue, found["issue"]["identifier"]):
             send(text)
+    if action == "status":
+        # The status only mirrors the stage, so the correction sends no line.
+        linear(lt, ISSUE_UPDATE, {"id": issue_id, "input": {"stateId": cfg["states"][status]}})
     # Linear updates an attachment with the same URL, so the stored head follows the pull request.
     if issue is not None and facts["head"] and facts["head"] != issue["head"]:
         attach(lt, issue_id, url, facts)
@@ -467,7 +480,7 @@ def follow_transfer(gh, lt, url, found, cfg, moved_to):
     ]
     if others or owner not in OWNERS:
         # Another Linear issue already tracks the new URL, or the issue left Martin's projects.
-        data = {"stateId": cfg["Canceled"], "removedLabelIds": [i for i in labels if i in stage_ids]}
+        data = {"stateId": cfg["states"]["Canceled"], "removedLabelIds": [i for i in labels if i in stage_ids]}
         linear(lt, ISSUE_UPDATE, {"id": node["id"], "input": data})
         send(f"{line}, " + (f"tracked by {LINEAR_ISSUE}{others[0]}" if others else "closed"))
         return f"closed, moved to {where}"
