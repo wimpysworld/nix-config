@@ -9,6 +9,7 @@ let
   inherit (config.noughty) host;
   inherit (config.sops) secrets;
   sopsFile = ../../../../secrets/moltis.yaml;
+  linearSopsFile = ../../../../secrets/linear.yaml;
   agent = lib.toUpper host.name;
   # Only the Python sources, so an edit to this file restarts no companion.
   source = lib.fileset.toSource {
@@ -37,7 +38,8 @@ let
   # The hosts merge 10 minutes apart, so one acts while the others wait for
   # CI. Each host reviews five minutes before it merges, so it merges what it
   # just approved. A release is rare and waits six hours after a fix, so each
-  # host checks once an hour, five minutes after one of its merge runs.
+  # host checks once an hour, five minutes after one of its merge runs. The
+  # Linear companion runs at minutes that no other companion uses.
   minutes =
     {
       skrye = {
@@ -50,6 +52,10 @@ let
           30
         ];
         release = [ 5 ];
+        linear = [
+          8
+          38
+        ];
       };
       zannah = {
         review = [
@@ -61,6 +67,10 @@ let
           40
         ];
         release = [ 45 ];
+        linear = [
+          18
+          48
+        ];
       };
       traya = {
         review = [
@@ -72,6 +82,10 @@ let
           50
         ];
         release = [ 25 ];
+        linear = [
+          28
+          58
+        ];
       };
     }
     .${host.name};
@@ -93,6 +107,19 @@ let
       package = mkCompanion "release-companion" "release_companion.py";
       minutes = minutes.release;
       every = "hourly";
+    };
+    linear-companion = {
+      description = "Track community issues and pull requests in Linear";
+      package = mkCompanion "linear-companion" "linear_companion.py";
+      minutes = minutes.linear;
+      every = "every 30 minutes";
+      # The same token cache as Moltis, so the two share one Linear app token.
+      environment = {
+        COMPANION_LINEAR_CLIENT_ID_FILE = secrets.companion-linear-client-id.path;
+        COMPANION_LINEAR_CLIENT_SECRET_FILE = secrets.companion-linear-client-secret.path;
+        COMPANION_LINEAR_TOKEN_CACHE = "${config.xdg.stateHome}/moltis/linear-${host.name}";
+        PYTHONPATH = "${../moltis/linear-token}";
+      };
     };
   };
   pad = minute: lib.fixedWidthNumber 2 minute;
@@ -123,6 +150,16 @@ lib.mkIf
         key = "TELEGRAM_OPERATOR_IDS";
         mode = "0400";
       };
+      companion-linear-client-id = {
+        sopsFile = linearSopsFile;
+        key = "moltis/${host.name}/client_id";
+        mode = "0400";
+      };
+      companion-linear-client-secret = {
+        sopsFile = linearSopsFile;
+        key = "moltis/${host.name}/client_secret";
+        mode = "0400";
+      };
     };
 
     systemd.user.services = lib.mkIf host.is.linux (
@@ -136,7 +173,9 @@ lib.mkIf
           # Type=exec lets `systemctl start` return as soon as the run begins.
           Type = "exec";
           ExecStart = lib.getExe companion.package;
-          Environment = lib.mapAttrsToList (name: value: "${name}=${value}") environment;
+          Environment = lib.mapAttrsToList (name: value: "${name}=${value}") (
+            environment // companion.environment or { }
+          );
         };
       }) companions
     );
@@ -158,7 +197,7 @@ lib.mkIf
         enable = true;
         config = {
           ProgramArguments = [ (lib.getExe companion.package) ];
-          EnvironmentVariables = environment;
+          EnvironmentVariables = environment // companion.environment or { };
           StartCalendarInterval = map (minute: { Minute = minute; }) companion.minutes;
           StandardOutPath = "${config.home.homeDirectory}/Library/Logs/${name}.log";
           StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/${name}.log";
