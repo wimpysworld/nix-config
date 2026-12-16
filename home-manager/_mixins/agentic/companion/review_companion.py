@@ -56,18 +56,21 @@ def accept_invitation(invitation):
     )
 
 
-def accept_invitations(gh):
+def answer_invitations(gh):
+    """Accept or decline every open repository invitation, so each one reports once."""
     for invitation in gh.pages("/user/repository_invitations"):
         repo = invitation["repository"]
-        if not accept_invitation(invitation):
-            print(f"{repo['html_url']} invitation left pending", flush=True)
-            continue
+        inviter = (invitation.get("inviter") or {}).get("login") or "unknown"
+        accept = accept_invitation(invitation)
         try:
-            gh.request("PATCH", f"/user/repository_invitations/{invitation['id']}", accept=(204,))
+            gh.request("PATCH" if accept else "DELETE", f"/user/repository_invitations/{invitation['id']}", accept=(204,))
         except Exception as error:  # noqa: BLE001 - one invitation never stops the run.
             print(f"{repo['html_url']} invitation error {type(error).__name__}: {error}", flush=True)
             continue
-        send(f"🫶🏻 {repo['html_url']} - invitation accepted")
+        if accept:
+            send(f"🫶🏻 {repo['html_url']} - invitation accepted")
+        else:
+            send(f"🖕🏻 {repo['html_url']} - invitation from {inviter} declined")
 
 
 def untrusted_mention(thread, subject, comment, viewer):
@@ -151,8 +154,8 @@ def run():
             review(gh, viewer, author, owner, repo, number)
         except Exception as error:  # noqa: BLE001 - one pull request never stops the run.
             print(f"{url} error {type(error).__name__}: {error}", flush=True)
-    # Accept first, so that the inbox clean-up clears the invitation notifications.
-    accept_invitations(gh)
+    # Answer invitations first, so that the inbox clean-up clears their notifications.
+    answer_invitations(gh)
     clear_inbox(gh, viewer)
 
 
