@@ -71,14 +71,15 @@ class GitHub:
             raise RuntimeError("GraphQL errors: " + "; ".join(e.get("message", "") for e in data["errors"]))
         return data["data"]
 
-    def pages(self, path, key=None):
+    def pages(self, path, key=None, size=100):
+        """Return every item, with `size` set to the endpoint's largest page."""
         items, page = [], 1
         while True:
             separator = "&" if "?" in path else "?"
-            data = self.get(f"{path}{separator}per_page=100&page={page}")
+            data = self.get(f"{path}{separator}per_page={size}&page={page}")
             batch = data[key] if key else data
             items.extend(batch)
-            if len(batch) < 100:
+            if len(batch) < size:
                 return items
             page += 1
 

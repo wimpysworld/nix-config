@@ -35,11 +35,16 @@ let
     SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
   };
   # The hosts merge 10 minutes apart, so one acts while the others wait for
-  # CI. A release is rare and waits six hours after a fix, so each host checks
-  # once an hour, five minutes after one of its merge runs.
+  # CI. Each host reviews five minutes before it merges, so it merges what it
+  # just approved. A release is rare and waits six hours after a fix, so each
+  # host checks once an hour, five minutes after one of its merge runs.
   minutes =
     {
       skrye = {
+        review = [
+          25
+          55
+        ];
         merge = [
           0
           30
@@ -47,6 +52,10 @@ let
         release = [ 5 ];
       };
       zannah = {
+        review = [
+          5
+          35
+        ];
         merge = [
           10
           40
@@ -54,6 +63,10 @@ let
         release = [ 45 ];
       };
       traya = {
+        review = [
+          15
+          45
+        ];
         merge = [
           20
           50
@@ -63,8 +76,14 @@ let
     }
     .${host.name};
   companions = {
+    review-companion = {
+      description = "Approve pull requests that pass the merge gate and clear notifications";
+      package = mkCompanion "review-companion" "review_companion.py";
+      minutes = minutes.review;
+      every = "every 30 minutes";
+    };
     merge-companion = {
-      description = "Merge automated update and reviewed pull requests";
+      description = "Merge approved pull requests";
       package = mkCompanion "merge-companion" "merge_companion.py";
       minutes = minutes.merge;
       every = "every 30 minutes";
