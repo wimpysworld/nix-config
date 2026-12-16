@@ -1,6 +1,6 @@
 # Companions
 
-The companions are four small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Three act in GitHub through the sith account. The Linear companion acts in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and sends one line for each recent transition that it makes, from the host that makes it. `common.py` holds a route to the local model, but no companion calls it yet.
+The companions are five small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Three act in GitHub through the sith account. The Linear and contribution companions act in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and send one line for each recent transition that they make, from the host that makes it. The contribution companion is the only companion that calls the local model, through `infer()` in `common.py`.
 
 | Companion | What it does | When it runs |
 | --- | --- | --- |
@@ -8,14 +8,15 @@ The companions are four small Python programs that run for `martin` on Skrye and
 | `merge-companion` | Merges approved pull requests once CI allows it | Every 30 minutes |
 | `release-companion` | Releases merged security fixes in the Haberdasher sources | Every hour |
 | `linear-companion` | Tracks community issues and pull requests in the Community Contributions Linear project | Every 30 minutes |
+| `contribution-companion` | Assesses `new` and `updated` items with the local model, and moves them to `decide` or `waiting` | Every 30 minutes |
 
-The hosts merge 10 minutes apart, so one acts while the others wait for CI. Each host reviews five minutes before it merges, so it merges what it has just approved. A release is rare and waits six hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes. The Linear companion runs at minutes that no other companion uses, and a Linear run starts somewhere every 10 minutes.
+The hosts merge 10 minutes apart, so one acts while the others wait for CI. Each host reviews five minutes before it merges, so it merges what it has just approved. A release is rare and waits six hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes. The Linear companion runs at minutes that no other companion uses, and a Linear run starts somewhere every 10 minutes. The contribution companion runs five minutes after each Linear run, so a new item is usually assessed within 15 minutes of its creation in Linear.
 
-| Host | Review companion | Merge companion | Release companion | Linear companion |
-| --- | --- | --- | --- | --- |
-| Skrye | :25, :55 | :00, :30 | :05 | :08, :38 |
-| Zannah | :05, :35 | :10, :40 | :45 | :18, :48 |
-| Traya | :15, :45 | :20, :50 | :25 | :28, :58 |
+| Host | Review companion | Merge companion | Release companion | Linear companion | Contribution companion |
+| --- | --- | --- | --- | --- | --- |
+| Skrye | :25, :55 | :00, :30 | :05 | :08, :38 | :13, :43 |
+| Zannah | :05, :35 | :10, :40 | :45 | :18, :48 | :23, :53 |
+| Traya | :15, :45 | :20, :50 | :25 | :28, :58 | :03, :33 |
 
 ## Review and merge companions
 
@@ -55,9 +56,23 @@ A transition line goes out only when the GitHub item changed within the last day
 
 The companion never sets `decide`, `waiting`, or `ready`, changes a status only to create, close, or reopen, and it posts no comments. It stores the pull request head in the attachment metadata. A migrated issue without a stored head records the head and keeps its stage. Each host acts as its own Linear app and reads the token from the Moltis cache in `~/.local/state/moltis/linear-<host>/`, so the two programs share one token. When a repository has no label in the `Repository` group, the item waits, and every run fails with the missing label names until you add the label. The failure streak sends one 👇🏻 line. An item that waits for a label does not count towards the cap.
 
+## Contribution companion
+
+Each run picks open Community Contributions issues in the `new` or `updated` stage, oldest identifier first, and assesses at most two. Only an item that reaches the model counts, so a closed, changed, or failing item never uses a slot. An item whose last attempt gave no valid assessment goes last, so one item that always fails never blocks the queue. The model reads the title, body, comments and, for a pull request, the file names and line counts, but no diff. It judges scope, completeness and contributor sentiment, not the code, so a pull request recommendation starts with `review pending`.
+
+The first three lines of the Linear description become `Next:` (Martin or the author's login, and the action), `Recommend:` and `Answer:` (the stage change that Martin makes). The GitHub link follows, then a collapsed `+++ Assessment` section with the detail. For a pull request, that section starts with `Assessed head: <sha>`. A re-assessment replaces only that block, also when Linear returns it with `>>>` fences, and any other description text stays below it. The same update moves the issue to `decide` when Martin acts next, or to `waiting` when the author does. A 🧑🏻‍⚖️ or ⏳ line goes out only when the GitHub item changed within the last day, as in the Linear companion.
+
+The companion writes only when nothing changed under it:
+
+- A pull request is assessed only when its head equals the head that the Linear companion stored, so that companion never sees the assessed head as new commits.
+- After the model answers, the companion reads the GitHub item again, and skips the write when its `updated_at` or head changed.
+- It also reads the Linear issue again, and skips the write when the stage changed or the issue closed. It builds the description from this fresh copy.
+
+A missing or malformed model answer writes nothing to Linear, and sends one 🤷🏻 line per item, update, and head. Invalid means a missing or extra key, `next` outside `martin` and `author`, an empty line or a line over 300 characters, a line in the detail that starts with `+++` or `>>>`, a detail over 4,000 characters, or a pull request recommendation without `review pending`. The companion never sets `ready`, never reviews code, and posts no comments.
+
 ## Local model route
 
-`infer()` in `common.py` sends one request to the local model, `qwen4-35b-a3b`, and returns the parsed JSON answer or `None`. No companion calls it until WW-883.
+`infer()` in `common.py` sends one request to the local model, `qwen4-35b-a3b`, and returns the parsed JSON answer or `None`. The contribution companion calls it with `low` effort.
 
 | Host | First endpoint | Second endpoint |
 | --- | --- | --- |
@@ -100,6 +115,9 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 🛑 | Linear issue closed as Canceled, because the item closed without a merge or completion |
 | 🗑️ | Linear issue closed as Canceled, because the item was deleted |
 | 🚚 | Item transferred on GitHub, fix its Linear issue by hand |
+| 🧑🏻‍⚖️ | Linear issue assessed and moved to `decide`, Martin acts next |
+| ⏳ | Linear issue assessed and moved to `waiting`, the author acts next |
+| 🤷🏻 | The model gave no valid assessment, Linear unchanged |
 | 👇🏻 | Companion run failing |
 | 👆🏻 | Companion run recovered |
 
@@ -121,4 +139,4 @@ tail -f ~/Library/Logs/release-companion.log
 
 ## Tests
 
-`checks.<system>.linear-companion`, `checks.<system>.merge-companion`, `checks.<system>.release-companion`, and `checks.<system>.review-companion` in `flake.nix` run the matching `test_*.py` file. Run any of them with `python3` to test without Nix.
+`checks.<system>.contribution-companion`, `checks.<system>.linear-companion`, `checks.<system>.merge-companion`, `checks.<system>.release-companion`, and `checks.<system>.review-companion` in `flake.nix` run the matching `test_*.py` file. Run any of them with `python3` to test without Nix.
