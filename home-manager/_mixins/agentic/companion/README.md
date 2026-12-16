@@ -19,17 +19,17 @@ The hosts merge 10 minutes apart, so one acts while the others wait for CI. A re
 
 The merge companion searches the owners in `OWNERS` for open pull requests from Dependabot, from GitHub Actions, and from the authors in `AUTHORS`: Martin and the three sith agents. `decide()` in `merge_companion.py` holds every rule, and it makes no network call. Each run merges at most one pull request per repository and five in total.
 
-A pull request from an author merges when it is not a draft, cubic has reviewed its head commit, every review thread is resolved, every check passes, and GitHub allows the merge. A draft never merges, so keep a pull request in draft while you want to test it. The companion approves the head first, except on a pull request that its own account opened, because GitHub refuses a self-approval. Another host approves that one on its turn.
+A pull request from an author merges when it is not a draft, cubic has reviewed its head commit, every review thread is resolved, every check passes, and GitHub allows the merge. A draft never merges, so keep a pull request in draft while you want to test it. The companion approves the head first. GitHub refuses a self-approval, so a host leaves a pull request that its own account opened, from any class, to another host.
 
 A version bump from the release companion merges only when the project's `just release` at the merge base commits exactly the same tree, because the Moltis agents share the sith accounts.
 
 ## Release companion
 
-The release companion counts a fix as unreleased when a runtime Dependabot alert was fixed, or a pull request on a `security/` branch merged, since the latest release tag. Six hours after the newest fix, it opens a `Security release X.Y.Z` issue as the record. The version is the next patch, or the next minor when a `feat` commit is unreleased. An unreleased breaking change holds the release.
+The release companion counts a fix as unreleased when a runtime Dependabot alert was fixed, or a security pull request merged, since the latest release tag. A security pull request has a `security/` branch, or a label or title that names security, a CVE, or a GHSA advisory. While one is open, the companion waits, so that its fix joins the release. Six hours after the newest fix, it opens a `Security release X.Y.Z` issue as the record. The version is the next patch, or the next minor when a `feat` commit is unreleased. An unreleased breaking change holds the release.
 
 Once CI on the default branch is green, the companion runs the project's own `just release X.Y.Z` in a fresh clone, inside `nix develop` when the project has a flake. When the recipe commits a version bump, the companion pushes it as `release/X.Y.Z` and opens a pull request for the merge companion. When the recipe only tags, the companion pushes the tag and closes the issue. A project without a `release` recipe holds.
 
-The recipe gets no token and an empty Git configuration, so it can only change the clone. The token reaches `git clone` and `git push` through the environment.
+The recipe gets no token and an empty Git configuration, so it cannot push. It runs as `martin` with no sandbox, so it can still write outside the clone and use the network. The token reaches `git clone` and `git push` through the environment.
 
 ## State
 
