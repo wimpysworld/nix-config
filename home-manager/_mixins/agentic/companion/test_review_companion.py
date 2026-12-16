@@ -20,6 +20,8 @@ class InboxTest(unittest.TestCase):
         open_pr = {"state": "open", "requested_reviewers": [{"login": VIEWER}]}
         self.assertIsNone(inbox_done(thread(), open_pr, VIEWER))
         self.assertIsNone(inbox_done(thread(reason="review_requested"), open_pr, VIEWER))
+        team_pr = {"state": "open", "requested_teams": [{"slug": "reviewers"}]}
+        self.assertIsNone(inbox_done(thread(reason="review_requested"), team_pr, VIEWER))
         self.assertIsNotNone(inbox_done(thread(reason="review_requested"), {"state": "open"}, VIEWER))
         self.assertIsNotNone(inbox_done(thread(), {"state": "closed"}, VIEWER))
         self.assertIsNotNone(inbox_done(thread(), None, VIEWER))

@@ -27,7 +27,8 @@ def inbox_done(thread, subject, viewer):
     if subject["state"] != "open":
         return "closed"
     requested = {user["login"] for user in subject.get("requested_reviewers") or []}
-    if thread["reason"] == "review_requested" and viewer not in requested:
+    # A team request may include the account, so it stays while any team request is open.
+    if thread["reason"] == "review_requested" and viewer not in requested and not subject.get("requested_teams"):
         return "review request answered"
     return None
 
