@@ -1,9 +1,11 @@
-"""Merge automated update and release pull requests when CI allows it.
+"""Merge approved pull requests when CI allows it.
 
 The policy ports the automated classes of gh-bot-merge and the vendorHash
 rule of gh-workflow-approve, and adds the version bump pull requests that the
 release companion opens. decide() holds every merge decision and makes no
-network call, so the unit tests cover it with plain dictionaries.
+network call, so the unit tests cover it with plain dictionaries. The review
+companion shares decide() and approves; this companion merges only a head
+that an account other than its author approved.
 """
 
 import re
@@ -187,6 +189,14 @@ def is_held(run):
     return "action_required" in (run.get("status"), run.get("conclusion"))
 
 
+def approved_on_head(pr):
+    """Return whether an account other than the author approved the head commit."""
+    return any(
+        r["state"] == "APPROVED" and r["commit"] == pr["headRefOid"] and r["author"] != pr["author"]
+        for r in pr["latestReviews"]
+    )
+
+
 def decide(pr, runs, base_checks, viewer):
     """Return (action, detail) for one pull request.
 
@@ -278,20 +288,22 @@ def decide(pr, runs, base_checks, viewer):
     ):
         return "wait", f"{REVIEWER} has not reviewed the head"
 
-    # GitHub refuses a self-approval, so another host approves and merges a companion's own pull request.
-    if pr["author"] == viewer:
-        return "wait", "another companion merges its own pull request"
+    approved = approved_on_head(pr)
+    # GitHub refuses a self-approval, so another host reviews a companion's own pull request.
+    if pr["author"] == viewer and not approved:
+        return "wait", "another companion reviews its own pull request"
 
-    # Regenerating a bump runs the project's recipe, so it comes last.
+    # Regenerating a bump runs the project's recipe, so it comes last. Both
+    # companions check it, because the Moltis agents can also approve as a
+    # companion account.
     if pr_class == "release" and pr["bumpMatches"] is None:
         return "verify-bump", None
     if pr_class == "release" and not pr["bumpMatches"]:
         return "skip-notice", "differs from the bump that just release commits"
 
-    approved = any(
-        r["author"] == viewer and r["state"] == "APPROVED" and r["commit"] == pr["headRefOid"] for r in pr["latestReviews"]
-    )
-    return "merge", {"approve": not approved}
+    if approved:
+        return "merge", None
+    return "approve", None
 
 
 # GitHub and Telegram I/O.
@@ -449,13 +461,10 @@ def bump_matches(gh, pr, author):
         return made != base and git(work, "rev-parse", f"{made}^{{tree}}") == git(work, "rev-parse", f"{head}^{{tree}}")
 
 
-def merge(gh, pr, approve):
+def merge(gh, pr):
     path = f"/repos/{pr['owner']}/{pr['repo']}"
     head = pr["headRefOid"]
     line = f"{pr['url']} - {pr['title']}"
-    if approve:
-        gh.request("POST", f"{path}/pulls/{pr['number']}/reviews", {"event": "APPROVE", "commit_id": head})
-        send(f"👍🏻 {line}")
     status, _ = gh.request(
         "PUT",
         f"{path}/pulls/{pr['number']}/merge",
@@ -490,8 +499,22 @@ def rerun(gh, path, pr, run_ids):
             send(f"🤞🏻 {pr['url']} - {pr['title']}")
 
 
-def handle(gh, viewer, author, owner, repo, number, notified, may_merge):
-    """Take one step on a pull request and return True when it merged."""
+def candidates(gh):
+    """Yield (owner, repo, number, url) once for each open pull request in the searched classes."""
+    seen = set()
+    for qualifiers in SEARCH_CLASSES:
+        query = urllib.parse.quote(f"is:pr is:open draft:false archived:false {qualifiers}")
+        for item in gh.pages(f"/search/issues?q={query}", key="items"):
+            owner, repo = item["repository_url"].rsplit("/", 2)[-2:]
+            key = (owner.lower(), repo.lower(), item["number"])
+            if owner.lower() not in OWNERS or key in seen:
+                continue
+            seen.add(key)
+            yield owner, repo, item["number"], item["html_url"]
+
+
+def gather(gh, viewer, owner, repo, number):
+    """Return a pull request, the workflow runs on its head, and the base checks that decide() needs."""
     pr = fetch_pr(gh, owner, repo, number)
     path = f"/repos/{owner}/{repo}"
     if is_dependabot(pr) and (pr["mergeable"] == "CONFLICTING" or pr["mergeStateStatus"] == "BEHIND"):
@@ -504,7 +527,13 @@ def handle(gh, viewer, author, owner, repo, number, notified, may_merge):
     for run in runs:
         if now - datetime.fromisoformat(run["created_at"]) > RERUN_MAX_AGE:
             run["run_attempt"] = 2
+    return pr, runs, base
 
+
+def handle(gh, viewer, author, owner, repo, number, notified, may_merge):
+    """Take one step on a pull request and return True when it merged."""
+    pr, runs, base = gather(gh, viewer, owner, repo, number)
+    path = f"/repos/{owner}/{repo}"
     action, detail = decide(pr, runs, base, viewer)
     if action == "verify-bump" and may_merge:
         pr["bumpMatches"] = bump_matches(gh, pr, author)
@@ -531,11 +560,12 @@ def handle(gh, viewer, author, owner, repo, number, notified, may_merge):
             send(f"🤞🏻 {line}")
     elif action == "skip-notice":
         notified.once(pr["headRefOid"], f"✋🏻 {line}")
+    elif action == "approve":
+        action, detail = "wait", "the review companion approves first"
     elif action in ("merge", "verify-bump") and not may_merge:
         action, detail = "wait", "merge cap reached for this run"
     elif action == "merge":
-        note = merge(gh, pr, detail["approve"])
-        detail = None
+        note = merge(gh, pr)
     print(f"{pr['url']} {action} {note or detail or ''}".rstrip(), flush=True)
     return note == "merged"
 
@@ -545,22 +575,15 @@ def run():
     viewer = gh.get("/user")["login"]
     author = identity(gh)
     notified = Notified(NAME)
-    seen = set()
     merged_repos = set()
-    for qualifiers in SEARCH_CLASSES:
-        query = urllib.parse.quote(f"is:pr is:open draft:false archived:false {qualifiers}")
-        for item in gh.pages(f"/search/issues?q={query}", key="items"):
-            owner, repo = item["repository_url"].rsplit("/", 2)[-2:]
-            key = (owner.lower(), repo.lower(), item["number"])
-            if owner.lower() not in OWNERS or key in seen:
-                continue
-            seen.add(key)
-            may_merge = len(merged_repos) < MAX_MERGES_PER_RUN and key[:2] not in merged_repos
-            try:
-                if handle(gh, viewer, author, owner, repo, item["number"], notified, may_merge):
-                    merged_repos.add(key[:2])
-            except Exception as error:  # noqa: BLE001 - one pull request never stops the run.
-                print(f"{item['html_url']} error {type(error).__name__}: {error}", flush=True)
+    for owner, repo, number, url in candidates(gh):
+        key = (owner.lower(), repo.lower())
+        may_merge = len(merged_repos) < MAX_MERGES_PER_RUN and key not in merged_repos
+        try:
+            if handle(gh, viewer, author, owner, repo, number, notified, may_merge):
+                merged_repos.add(key)
+        except Exception as error:  # noqa: BLE001 - one pull request never stops the run.
+            print(f"{url} error {type(error).__name__}: {error}", flush=True)
 
 
 def main():

@@ -1,27 +1,34 @@
 # Companions
 
-The companions are two small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub, act through the host's sith account, and report each action as one Telegram line. Neither uses a model.
+The companions are three small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub, act through the host's sith account, and report each action as one Telegram line. None uses a model.
 
 | Companion | What it does | When it runs |
 | --- | --- | --- |
-| `merge-companion` | Merges automated update pull requests and the release companion's version bumps once CI allows it | Every 30 minutes |
+| `review-companion` | Approves pull requests that pass the merge gate, and clears the account's notification inbox | Every 30 minutes |
+| `merge-companion` | Merges approved pull requests once CI allows it | Every 30 minutes |
 | `release-companion` | Releases merged security fixes in the Haberdasher sources | Every hour |
 
-The hosts merge 10 minutes apart, so one acts while the others wait for CI. A release is rare and waits six hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes.
+The hosts merge 10 minutes apart, so one acts while the others wait for CI. Each host reviews five minutes before it merges, so it merges what it has just approved. A release is rare and waits six hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes.
 
-| Host | Merge companion | Release companion |
-| --- | --- | --- |
-| Skrye | :00, :30 | :05 |
-| Zannah | :10, :40 | :45 |
-| Traya | :20, :50 | :25 |
+| Host | Review companion | Merge companion | Release companion |
+| --- | --- | --- | --- |
+| Skrye | :25, :55 | :00, :30 | :05 |
+| Zannah | :05, :35 | :10, :40 | :45 |
+| Traya | :15, :45 | :20, :50 | :25 |
 
-## Merge companion
+## Review and merge companions
 
-The merge companion searches the owners in `OWNERS` for open pull requests from Dependabot, from GitHub Actions, and from the authors in `AUTHORS`: Martin and the three sith agents. `decide()` in `merge_companion.py` holds every rule, and it makes no network call. Each run merges at most one pull request per repository and five in total.
+Both companions search the owners in `OWNERS` for open pull requests from Dependabot, from GitHub Actions, and from the authors in `AUTHORS`: Martin and the three sith agents. `decide()` in `merge_companion.py` is the one gate for both, and it makes no network call.
 
-A pull request from an author merges when it is not a draft, cubic has reviewed its head commit, every review thread is resolved, every check passes, and GitHub allows the merge. A draft never merges, so keep a pull request in draft while you want to test it. The companion approves the head first. GitHub refuses a self-approval, so a host leaves a pull request that its own account opened, from any class, to another host.
+The review companion approves the head when the gate passes. The merge companion merges only a head that an account other than its author approved, so your own approval also lets it merge. It also requests rebases, branch updates, and reruns, and approves held runs. Each merge run merges at most one pull request per repository and five in total.
 
-A version bump from the release companion merges only when the project's `just release` at the merge base commits exactly the same tree, because the Moltis agents share the sith accounts.
+A pull request from an author passes the gate when it is not a draft, cubic has reviewed its head commit, every review thread is resolved, every check passes, and GitHub allows the merge. A draft never merges, so keep a pull request in draft while you want to test it. GitHub refuses a self-approval, so a host leaves a pull request that its own account opened, from any class, to another host's review companion.
+
+A version bump from the release companion passes only when the project's `just release` at the merge base commits exactly the same tree. Both companions check it, because the Moltis agents share the sith accounts and can approve too.
+
+## Notifications
+
+Each review run clears its own account's inbox. It marks a thread done when its pull request or issue is closed, merged or gone, when the thread is about anything else, such as a CI run, or when the account has answered the review request. Mentions and review requests on open items stay, for a future handler. GitHub brings a done thread back when new activity arrives.
 
 ## Release companion
 
@@ -42,7 +49,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 
 | Line | Meaning |
 | --- | --- |
-| 👍🏻 | Pull request approved before the merge |
+| 👍🏻 | Pull request approved for the merge companion |
 | 🏁 | Pull request merged, or release tag pushed |
 | 🤲🏻 | Security release issue or version bump pull request opened |
 | 🤞🏻 | Rebase, branch update, rerun, or approval of held runs requested |
@@ -68,4 +75,4 @@ tail -f ~/Library/Logs/release-companion.log
 
 ## Tests
 
-`checks.<system>.merge-companion` and `checks.<system>.release-companion` in `flake.nix` run `test_merge_companion.py` and `test_release_companion.py`. Run either file with `python3` to test without Nix.
+`checks.<system>.merge-companion`, `checks.<system>.release-companion`, and `checks.<system>.review-companion` in `flake.nix` run the matching `test_*.py` file. Run any of them with `python3` to test without Nix.

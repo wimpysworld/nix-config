@@ -68,9 +68,15 @@ def run(status="completed", conclusion="success", attempt=1):
 
 
 class DecideTest(unittest.TestCase):
-    def test_green_checks_merge(self):
-        action, _ = decide(pr([check("build", "SUCCESS")]), [run()], [], VIEWER)
-        self.assertEqual(action, "merge")
+    def test_green_checks_ask_for_approval_then_merge_only_on_an_approved_head(self):
+        green = pr([check("build", "SUCCESS")])
+        self.assertEqual(decide(green, [run()], [], VIEWER), ("approve", None))
+        # The author's own approval, or one for an older commit, does not count.
+        for login, commit in (("app/dependabot", HEAD), ("sith-zannah", "b" * 40)):
+            green["latestReviews"] = [{"author": login, "state": "APPROVED", "commit": commit}]
+            self.assertEqual(decide(green, [run()], [], VIEWER)[0], "approve", login)
+        green["latestReviews"] = [{"author": "sith-zannah", "state": "APPROVED", "commit": HEAD}]
+        self.assertEqual(decide(green, [run()], [], VIEWER), ("merge", None))
 
     def test_held_or_running_pull_request_run_waits(self):
         for status, conclusion in (("action_required", "action_required"), ("in_progress", None)):
@@ -82,11 +88,11 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(decide(red, [run(conclusion="failure", attempt=1)], [], VIEWER)[0], "rerun")
         self.assertNotEqual(decide(red, [run(conclusion="failure", attempt=2)], [], VIEWER)[0], "rerun")
 
-    def test_red_check_that_also_fails_on_base_merges(self):
+    def test_red_check_that_also_fails_on_base_passes_the_gate(self):
         red = pr([check("build", "FAILURE")])
         base = [check("build", "FAILURE")]
         action, _ = decide(red, [run(conclusion="failure", attempt=2)], base, VIEWER)
-        self.assertEqual(action, "merge")
+        self.assertEqual(action, "approve")
 
     def test_red_check_that_passes_or_is_absent_on_base_skips(self):
         red = pr([check("build", "FAILURE")])
@@ -120,7 +126,7 @@ class DecideTest(unittest.TestCase):
 
         self.assertEqual(bump(), "verify-bump")
         self.assertEqual(bump(bumpMatches=False), "skip-notice")
-        self.assertEqual(bump(bumpMatches=True), "merge")
+        self.assertEqual(bump(bumpMatches=True), "approve")
         self.assertEqual(bump(author="someone-else", bumpMatches=True), "hold")
         # Any other branch from a companion account takes the author route and waits for a review.
         self.assertEqual(bump(headRefName="release/next", bumpMatches=True), "wait")
@@ -134,11 +140,13 @@ class DecideTest(unittest.TestCase):
             own.update(changes)
             return decide(own, [run()], [check("build", "FAILURE")], VIEWER)
 
-        self.assertEqual(mine(), ("merge", {"approve": True}))
+        self.assertEqual(mine(), ("approve", None))
         self.assertEqual(mine(latestReviews=[{"author": "cubic-dev-ai", "state": "COMMENTED", "commit": "b" * 40}])[0], "wait")
         failing = mine(statusCheckRollup=[check("build", "FAILURE")])
         self.assertEqual(failing[0], "skip-notice")
         self.assertEqual(mine(author=VIEWER)[0], "wait")
+        approved = [{"author": "cubic-dev-ai", "state": "COMMENTED", "commit": HEAD}, {"author": "sith-zannah", "state": "APPROVED", "commit": HEAD}]
+        self.assertEqual(mine(author=VIEWER, latestReviews=approved)[0], "merge")
         self.assertEqual(mine(author="someone-else")[0], "hold")
 
 
