@@ -14,12 +14,14 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 
 from common import COMPANION_ACCOUNTS, OPENER, OWNERS, HttpError, github, run_with_health, send
 
 NAME = "linear-companion"
 LINEAR_API = "https://api.linear.app/graphql"
+# Linear opens an issue from its key alone, so Telegram lines omit the title slug.
+LINEAR_ISSUE = "https://linear.app/wimpress/issue/"
 TEAM_ID = "a8d7fe59-e5da-43ca-b837-6ccd9fcf6a29"
 PROJECT_ID = "4274360a-4bcd-4b21-91ea-2e894b02e7c9"
 # Search results name apps by their bot login.
@@ -113,17 +115,14 @@ def decide(item, issue):
 def telegram_line(action, status, item, facts, issue, key):
     """Return the Telegram line for one decide() result, or None when the transition stays silent.
 
-    A closure of an issue that Linear already shows as closed only removes its stage. An item
-    untouched on GitHub for more than a day is backlog catch-up, except a deletion.
+    A closure of an issue that Linear already shows as closed only removes its stage.
     """
-    url = item["html_url"]
+    url = LINEAR_ISSUE + key
     if action == "close" and issue["state_type"] in ("completed", "canceled"):
         return None
     if item.get("deleted"):
-        return f"🏴‍☠️ {url} ({key}): deleted"
-    if parse_time(item["updated_at"]) < datetime.now(UTC) - timedelta(days=1):
-        return None
-    line = f"{url} - {item['title']} ({key})"
+        return f"🏴‍☠️ {url}: deleted"
+    line = f"{url} - {item['title']}"
     if action == "create":
         return f"✨ {line}"
     if action == "reopen":
@@ -379,7 +378,7 @@ def report_transfer(lt, url, found):
     # Linear replaces the metadata of an attachment with the same URL, so the stored head is kept.
     data = {"issueId": found["issue"]["id"], "url": url, "title": f"{owner}/{repo}#{number}", "metadata": {**metadata, "transferred": True}}
     linear(lt, ATTACHMENT_CREATE, {"input": data})
-    send(f"🚚 {url} ({found['issue']['identifier']}): transferred, fix by hand")
+    send(f"🚚 {LINEAR_ISSUE}{found['issue']['identifier']}: transferred, fix by hand")
 
 
 def repo_visible(gh, owner, repo):

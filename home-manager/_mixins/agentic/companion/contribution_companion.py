@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from common import HttpError, Notified, github, infer, run_with_health, send
 from linear_companion import (
     ISSUE_UPDATE,
+    LINEAR_ISSUE,
     linear,
     linear_issues,
     parse_time,
@@ -153,11 +154,6 @@ def describe(old, result, login, url, head, held=False):
 # Linear and GitHub I/O.
 
 
-def fresh(item):
-    """Return True when the GitHub item changed within the last day, as in the Linear companion."""
-    return parse_time(item["updated_at"]) >= datetime.now(UTC) - timedelta(days=1)
-
-
 def read_item(gh, url):
     """Return the GitHub item, the model facts, the live head and the REST pull request."""
     owner, repo, _, number = url.split("/")[3:7]
@@ -229,8 +225,7 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
                 for run in held:
                     gh.request("POST", f"{base}/actions/runs/{run['id']}/approve")
                 print(f"{url} CI approved", flush=True)
-                if fresh(item):
-                    send(f"🤞🏻 {link} - {item['title']} ({key}): CI approved")
+                send(f"🤞🏻 {link} - {item['title']} ({key}): CI approved")
                 return
         else:
             facts["checks"] = [{"workflow": r.get("name"), "conclusion": r.get("conclusion")} for r in runs]
@@ -239,7 +234,7 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
     if result is None:
         print(f"{url} skip no valid assessment", flush=True)
         failure = f"{node['id']}:{item['updated_at']}:{head}"
-        notified.once(failure, f"🤷🏻 {link} - {item['title']} ({key}): no valid assessment, Linear unchanged")
+        notified.once(failure, f"🤷🏻 {LINEAR_ISSUE}{key} - {item['title']}: no valid assessment, Linear unchanged")
         return
     # The author or another host can act during the model call, so both sides are read again.
     again, _, head_again, _ = read_item(gh, url)
@@ -264,9 +259,8 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
     # A valid assessment ends the failure, so the item no longer goes last.
     notified.forget(f"{node['id']}:")
     print(f"{url} {stage} to {target}", flush=True)
-    if fresh(again):
-        line = f"{link} - {again['title']} ({key})"
-        send(f"💭 {line}: decide" if target == "decide" else f"⏳ {line}: waiting for {facts['author']}")
+    line = f"{LINEAR_ISSUE}{key} - {again['title']}"
+    send(f"💭 {line}: decide" if target == "decide" else f"⏳ {line}: waiting for {facts['author']}")
 
 
 def run():
