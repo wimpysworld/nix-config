@@ -1,6 +1,7 @@
 # Run by checks.<system>.linear-companion.
 # Guards the stage rules: an author's reply returns a waiting item to new, the companion
-# never sets ready or decide, and a closed item leaves its stage.
+# never sets ready or decide, and a closed item leaves its stage. Also guards the create cap:
+# a run creates only the two oldest untracked items and never caps closures.
 import itertools
 import sys
 import unittest
@@ -9,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from linear_companion import decide  # noqa: E402
+from linear_companion import create_oldest, decide, plan  # noqa: E402
 
 EARLIER = datetime(2026, 12, 1, tzinfo=timezone.utc)
 LATER = datetime(2026, 12, 2, tzinfo=timezone.utc)
@@ -55,6 +56,25 @@ class ClosureTest(unittest.TestCase):
         self.assertEqual(decide(completed, issue(stage="waiting")), ("close", None, "Done"))
         not_planned = item("closed", state_reason="not_planned")
         self.assertEqual(decide(not_planned, issue(stage="decide")), ("close", None, "Canceled"))
+
+
+class PlanTest(unittest.TestCase):
+    def test_creates_only_the_two_oldest_and_closures_are_not_capped(self):
+        def github(number, created_at, repo="quickemu"):
+            return {"html_url": f"https://github.com/o/{repo}/issues/{number}", "created_at": created_at}
+
+        def linear(state_type):
+            return {"issue": {"state": {"type": state_type}}, "metadata": None}
+
+        new = [github(1, "2026-12-03T00:00:00Z"), github(2, "2026-12-01T00:00:00Z"), github(3, "2026-12-02T00:00:00Z")]
+        unlabelled = github(4, "2026-11-01T00:00:00Z", repo="nolabel")
+        issues = {f"https://github.com/o/quickemu/issues/{n}": linear("backlog") for n in (10, 11, 12)}
+        _, gone, creates, missing = plan([*new, unlabelled], issues, {"quickemu": "id"}, set())
+        made = []
+        create_oldest(creates, lambda item: made.append(item["html_url"][-1]) or True)
+        self.assertEqual(made, ["2", "3"])
+        self.assertEqual(len(gone), 3)
+        self.assertEqual(missing, {"nolabel"})
 
 
 if __name__ == "__main__":
