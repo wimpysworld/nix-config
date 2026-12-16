@@ -44,8 +44,10 @@ query($url: String!) {
 """
 
 HISTORY_QUERY = """
-query($id: String!) {
-  issue(id: $id) { history(first: 250) { nodes { createdAt addedLabelIds } } }
+query($id: String!, $after: String) {
+  issue(id: $id) {
+    history(first: 250, after: $after) { nodes { createdAt addedLabelIds } pageInfo { hasNextPage endCursor } }
+  }
 }
 """
 
@@ -195,8 +197,14 @@ def gather(gh, lt, item, url, cfg):
     }
     if issue["stage"] == "waiting" and item["state"] == "open":
         waiting_id = cfg["stages"]["waiting"]
-        history = linear(lt, HISTORY_QUERY, {"id": node["id"]})["issue"]["history"]["nodes"]
-        added = [parse_time(h["createdAt"]) for h in history if waiting_id in (h["addedLabelIds"] or [])]
+        # History comes newest first, so stop at the first page that adds the label.
+        added, after = [], None
+        while True:
+            page = linear(lt, HISTORY_QUERY, {"id": node["id"], "after": after})["issue"]["history"]
+            added = [parse_time(h["createdAt"]) for h in page["nodes"] if waiting_id in (h["addedLabelIds"] or [])]
+            if added or not page["pageInfo"]["hasNextPage"]:
+                break
+            after = page["pageInfo"]["endCursor"]
         if added:
             issue["waiting_at"] = max(added)
             since = urllib.parse.quote(issue["waiting_at"].strftime("%Y-%m-%dT%H:%M:%SZ"))
