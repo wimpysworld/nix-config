@@ -10,19 +10,11 @@ let
     "zannah"
     "traya"
   ];
-  # The GitHub companion is paused, so its option defaults to false. Check its
-  # dormant wiring with the companion turned on, so that resuming it stays a
-  # one-line change. `checkHost` asserts that the real configuration has it off.
-  companionHome =
-    host:
-    homeConfigurations."martin@${host}".extendModules {
-      modules = [ { agentic.moltis.githubCompanion.enable = true; } ];
-    };
   # Expose the nested script without building or running either launcher.
   launcherScripts =
     host:
     let
-      home = companionHome host;
+      home = homeConfigurations."martin@${host}";
       module = import ../../home-manager/_mixins/agentic/moltis {
         inherit (home) config;
         pkgs = home.pkgs // {
@@ -48,8 +40,6 @@ let
               "MOLTIS_TEST_INNER_START${package.text}MOLTIS_TEST_INNER_END"
             else if (package.name or "") == "moltis-matrix-companion" then
               "MOLTIS_TEST_COMPANION_START${package.text}MOLTIS_TEST_COMPANION_END${lib.getExe package}"
-            else if (package.name or "") == "moltis-github-companion" then
-              "MOLTIS_TEST_GITHUB_COMPANION_START${package.text}MOLTIS_TEST_GITHUB_COMPANION_END${lib.getExe package}"
             else
               lib.getExe package;
         };
@@ -65,8 +55,6 @@ let
       companionParts = lib.splitString "MOLTIS_TEST_COMPANION_START" afterTtsInner;
       companionTail = lib.splitString "MOLTIS_TEST_COMPANION_END" (builtins.elemAt companionParts 1);
       afterMatrixInner = "${builtins.head companionParts}${builtins.elemAt companionTail 1}";
-      githubParts = lib.splitString "MOLTIS_TEST_GITHUB_COMPANION_START" afterMatrixInner;
-      githubTail = lib.splitString "MOLTIS_TEST_GITHUB_COMPANION_END" (builtins.elemAt githubParts 1);
       councilHookEntry =
         lib.findFirst (entry: (entry.name or "") == "matrix-council-context")
           (throw "Missing matrix-council-context hook")
@@ -76,20 +64,18 @@ let
     in
     assert builtins.length ttsParts == 2;
     assert builtins.length companionParts == 2;
-    assert builtins.length githubParts == 2;
     assert builtins.length hookParts == 2;
     {
       outer = builtins.head parts;
-      inner = "${builtins.head githubParts}${builtins.elemAt githubTail 1}";
+      inner = afterMatrixInner;
       ttsShim = builtins.head ttsTail;
       councilHook = builtins.head hookTail;
       companion = builtins.head companionTail;
-      githubCompanion = builtins.head githubTail;
     };
   launcherFixtures = map (
     host:
     let
-      c = (companionHome host).config;
+      c = (homeConfigurations."martin@${host}").config;
     in
     {
       inherit host;
@@ -122,31 +108,13 @@ let
     dataDir = "/synthetic/moltis";
     stateDir = "/synthetic/state";
   };
-  githubCompanionWrapper =
-    pkgs.callPackage ../../home-manager/_mixins/agentic/moltis/github-companion
-      {
-        agentName = "skrye";
-        updateModel = "custom-llama-swap::qwen4-35b-a3b";
-        sweepModel = "custom-llama-swap::qwen4-35b-a3b";
-        codeModel = "custom-llama-swap::qwen4-35b-a3b";
-        passwordPath = "/synthetic/matrix-password";
-        telegramBotTokenPath = "/synthetic/telegram-bot-token";
-        telegramAllowedUsersPath = "/synthetic/telegram-allowed-users";
-        dataDir = "/synthetic/moltis";
-        stateDir = "/synthetic/github-state";
-        linearClientIdPath = "/synthetic/linear-client-id";
-        linearClientSecretPath = "/synthetic/linear-client-secret";
-        linearLabelApiKeyPath = "/synthetic/linear-label-api-key";
-        linearTokenCacheDir = "/synthetic/linear-cache";
-        linearTeamKey = "WW";
-      };
   ghSecurityReleaseTag =
     pkgs.callPackage ../../home-manager/_mixins/development/github/gh-security-release-tag
       { };
   checkRestartInputs =
     host:
     let
-      home = companionHome host;
+      home = homeConfigurations."martin@${host}";
       c = home.config;
       restartState =
         config:
@@ -192,10 +160,6 @@ let
       withChanges {
         sops.secrets.MOLTIS_LINEAR_CLIENT_SECRET.key = lib.mkForce "moltis/restart-test/client_secret";
       } != original;
-    assert
-      withChanges {
-        sops.secrets.MOLTIS_LINEAR_LABEL_API_KEY.key = lib.mkForce "moltis/restart-test/label_api_key";
-      } != original;
     assert withHeartbeat c.agentic.assistants.moltis.heartbeatHash == original;
     assert withHeartbeat "moltis-restart-test" != original;
     assert
@@ -218,9 +182,8 @@ let
   checkHost =
     host:
     let
-      home = companionHome host;
+      home = homeConfigurations."martin@${host}";
       c = home.config;
-      deployed = homeConfigurations."martin@${host}".config;
       disabled =
         (home.extendModules {
           modules = [ { noughty.host.tags = lib.mkForce (lib.remove "moltis" c.noughty.host.tags); } ];
@@ -248,7 +211,6 @@ let
       ) files;
       guidelinesSource = (builtins.head guidelines).source;
       agentsBody = builtins.readFile (builtins.head agents).source;
-      heartbeatBody = builtins.readFile (builtins.head heartbeats).source;
       generalFindingWithdrawClause = "post a substantive `General` or unanchored finding (`gh pr review <pr-url> --comment --body-file <file>`, excluding approval text and comments that report no defect)";
       root = builtins.head tools;
       body = builtins.readFile root.source;
@@ -267,8 +229,6 @@ let
         if local then expectedMainModel else "openai-codex::gpt-6.3-astra@reasoning-medium";
       expectedReviewReasoningEffort = if local then null else "medium";
       expectedGithubUpdateModel = expectedMainModel;
-      expectedGithubSweepModel = expectedMainModel;
-      expectedGithubCodeModel = expectedReviewModel;
       expectedAssessmentModel = expectedMainModel;
       expectedAuxiliaryModel =
         if local then expectedMainModel else "openai-codex::gpt-6-luna@reasoning-high";
@@ -316,8 +276,6 @@ let
     assert builtins.length heartbeats == 2;
     assert lib.hasInfix generalFindingWithdrawClause agentsBody;
     assert lib.hasInfix "gh-review-withdraw-approval <pr-url>" agentsBody;
-    assert lib.hasInfix generalFindingWithdrawClause heartbeatBody;
-    assert lib.hasInfix "gh-review-withdraw-approval <pr-url>" heartbeatBody;
     assert builtins.all (
       entry: !(lib.hasPrefix "${c.home.homeDirectory}/.moltis/" entry.path)
     ) disabled.agentic.assistants.ownedSpec.files;
@@ -384,7 +342,6 @@ let
         ++ [
           "MOLTIS_LINEAR_CLIENT_ID"
           "MOLTIS_LINEAR_CLIENT_SECRET"
-          "MOLTIS_LINEAR_LABEL_API_KEY"
           "CLOUDFLARE_API_TOKEN"
           "MATRIX_PASSWORD"
         ]
@@ -400,11 +357,6 @@ let
       ];
     assert context.mainModel == expectedMainModel;
     assert c.agentic.moltis.matrix.enable;
-    # The paused companion must not start, and the internal heartbeat must not
-    # take over the GitHub maintenance in its place.
-    assert !deployed.agentic.moltis.githubCompanion.enable;
-    assert deployed.agentic.moltis.matrix.enable;
-    assert deployed.agentic.moltis.settings.heartbeat.enabled == false;
     assert settings.heartbeat.enabled == false;
     assert settings.heartbeat.every == "360m";
     assert lib.hasInfix "/bin/moltis-matrix-companion &" scripts.inner;
@@ -422,9 +374,6 @@ let
       "DEFAULT_STATE_DIR = ${builtins.toJSON "${c.xdg.stateHome}/moltis/matrix-companion-${agentName}"}"
       scripts.councilHook;
     assert lib.hasInfix "/bin/moltis-matrix-companion &\nchildren+=(\"$!\")" scripts.inner == darwin;
-    assert lib.hasInfix "/bin/moltis-github-companion &" scripts.inner;
-    assert lib.hasInfix "/bin/moltis-github-companion &\nchildren+=(\"$!\")" scripts.inner == darwin;
-    assert lib.hasInfix "/bin/moltis-github-companion &\n\nexec " scripts.inner == !darwin;
     assert lib.hasInfix "export MOLTIS_COMPANION_AGENT_NAME=${lib.escapeShellArg agentName}"
       scripts.companion;
     assert lib.hasInfix
@@ -449,106 +398,15 @@ let
       "export MOLTIS_COMPANION_RPC_URL=${lib.escapeShellArg "https://127.0.0.1:13131/api/rpc"}"
       scripts.companion;
     assert lib.hasInfix "companion.py" scripts.companion;
-    assert lib.hasInfix "export MOLTIS_GITHUB_COMPANION_AGENT_NAME=${lib.escapeShellArg agentName}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_UPDATE_MODEL=${lib.escapeShellArg expectedGithubUpdateModel}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_SWEEP_MODEL=${lib.escapeShellArg expectedGithubSweepModel}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_CODE_MODEL=${lib.escapeShellArg expectedGithubCodeModel}"
-      scripts.githubCompanion;
-    assert !(lib.hasInfix "MOLTIS_GITHUB_COMPANION_MAIN_MODEL" scripts.githubCompanion);
-    assert !(lib.hasInfix "MOLTIS_GITHUB_COMPANION_REVIEW_MODEL" scripts.githubCompanion);
-    assert lib.hasInfix "export MOLTIS_GITHUB_COMPANION_SCHEDULE_DOW=${
-      lib.escapeShellArg (
-        if host == "skrye" then
-          "2"
-        else if host == "zannah" then
-          "4"
-        else
-          "0"
-      )
-    }" scripts.githubCompanion;
-    assert lib.hasInfix "export MOLTIS_GITHUB_COMPANION_SCHEDULE_DAY_NAME=${
-      lib.escapeShellArg (
-        if host == "skrye" then
-          "Tuesday"
-        else if host == "zannah" then
-          "Thursday"
-        else
-          "disabled"
-      )
-    }" scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_MATRIX_SELF_USER_ID=${lib.escapeShellArg "@${agentName}:matrix.wimpys.world"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_MATRIX_ROOM_ID=${lib.escapeShellArg c.agentic.moltis.matrix.roomId}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_MATRIX_PASSWORD_PATH=${lib.escapeShellArg c.sops.secrets.MATRIX_PASSWORD.path}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_TELEGRAM_BOT_TOKEN_PATH=${lib.escapeShellArg c.sops.secrets.TELEGRAM_BOT_TOKEN.path}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_TELEGRAM_ALLOWED_USERS_PATH=${lib.escapeShellArg c.sops.secrets.TELEGRAM_ALLOWED_USERS.path}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_TELEGRAM_API_URL=${lib.escapeShellArg "https://api.telegram.org"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_DATA_DIR=${lib.escapeShellArg "${c.home.homeDirectory}/.moltis"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_STATE_DIR=${lib.escapeShellArg "${c.xdg.stateHome}/moltis/github-companion-${agentName}"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_RPC_URL=${lib.escapeShellArg "https://127.0.0.1:13131/api/rpc"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_COMMUNITY_AUTO_MERGE_ENABLED=${lib.escapeShellArg "true"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_COMMUNITY_AUTO_MERGE_MAX_LINES=${lib.escapeShellArg "150"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_COMMUNITY_AUTO_MERGE_MAX_FILES=${lib.escapeShellArg "5"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_COMMUNITY_AUTO_MERGE_EXCLUDED_REPOS=${lib.escapeShellArg "wimpysworld/nix-config"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix "companion.py" scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_LINEAR_CLIENT_ID_PATH=${lib.escapeShellArg c.sops.secrets.MOLTIS_LINEAR_CLIENT_ID.path}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_LINEAR_CLIENT_SECRET_PATH=${lib.escapeShellArg c.sops.secrets.MOLTIS_LINEAR_CLIENT_SECRET.path}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_LINEAR_LABEL_API_KEY_PATH=${lib.escapeShellArg c.sops.secrets.MOLTIS_LINEAR_LABEL_API_KEY.path}"
-      scripts.githubCompanion;
-    assert lib.hasInfix
-      "export MOLTIS_GITHUB_COMPANION_LINEAR_TOKEN_CACHE_DIR=${lib.escapeShellArg "${c.xdg.stateHome}/moltis/linear-${agentName}"}"
-      scripts.githubCompanion;
-    assert lib.hasInfix "export MOLTIS_GITHUB_COMPANION_LINEAR_TEAM_KEY=${lib.escapeShellArg "WW"}"
-      scripts.githubCompanion;
     assert !(lib.hasInfix "CLOUDFLARE_API_TOKEN" scripts.inner);
     assert !(lib.hasInfix "export CLOUDFLARE_API_TOKEN" scripts.outer);
     assert !(lib.hasInfix "export LINEAR_API_KEY" scripts.inner);
-    assert !(lib.hasInfix "MOLTIS_LINEAR_LABEL_API_KEY" scripts.inner);
     assert lib.hasInfix "unset LINEAR_API_KEY" scripts.inner;
     assert c.sops.secrets.MOLTIS_LINEAR_CLIENT_ID.key == "moltis/${host}/client_id";
     assert c.sops.secrets.MOLTIS_LINEAR_CLIENT_SECRET.key == "moltis/${host}/client_secret";
     assert c.sops.secrets.MOLTIS_LINEAR_CLIENT_SECRET.mode == "0400";
-    assert c.sops.secrets.MOLTIS_LINEAR_LABEL_API_KEY.key == "moltis/label_api_key";
-    assert c.sops.secrets.MOLTIS_LINEAR_LABEL_API_KEY.mode == "0400";
     assert !(disabled.sops.secrets ? MOLTIS_LINEAR_CLIENT_ID);
     assert !(disabled.sops.secrets ? MOLTIS_LINEAR_CLIENT_SECRET);
-    assert !(disabled.sops.secrets ? MOLTIS_LINEAR_LABEL_API_KEY);
     assert c.sops.secrets.LINEAR_API_KEY.key == disabled.sops.secrets.LINEAR_API_KEY.key;
     assert lib.hasInfix "-systemd-" scripts.inner == !darwin;
     assert
@@ -577,7 +435,6 @@ let
     assert !(lib.elem "LINEAR_API_KEY" envNames);
     assert !(settings.env ? LINEAR_API_KEY);
     assert !(settings.env ? MOLTIS_LINEAR_CLIENT_SECRET);
-    assert !(settings.env ? MOLTIS_LINEAR_LABEL_API_KEY);
     assert settings.mcp.servers == { };
     assert settings.tools.policy.deny == [ "mcp_*" ];
     assert builtins.all (name: lib.hasPrefix "mcp_" name) (
@@ -706,7 +563,6 @@ pkgs.runCommand "moltis-tools" { } ''
   test -x ${lib.getExe linearWrapper.linearServer}
   test -x ${lib.getExe cloudflareWrapper}
   test -x ${lib.getExe companionWrapper}
-  test -x ${lib.getExe githubCompanionWrapper}
   test -x ${lib.getExe ghSecurityReleaseTag}
   ${pkgs.python3}/bin/python3 - ${builtins.toFile "moltis-launcher-fixtures.json" (builtins.unsafeDiscardStringContext (builtins.toJSON launcherFixtures))} ${pkgs.bash}/bin/bash ${pkgs.sqlite}/bin <<'PY'
   import json
@@ -749,7 +605,7 @@ pkgs.runCommand "moltis-tools" { } ''
           marker.unlink()
           ready = re.search(r"(\[\[ -r .*?\]\]) && break", outer).group(1)
           failed = re.search(r"if (\[\[ ! -r .*?\]\]); then", outer).group(1)
-          for missing in (None, "MOLTIS_LINEAR_CLIENT_ID", "MOLTIS_LINEAR_CLIENT_SECRET", "MOLTIS_LINEAR_LABEL_API_KEY", "CONTEXT7_API_KEY", "CLOUDFLARE_API_TOKEN", "MATRIX_PASSWORD"):
+          for missing in (None, "MOLTIS_LINEAR_CLIENT_ID", "MOLTIS_LINEAR_CLIENT_SECRET", "CONTEXT7_API_KEY", "CLOUDFLARE_API_TOKEN", "MATRIX_PASSWORD"):
               if missing:
                   paths[missing].unlink()
               for condition, expected in ((ready, missing is None), (failed, missing is not None)):
@@ -842,12 +698,6 @@ pkgs.runCommand "moltis-tools" { } ''
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis/mcp-cli-migration}/test_mcporter.py ${lib.getExe mcporter}
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis/linear-token}/test_linear_token.py
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/matrix-companion/test_companion.py
-  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/github-companion/test_companion.py
-  test -f ${githubCompanionWrapper.linearSyncScript}
-  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 -c 'import sys; sys.path.insert(0, "${githubCompanionWrapper.companionSrc}/github-companion"); import linear_sync; assert linear_sync.load_linear_token_module() is not None'
-  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/github-companion/test_linear_sync.py
-  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 -c 'import sys; sys.path.insert(0, "${githubCompanionWrapper.companionSrc}/github-companion"); import release_flow'
-  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/github-companion/test_release_flow.py
   PATH=${
     lib.makeBinPath [
       pkgs.coreutils

@@ -26,7 +26,7 @@ Do branch, review-fix, and pull request work in `$HOME/Volatile/maintenance/<own
 
 When you push a branch, specify the remote and refspec explicitly without `-u` in a standalone `exec` call (`git push origin <branch>`).
 Pass `--no-track` on `git checkout -B` to avoid `.git/config` write warnings, and verify the actual branch after any checkout warning.
-The runtime command filter can match `-f` inside branch segments such as `-files` or `-filter` as a force-push flag. For a new branch, choose a branch name without `-f` segments; for an existing pull request or deterministic `security/*` branch whose remote name must stay fixed, report the rejection instead of pushing a different branch.
+The runtime command filter can match `-f` inside branch segments such as `-files` or `-filter` as a force-push flag. For a new branch, choose a branch name without `-f` segments; for an existing pull request branch whose remote name must stay fixed, report the rejection instead of pushing a different branch.
 
 When a blocked `.envrc` warning appears, `direnv` did not load the directory environment. Do not approve `.envrc` automatically; check the command's exit status and verify that required tools are available in `PATH` or through `nix`.
 
@@ -81,7 +81,6 @@ Pass plain prose without Markdown or raw URLs.
 
 Use `moltis-matrix-companion --status` through `exec` to inspect a credential-free JSON summary of Matrix companion state.
 Matrix companion runtime files live under `$HOME/.local/state/moltis/matrix-companion-<agent>/` (`$XDG_STATE_HOME/moltis/matrix-companion-<agent>/`): operational `state.json` (`0600`), turn-phase `active-turn.json` (`0600`), and credential `auth.json` (`0600`).
-GitHub companion runtime files live under `$HOME/.local/state/moltis/github-companion-<agent>/` (`$XDG_STATE_HOME/moltis/github-companion-<agent>/`): `state.json`, `active-dispatch.json`, `security-events.jsonl`, `outbox.json`, and `auth.json` (`0600`).
 Use `moltis-matrix-companion --status` or read `state.json` and `active-turn.json` for diagnostics; never read or expose `auth.json`.
 
 The `cron` runs action returns a bounded subset of the latest records in chronological order, with the latest record last.
