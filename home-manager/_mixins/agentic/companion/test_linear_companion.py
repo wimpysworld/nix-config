@@ -1,16 +1,18 @@
 # Run by checks.<system>.linear-companion.
 # Guards the stage rules: an author's reply, new commits, or a reopening move a tracked item
 # to updated, never to new, ready, or decide, and a closed item leaves its stage. Also guards the create cap:
-# a run creates only the two oldest untracked items and never caps closures.
+# a run creates only the two oldest untracked items and never caps closures. Also guards label creation:
+# only the label key creates a missing Repository label, and the item is tracked in the same run.
 import itertools
 import sys
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from linear_companion import create_oldest, decide, plan  # noqa: E402
+from linear_companion import TEAM_ID, add_labels, create_oldest, decide, plan  # noqa: E402
 
 EARLIER = datetime(2026, 12, 1, tzinfo=timezone.utc)
 LATER = datetime(2026, 12, 2, tzinfo=timezone.utc)
@@ -83,6 +85,28 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(made, ["2", "3", "1"])
         self.assertEqual(len(gone), 3)
         self.assertEqual(missing, {"nolabel"})
+
+
+class LabelTest(unittest.TestCase):
+    def test_missing_repository_label_is_created_with_the_label_key_and_the_item_is_tracked(self):
+        calls = []
+
+        def linear(token, query, variables, scheme="Bearer "):
+            calls.append((token, scheme, variables["input"]))
+            return {"issueLabelCreate": {"success": True, "issueLabel": {"id": "label"}}}
+
+        cfg = {"repos": {}, "repo_group": "group"}
+        github_item = {"html_url": "https://github.com/o/Nyala/issues/1", "created_at": "2026-12-01T00:00:00Z"}
+        with (
+            mock.patch("linear_companion.linear", linear),
+            mock.patch("linear_companion.read_secret", return_value="key"),
+            mock.patch("linear_companion.send"),
+        ):
+            add_labels([github_item], {}, cfg)
+        # Only the label key creates the label, and it goes without the Bearer scheme.
+        self.assertEqual(calls, [("key", "", {"name": "Nyala", "teamId": TEAM_ID, "parentId": "group"})])
+        _, _, creates, missing = plan([github_item], {}, cfg["repos"], set())
+        self.assertEqual((creates, missing), ([github_item], set()))
 
 
 if __name__ == "__main__":

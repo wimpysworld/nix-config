@@ -188,7 +188,10 @@ let
       package = mkCompanion "linear-companion" "linear_companion.py";
       minutes = minutes.linear;
       every = "every 30 minutes";
-      environment = linearEnvironment;
+      # The label key can only create labels, so only this companion gets it.
+      environment = linearEnvironment // {
+        COMPANION_LINEAR_LABEL_KEY_FILE = secrets.companion-linear-label-key.path;
+      };
     };
     contribution-companion = {
       description = "Assess new and updated community items in Linear";
@@ -241,6 +244,11 @@ lib.mkIf
       companion-linear-client-secret = {
         sopsFile = linearSopsFile;
         key = "moltis/${host.name}/client_secret";
+        mode = "0400";
+      };
+      companion-linear-label-key = {
+        sopsFile = linearSopsFile;
+        key = "moltis/label_api_key";
         mode = "0400";
       };
     };
