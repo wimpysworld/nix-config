@@ -278,6 +278,10 @@ def decide(pr, runs, base_checks, viewer):
     ):
         return "wait", f"{REVIEWER} has not reviewed the head"
 
+    # GitHub refuses a self-approval, so another host approves and merges a companion's own pull request.
+    if pr["author"] == viewer:
+        return "wait", "another companion merges its own pull request"
+
     # Regenerating a bump runs the project's recipe, so it comes last.
     if pr_class == "release" and pr["bumpMatches"] is None:
         return "verify-bump", None
@@ -287,7 +291,7 @@ def decide(pr, runs, base_checks, viewer):
     approved = any(
         r["author"] == viewer and r["state"] == "APPROVED" and r["commit"] == pr["headRefOid"] for r in pr["latestReviews"]
     )
-    return "merge", {"approve": not approved and pr["author"] != viewer}
+    return "merge", {"approve": not approved}
 
 
 # GitHub and Telegram I/O.
