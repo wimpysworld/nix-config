@@ -454,6 +454,7 @@ def merge(gh, pr, approve):
     line = f"{pr['url']} - {pr['title']}"
     if approve:
         gh.request("POST", f"{path}/pulls/{pr['number']}/reviews", {"event": "APPROVE", "commit_id": head})
+        send(f"👍🏻 {line}")
     status, _ = gh.request(
         "PUT",
         f"{path}/pulls/{pr['number']}/merge",
