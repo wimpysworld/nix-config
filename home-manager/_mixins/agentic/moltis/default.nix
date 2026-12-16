@@ -9,7 +9,6 @@
 let
   inherit (config.noughty) host;
   matrixCfg = config.agentic.moltis.matrix;
-  githubCompanionCfg = config.agentic.moltis.githubCompanion;
 
   isMartin = noughtyLib.isUser [ "martin" ];
   moltisEnabled = isMartin && (host.is.linux || host.is.darwin) && noughtyLib.hostHasTag "moltis";
@@ -28,8 +27,6 @@ let
   mainModel = "${mainProvider}::${mainModelName}";
   assessmentModel = mainModel;
   githubUpdateModel = mainModel;
-  githubSweepModel = mainModel;
-  githubCodeModel = reviewModel;
   reviewModel = if isTraya then "openai-codex::gpt-6.3-astra@reasoning-medium" else mainModel;
   reviewReasoningEffort = "medium";
   auxiliaryModel = if isTraya then "openai-codex::gpt-6-luna@reasoning-high" else mainModel;
@@ -65,14 +62,13 @@ let
   linearSecrets = [
     "MOLTIS_LINEAR_CLIENT_ID"
     "MOLTIS_LINEAR_CLIENT_SECRET"
-  ]
-  ++ lib.optional githubCompanionCfg.enable "MOLTIS_LINEAR_LABEL_API_KEY";
+  ];
   mcpExportedSecrets = lib.intersectLists [ "CONTEXT7_API_KEY" ] mcpRequiredSecrets;
   mcpReadySecrets =
     mcpRequiredSecrets
     ++ linearSecrets
     ++ lib.optional (mcpServerDefs.moltisCapabilities ? cloudflare-api) "CLOUDFLARE_API_TOKEN"
-    ++ lib.optional (matrixCfg.enable || githubCompanionCfg.enable) "MATRIX_PASSWORD";
+    ++ lib.optional matrixCfg.enable "MATRIX_PASSWORD";
   mcpInstructions = ''
     For all MCP operations, use only `mcporter --config "$MCPORTER_CONFIG" ...` through `exec`, with `--no-oauth`.
     Never use native MCP tools or management controls.
@@ -101,20 +97,6 @@ let
       "Traya"
     else
       "Skrye";
-  scheduleDow =
-    if agentName == "zannah" then
-      4
-    else if agentName == "traya" then
-      0
-    else
-      2;
-  scheduleDayName =
-    if agentName == "zannah" then
-      "Thursday"
-    else if agentName == "traya" then
-      "disabled"
-    else
-      "Tuesday";
 
   moltisSopsFile = ../../../../secrets/moltis.yaml;
   matrixSopsFile = ../../../../secrets/matrix.yaml;
@@ -261,7 +243,7 @@ let
     GIT_AUTHOR_EMAIL = moltisSopsFile;
     CONTEXT7_API_KEY = mcpSopsFile;
   }
-  // lib.optionalAttrs (matrixCfg.enable || githubCompanionCfg.enable) {
+  // lib.optionalAttrs matrixCfg.enable {
     MATRIX_PASSWORD = matrixSopsFile;
   };
 
@@ -270,11 +252,9 @@ let
     if lib.elem name linearSecrets then
       {
         sopsFile = linearSopsFile;
-        key =
-          if name == "MOLTIS_LINEAR_LABEL_API_KEY" then
-            "moltis/label_api_key"
-          else
-            "moltis/${agentName}/${if name == "MOLTIS_LINEAR_CLIENT_ID" then "client_id" else "client_secret"}";
+        key = "moltis/${agentName}/${
+          if name == "MOLTIS_LINEAR_CLIENT_ID" then "client_id" else "client_secret"
+        }";
         mode = "0400";
       }
     else if name == "MATRIX_PASSWORD" then
@@ -798,42 +778,6 @@ let
     rpcUrl = "https://127.0.0.1:13131/api/rpc";
   };
 
-  moltisGithubCompanion = pkgs.callPackage ./github-companion {
-    inherit
-      agentName
-      agentDisplayName
-      scheduleDow
-      scheduleDayName
-      ;
-    inherit (githubCompanionCfg)
-      pollIntervalMinutes
-      maxTasksPerSlot
-      maxTasksPerDay
-      dailyImplementationsCap
-      ;
-    updateModel = githubUpdateModel;
-    sweepModel = githubSweepModel;
-    codeModel = githubCodeModel;
-    selfUserId = matrixCfg.userId or "@${agentName}:matrix.wimpys.world";
-    roomId = matrixCfg.roomId or "!the-cauldron:matrix.wimpys.world";
-    homeserverUrl = "https://matrix.wimpys.world";
-    passwordPath = config.sops.secrets.MATRIX_PASSWORD.path;
-    telegramBotTokenPath = config.sops.secrets.TELEGRAM_BOT_TOKEN.path;
-    telegramAllowedUsersPath = config.sops.secrets.TELEGRAM_ALLOWED_USERS.path;
-    dataDir = "${homeDir}/.moltis";
-    stateDir = "${stateDir}/github-companion-${agentName}";
-    rpcUrl = "https://127.0.0.1:13131/api/rpc";
-    communityAutoMergeEnabled = true;
-    communityAutoMergeMaxLines = 150;
-    communityAutoMergeMaxFiles = 5;
-    communityAutoMergeExcludedRepos = [ "wimpysworld/nix-config" ];
-    linearClientIdPath = config.sops.secrets.MOLTIS_LINEAR_CLIENT_ID.path;
-    linearClientSecretPath = config.sops.secrets.MOLTIS_LINEAR_CLIENT_SECRET.path;
-    linearLabelApiKeyPath = lib.optionalString githubCompanionCfg.enable config.sops.secrets.MOLTIS_LINEAR_LABEL_API_KEY.path;
-    linearTokenCacheDir = "${stateDir}/linear-${agentName}";
-    linearTeamKey = "WW";
-  };
-
   moltisMatrixCouncilHook = pkgs.writeScript "moltis-matrix-council-hook" ''
     #!${lib.getExe pkgs.python3}
     import os
@@ -1076,9 +1020,6 @@ let
         ${lib.optionalString matrixCfg.enable ''
           ${lib.getExe moltisMatrixCompanion} &
         ''}
-        ${lib.optionalString githubCompanionCfg.enable ''
-          ${lib.getExe moltisGithubCompanion} &
-        ''}
         exec ${lib.getExe pkgs.moltis} "$@"
       ''}
       ${lib.optionalString host.is.darwin ''
@@ -1097,10 +1038,6 @@ let
         children+=("$!")
         ${lib.optionalString matrixCfg.enable ''
           ${lib.getExe moltisMatrixCompanion} &
-          children+=("$!")
-        ''}
-        ${lib.optionalString githubCompanionCfg.enable ''
-          ${lib.getExe moltisGithubCompanion} &
           children+=("$!")
         ''}
         ${lib.getExe pkgs.moltis} "$@" &
@@ -1218,40 +1155,6 @@ in
         type = lib.types.nullOr lib.types.str;
         default = "!the-cauldron:matrix.wimpys.world";
         description = "Provisioned unencrypted Matrix room ID. Room aliases are not accepted.";
-      };
-    };
-
-    githubCompanion = {
-      # The GitHub companion is paused on every host. While it is off, these
-      # stop: Dependabot and bot pull request handling, the 6-hour and weekly
-      # sweeps, Linear sync and `@mention` wake-ups, release tagging, community
-      # pull request automation, and the operator digest. Moltis chat and the
-      # Matrix companion keep working. To resume, restore the previous default:
-      #   moltisEnabled && noughtyLib.isHost [ "skrye" "zannah" "traya" ]
-      # Then review the `heartbeat.enabled` comment in this file and the
-      # companion assertions in `lib/tests/moltis-tools.nix`.
-      enable = lib.mkEnableOption "the Moltis GitHub notification and security companion" // {
-        default = false;
-      };
-      pollIntervalMinutes = lib.mkOption {
-        type = lib.types.ints.positive;
-        default = 30;
-        description = "Polling interval in minutes for the GitHub companion. Staggered automatically across skrye, traya, and zannah.";
-      };
-      maxTasksPerSlot = lib.mkOption {
-        type = lib.types.ints.positive;
-        default = if isTraya then 3 else 2;
-        description = "Maximum number of LLM tasks dispatched in a single polling slot.";
-      };
-      maxTasksPerDay = lib.mkOption {
-        type = lib.types.ints.positive;
-        default = 48;
-        description = "Maximum number of proactive Linear LLM tasks (triage_research, community_pr_reviews, todo_implementations) dispatched per Europe/London calendar day. Reactive GitHub notification dispatches (tasks) and direct operator replies do not check or increment daily_tasks.";
-      };
-      dailyImplementationsCap = lib.mkOption {
-        type = lib.types.ints.unsigned;
-        default = if isTraya then 0 else 8;
-        description = "Maximum number of autonomous Todo implementations dispatched per Europe/London calendar day. Zero disables Todo implementations.";
       };
     };
 
@@ -1639,9 +1542,7 @@ in
         heartbeat = {
           # The internal heartbeat runs `HEARTBEAT.md`, which is the GitHub
           # maintenance prompt: sweeps, Dependabot merges, and security alert
-          # fixes. It was the fallback for a disabled GitHub companion, so it
-          # stays off while the companion is paused. To restore the fallback,
-          # set this to `!config.agentic.moltis.githubCompanion.enable`.
+          # fixes. It stays off on every host.
           enabled = false;
           every = "360m";
           model = githubUpdateModel;

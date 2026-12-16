@@ -426,39 +426,7 @@ let
     "4ea621b099941df455de110db1deda26466a11fcc3d2b036f0a2e39747c715ea"
   ];
   moltisIdentity = readFileTrim (../moltis + "/IDENTITY_${lib.toUpper moltisAgentName}.md") + "\n";
-  moltisSchedule =
-    if moltisAgentName == "skrye" then
-      {
-        agentDisplayName = "Skrye";
-        dayName = "Tuesday";
-        dow = "2";
-      }
-    else if moltisAgentName == "zannah" then
-      {
-        agentDisplayName = "Zannah";
-        dayName = "Thursday";
-        dow = "4";
-      }
-    else
-      {
-        agentDisplayName = "Traya";
-        dayName = "disabled";
-        dow = "0";
-      };
-  moltisHeartbeat =
-    lib.replaceStrings
-      [
-        "@AGENT_NAME@"
-        "@SCHEDULE_DAY_NAME@"
-        "@SCHEDULE_DOW@"
-      ]
-      [
-        moltisSchedule.agentDisplayName
-        moltisSchedule.dayName
-        moltisSchedule.dow
-      ]
-      (readFileTrim ../moltis/HEARTBEAT.md)
-    + "\n";
+  moltisHeartbeat = readFileTrim ../moltis/HEARTBEAT.md + "\n";
   moltisLegacyInstructionsHash = builtins.hashString "sha256" (
     globalInstructions + "\n\n" + compose.houseStyleBody + "\n"
   );
