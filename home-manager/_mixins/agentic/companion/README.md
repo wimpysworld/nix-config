@@ -7,7 +7,7 @@ The companions are two small Python programs that run for `martin` on Skrye and 
 | `merge-companion` | Merges automated update pull requests and the release companion's version bumps once CI allows it | Every 30 minutes |
 | `release-companion` | Releases merged security fixes in the Haberdasher sources | Every hour |
 
-The hosts merge 10 minutes apart, so one acts while the others wait for CI. A release is rare and waits two hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes.
+The hosts merge 10 minutes apart, so one acts while the others wait for CI. A release is rare and waits six hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes.
 
 | Host | Merge companion | Release companion |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ A version bump from the release companion merges only when the project's `just r
 
 ## Release companion
 
-The release companion counts a fix as unreleased when a runtime Dependabot alert was fixed, or a pull request on a `security/` branch merged, since the latest release tag. Two hours after the newest fix, it opens a `Security release X.Y.Z` issue as the record. The version is the next patch, or the next minor when a `feat` commit is unreleased. An unreleased breaking change holds the release.
+The release companion counts a fix as unreleased when a runtime Dependabot alert was fixed, or a pull request on a `security/` branch merged, since the latest release tag. Six hours after the newest fix, it opens a `Security release X.Y.Z` issue as the record. The version is the next patch, or the next minor when a `feat` commit is unreleased. An unreleased breaking change holds the release.
 
 Once CI on the default branch is green, the companion runs the project's own `just release X.Y.Z` in a fresh clone, inside `nix develop` when the project has a flake. When the recipe commits a version bump, the companion pushes it as `release/X.Y.Z` and opens a pull request for the merge companion. When the recipe only tags, the companion pushes the tag and closes the issue. A project without a `release` recipe holds.
 

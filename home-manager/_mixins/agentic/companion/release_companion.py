@@ -33,8 +33,8 @@ from common import (
 
 NAME = "release-companion"
 HABERDASHER = "/repos/wimpysworld/Haberdasher/contents/haberdasher.yaml"
-# The old companion waited this long after a security merge, so that related fixes land in one release.
-COOLDOWN = timedelta(hours=2)
+# Fixes that merge close together, such as a batch of Dependabot security updates, ship in one release.
+COOLDOWN = timedelta(hours=6)
 
 TAG = re.compile(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)")
 BREAKING = re.compile(r"^[a-z]+(?:\([^)]+\))?!:", re.IGNORECASE)

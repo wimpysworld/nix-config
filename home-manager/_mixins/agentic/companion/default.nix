@@ -35,7 +35,7 @@ let
     SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
   };
   # The hosts merge 10 minutes apart, so one acts while the others wait for
-  # CI. A release is rare and waits two hours after a fix, so each host checks
+  # CI. A release is rare and waits six hours after a fix, so each host checks
   # once an hour, five minutes after one of its merge runs.
   minutes =
     {
