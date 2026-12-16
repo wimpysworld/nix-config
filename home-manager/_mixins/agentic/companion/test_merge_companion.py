@@ -1,5 +1,6 @@
 # Run by checks.<system>.merge-companion.
-# Each case guards one failure mode of the merge gate in decide().
+# Each case guards one failure mode of the merge gate in decide(), and
+# MergeTest guards the branch deletion after a merge.
 # ModelTest guards the local model route, infer() in common.py.
 import http.server
 import json
@@ -15,7 +16,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from common import health_transition, infer  # noqa: E402
-from merge_companion import decide  # noqa: E402
+from merge_companion import decide, merge  # noqa: E402
 
 HEAD = "a" * 40
 
@@ -53,6 +54,7 @@ def pr(rollup):
         "extraCommits": 0,
         "foreignAuthor": "",
         "bumpMatches": None,
+        "readyHead": None,
     }
 
 
@@ -173,6 +175,52 @@ class DecideTest(unittest.TestCase):
         approved = [{"author": "cubic-dev-ai", "state": "COMMENTED", "commit": HEAD}, {"author": "sith-zannah", "state": "APPROVED", "commit": HEAD}]
         self.assertEqual(mine(author=VIEWER, latestReviews=approved)[0], "merge")
         self.assertEqual(mine(author="someone-else")[0], "hold")
+
+    def community(self, **changes):
+        fork = pr([check("build", "SUCCESS")])
+        fork.update(
+            author="contributor",
+            isCrossRepository=True,
+            headRepositoryOwner="contributor",
+            headRefName="main",
+            labels=[],
+            readyHead=HEAD,
+        )
+        fork.update(changes)
+        return decide(fork, [run()], [check("build", "FAILURE")], VIEWER)
+
+    def test_community_pull_request_merges_only_at_the_ready_head(self):
+        approved = [{"author": "sith-zannah", "state": "APPROVED", "commit": HEAD}]
+        self.assertEqual(self.community(), ("approve", None))
+        self.assertEqual(self.community(latestReviews=approved), ("merge", None))
+        # Approvals never stand in for Martin's `ready`, and a later commit needs a new assessment.
+        for ready in (None, "b" * 40):
+            with self.subTest(ready=ready):
+                self.assertEqual(self.community(readyHead=ready, latestReviews=approved)[0], "hold")
+        # A check that also fails on the base still blocks a community pull request.
+        self.assertEqual(self.community(statusCheckRollup=[check("build", "FAILURE")])[0], "skip-notice")
+
+    def test_community_branch_is_never_updated(self):
+        for field, value in (("mergeStateStatus", "BEHIND"), ("mergeable", "CONFLICTING")):
+            with self.subTest(field=field):
+                self.assertEqual(self.community(**{field: value})[0], "skip-notice")
+
+
+class MergeTest(unittest.TestCase):
+    def test_fork_merge_never_deletes_a_base_branch(self):
+        # A fork's head branch named main shares its name with the base branch.
+        calls = []
+
+        class Hub:
+            def request(self, method, path, body=None, accept=()):
+                calls.append(method)
+                return 200, None
+
+        fork = pr([])
+        fork.update(isCrossRepository=True, headRefName="main", deleteBranchOnMerge=False)
+        with mock.patch("merge_companion.send"):
+            self.assertEqual(merge(Hub(), fork, None), "merged")
+        self.assertEqual(calls, ["PUT"])
 
 
 class HealthTest(unittest.TestCase):

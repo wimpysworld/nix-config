@@ -168,12 +168,14 @@ let
       package = mkCompanion "review-companion" "review_companion.py";
       minutes = minutes.review;
       every = "every 30 minutes";
+      environment = linearEnvironment;
     };
     merge-companion = {
       description = "Merge approved pull requests";
       package = mkCompanion "merge-companion" "merge_companion.py";
       minutes = minutes.merge;
       every = "every 30 minutes";
+      environment = linearEnvironment;
     };
     release-companion = {
       description = "Release merged security fixes";
