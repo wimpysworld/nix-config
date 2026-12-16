@@ -2,9 +2,9 @@
 
 Each run compares every open community item with the Community Contributions
 issues in Linear. It creates Linear issues for at most CREATE_CAP untracked
-items, oldest first, returns an item to `new` when its author answers or its
-head moves, and closes the Linear issue when the GitHub item closes. decide() holds every
-transition and makes no network call, so the unit tests cover it with plain
+items, oldest first, moves an item to `updated` when its author answers, its head
+moves, or it reopens, and closes the Linear issue when the GitHub item closes. decide()
+holds every transition and makes no network call, so the unit tests cover it with plain
 dictionaries. The companion never posts a comment and never sets any other stage.
 """
 
@@ -38,7 +38,7 @@ PROJECT_ISSUES_QUERY = """
 query($project: String!, $team: ID, $after: String) {
   project(id: $project) {
     issues(first: 250, after: $after, filter: { team: { id: { eq: $team } } }) {
-      nodes { id state { type } labels(first: 20) { nodes { id } } attachments(first: 10) { nodes { url metadata } } }
+      nodes { id state { type } completedAt canceledAt labels(first: 20) { nodes { id } } attachments(first: 10) { nodes { url metadata } } }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -82,8 +82,8 @@ mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { suc
 def decide(item, issue):
     """Return (action, stage, status) for one GitHub item and its Linear issue, or None.
 
-    item: state, merged, state_reason, is_pr, head, author_comment_at.
-    issue: stage, state_type, head, waiting_at; None when no Linear issue exists.
+    item: state, merged, state_reason, is_pr, head, author_comment_at, reopened_at.
+    issue: stage, state_type, head, waiting_at, closed_at; None when no Linear issue exists.
     """
     is_open = item["state"] == "open"
     if issue is None:
@@ -93,15 +93,20 @@ def decide(item, issue):
             done = item["merged"] if item["is_pr"] else item["state_reason"] == "completed"
             return "close", None, "Done" if done else "Canceled"
         return None
-    if (
+    if issue["state_type"] in ("completed", "canceled"):
+        # Martin can close a Linear issue while its item stays open, so only a later reopening counts.
+        if item["reopened_at"] and issue["closed_at"] and item["reopened_at"] > issue["closed_at"]:
+            return "reopen", "updated", "backlog"
+        return None
+    replied = (
         issue["stage"] == "waiting"
         and issue["waiting_at"]
         and item["author_comment_at"]
         and item["author_comment_at"] > issue["waiting_at"]
-    ):
-        return "to-new", "new", None
-    if item["is_pr"] and issue["head"] and item["head"] != issue["head"] and issue["stage"] != "new":
-        return "to-new", "new", None
+    )
+    pushed = item["is_pr"] and issue["head"] and item["head"] != issue["head"]
+    if replied or (pushed and issue["stage"] in ("waiting", "decide", "ready")):
+        return "to-updated", "updated", None
     return None
 
 
@@ -120,6 +125,8 @@ def plan(open_items, issues, repos, stages):
         url = item["html_url"].lower()
         if url in issues:
             tracked.append((item, issues[url]))
+        elif item.get("draft"):
+            continue  # A draft gets its Linear issue once it is ready for review.
         elif url.split("/")[4] in repos:
             untracked.append(item)
         else:
@@ -242,6 +249,7 @@ def gather(gh, lt, item, url, cfg, found):
         "is_pr": pr is not None,
         "head": None,
         "author_comment_at": None,
+        "reopened_at": None,
     }
     if pr and item["state"] == "open":
         facts["head"] = gh.get(f"/repos/{owner}/{repo}/pulls/{number}")["head"]["sha"]
@@ -255,7 +263,14 @@ def gather(gh, lt, item, url, cfg, found):
         "state_type": node["state"]["type"],
         "head": (found["metadata"] or {}).get("head"),
         "waiting_at": None,
+        "closed_at": None,
     }
+    if issue["state_type"] in ("completed", "canceled") and item["state"] == "open":
+        closed = node["completedAt"] if issue["state_type"] == "completed" else node["canceledAt"]
+        issue["closed_at"] = closed and parse_time(closed)
+        events = gh.pages(f"/repos/{owner}/{repo}/issues/{number}/events")
+        times = [parse_time(e["created_at"]) for e in events if e["event"] == "reopened"]
+        facts["reopened_at"] = max(times, default=None)
     if issue["stage"] == "waiting" and item["state"] == "open":
         waiting_id = cfg["stages"]["waiting"]
         # History comes newest first, so stop at the first page that adds the label.
@@ -311,17 +326,26 @@ def handle(gh, lt, item, cfg, found):
             raise
         print(f"{url} create {created['identifier']}", flush=True)
         return
-    if action in ("to-new", "close"):
+    if action in ("to-updated", "reopen", "close"):
         data = {"removedLabelIds": current} if current else {}
         if stage:
             data["addedLabelIds"] = [cfg["stages"][stage]]
-        if action == "close":
+        if status:
             data["stateId"] = cfg[status]
         linear(lt, ISSUE_UPDATE, {"id": issue_id, "input": data})
     # Linear updates an attachment with the same URL, so the stored head follows the pull request.
     if issue is not None and facts["head"] and facts["head"] != issue["head"]:
         attach(lt, issue_id, url, facts)
     print(f"{url} {action or 'none'} {status or stage or ''}".rstrip(), flush=True)
+
+
+def repo_visible(gh, owner, repo):
+    """Return True when the account can still read the repository."""
+    try:
+        gh.get(f"/repos/{owner}/{repo}")
+    except Exception:  # noqa: BLE001 - any failure means the item must not close.
+        return False
+    return True
 
 
 def run():
@@ -336,8 +360,11 @@ def run():
         try:
             item = gh.get(f"/repos/{owner}/{repo}/issues/{number}")
         except Exception as error:  # noqa: BLE001 - one item never stops the run.
-            # A deleted or transferred item would otherwise fail every run.
-            if isinstance(error, HttpError) and error.status in (301, 302, 307, 308, 404, 410):
+            # A deleted item closes as Canceled. A transferred item would otherwise fail every run.
+            # GitHub also answers 404 when the account loses access, so the repository must still answer.
+            if isinstance(error, HttpError) and error.status in (404, 410) and repo_visible(gh, owner, repo):
+                tracked.append(({"html_url": url, "number": int(number), "state": "closed"}, issues[url]))
+            elif isinstance(error, HttpError) and error.status in (301, 302, 307, 308):
                 print(f"{url} skip {error}", flush=True)
             else:
                 print(f"{url} error {type(error).__name__}: {error}", flush=True)

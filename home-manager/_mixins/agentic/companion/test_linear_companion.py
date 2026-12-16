@@ -1,6 +1,6 @@
 # Run by checks.<system>.linear-companion.
-# Guards the stage rules: an author's reply returns a waiting item to new, the companion
-# never sets ready or decide, and a closed item leaves its stage. Also guards the create cap:
+# Guards the stage rules: an author's reply, new commits, or a reopening move a tracked item
+# to updated, never to new, ready, or decide, and a closed item leaves its stage. Also guards the create cap:
 # a run creates only the two oldest untracked items and never caps closures.
 import itertools
 import sys
@@ -16,7 +16,7 @@ EARLIER = datetime(2026, 12, 1, tzinfo=timezone.utc)
 LATER = datetime(2026, 12, 2, tzinfo=timezone.utc)
 
 
-def item(state="open", is_pr=False, merged=False, state_reason=None, head=None, author_comment_at=None):
+def item(state="open", is_pr=False, merged=False, state_reason=None, head=None, author_comment_at=None, reopened_at=None):
     return {
         "state": state,
         "merged": merged,
@@ -24,28 +24,35 @@ def item(state="open", is_pr=False, merged=False, state_reason=None, head=None, 
         "is_pr": is_pr,
         "head": head,
         "author_comment_at": author_comment_at,
+        "reopened_at": reopened_at,
     }
 
 
-def issue(stage: str | None = "new", state_type="backlog", head=None, waiting_at=None):
-    return {"stage": stage, "state_type": state_type, "head": head, "waiting_at": waiting_at}
+def issue(stage: str | None = "new", state_type="backlog", head=None, waiting_at=None, closed_at=None):
+    return {"stage": stage, "state_type": state_type, "head": head, "waiting_at": waiting_at, "closed_at": closed_at}
 
 
 class StageTest(unittest.TestCase):
-    def test_author_reply_returns_waiting_to_new_and_never_sets_ready_or_decide(self):
-        self.assertEqual(
-            decide(item(author_comment_at=LATER), issue(stage="waiting", waiting_at=EARLIER)),
-            ("to-new", "new", None),
-        )
+    def test_contributor_action_moves_to_updated_and_never_to_new_ready_or_decide(self):
+        updated = ("to-updated", "updated", None)
+        self.assertEqual(decide(item(author_comment_at=LATER), issue(stage="waiting", waiting_at=EARLIER)), updated)
         self.assertIsNone(decide(item(author_comment_at=EARLIER), issue(stage="waiting", waiting_at=LATER)))
-        stages = (None, "new", "waiting", "ready", "decide")
-        for stage, state, is_pr, reply, head in itertools.product(
-            stages, ("open", "closed"), (False, True), (None, EARLIER, LATER), (None, "a", "b")
+        for stage in ("decide", "ready"):
+            self.assertEqual(decide(item(is_pr=True, head="b"), issue(stage=stage, head="a")), updated)
+        for state_type in ("completed", "canceled"):
+            closed = issue(stage=None, state_type=state_type, closed_at=EARLIER)
+            self.assertEqual(decide(item(reopened_at=LATER), closed), ("reopen", "updated", "backlog"))
+            # Martin closed the Linear issue after the last reopening, so it stays closed.
+            self.assertIsNone(decide(item(reopened_at=EARLIER), issue(stage=None, state_type=state_type, closed_at=LATER)))
+        stages = (None, "new", "updated", "waiting", "ready", "decide")
+        times = (None, EARLIER, LATER)
+        for stage, state_type, state, is_pr, reply, head, reopened in itertools.product(
+            stages, ("backlog", "completed", "canceled"), ("open", "closed"), (False, True), times, (None, "a", "b"), times
         ):
-            for linear_issue in (None, issue(stage=stage, head="a", waiting_at=EARLIER)):
-                result = decide(item(state, is_pr, head=head, author_comment_at=reply), linear_issue)
-                if result is not None:
-                    self.assertNotIn(result[1], ("ready", "decide"))
+            linear_issue = issue(stage, state_type, head="a", waiting_at=EARLIER, closed_at=EARLIER)
+            result = decide(item(state, is_pr, head=head, author_comment_at=reply, reopened_at=reopened), linear_issue)
+            if result is not None:
+                self.assertNotIn(result[1], ("new", "ready", "decide"))
 
 
 class ClosureTest(unittest.TestCase):
