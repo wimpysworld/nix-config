@@ -1,6 +1,6 @@
 # Companions
 
-The companions are five small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Three act in GitHub through the sith account. The Linear and contribution companions act in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and send one line for each transition that they make, from the host that makes it. The contribution companion is the only companion that calls the local model, through `infer()` in `common.py`.
+The companions are six small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Four act in GitHub through the sith account. The Linear and contribution companions act in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and send one line for each transition that they make, from the host that makes it. The contribution companion is the only companion that calls the local model, through `infer()` in `common.py`.
 
 | Companion | What it does | When it runs |
 | --- | --- | --- |
@@ -9,6 +9,7 @@ The companions are five small Python programs that run for `martin` on Skrye and
 | `release-companion` | Releases merged security fixes in the Haberdasher sources | Every hour |
 | `linear-companion` | Tracks community issues and pull requests in the Community Contributions Linear project | Every 30 minutes |
 | `contribution-companion` | Assesses `new` and `updated` items with the local model, and moves them to `decide` or `waiting` | Every 30 minutes |
+| `tombstone-companion` | Closes community items whose authors went quiet | Weekly at 13:37: Skrye on Monday, Traya on Wednesday, Zannah on Friday |
 
 The hosts merge 10 minutes apart, so one acts while the others wait for CI. Each host reviews five minutes before it merges, so it merges what it has just approved. A release is rare and waits six hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes. The Linear companion runs at minutes that no other companion uses, and a Linear run starts somewhere every 10 minutes. The contribution companion runs five minutes after each Linear run, so a new item is usually assessed within 15 minutes of its creation in Linear.
 
@@ -62,10 +63,11 @@ The companion never sets `decide`, `waiting`, or `ready`, changes a status only 
 
 Each run picks open Community Contributions issues in the `new` or `updated` stage, oldest identifier first, and assesses at most two. An item uses a slot when it reaches the model, also when the model gives no valid assessment or the item changes during the call. A closed item, a pull request whose head the Linear companion has not stored, or a pull request with a queued or running workflow run at its head never uses a slot. An item that got no valid assessment goes last on later runs, until an assessment for it is written to Linear. So one item that always fails never blocks the queue. The model reads the title, body, comments and, for a pull request, the file names and line counts, but no diff. It judges scope, completeness and contributor sentiment, not the code, so a pull request recommendation starts with `review pending`. When every run at the head has finished, the model also reads each workflow name and conclusion, but no logs, and treats a failing check as a reason for the author to act, unless a comment explains it.
 
-A pull request waits for CI before its assessment. When GitHub holds runs at the head for approval, `gate()` decides whether the companion approves them. It approves only when every rule holds:
+A pull request waits for CI before its assessment. Then `blockers()` lists what only its author can clear: a draft, a deleted head fork, merge conflicts, a failing check, or a change request from Martin or a sith agent that the same reviewer has not since approved or dismissed. A held run is not a failing check. When a blocker exists, `Next:` is the author with the blockers as the action, the item goes to `waiting`, and the companion approves no held runs. GitHub computes conflicts in the background, so a conflict that GitHub reports as unknown counts on a later assessment.
+
+When no blocker exists and GitHub holds runs at the head for approval, `gate()` decides whether the companion approves them. It approves only when every rule holds:
 
 - Every held run is a `pull_request` run for the head.
-- The pull request is not a draft.
 - No changed file is under `.github/`.
 - No workflow file on the base branch contains `self-hosted`. A workflow file that the companion cannot read fails the gate.
 - The author's GitHub account is at least 30 days old.
@@ -81,6 +83,15 @@ The companion writes only when nothing changed under it:
 - It also reads the Linear issue again, and skips the write when the stage changed or the issue closed. It builds the description from this fresh copy.
 
 A missing or malformed model answer writes nothing to Linear, and sends one 🤷🏻 line per item, update, and head. Invalid means a missing or extra key, `next` outside `martin` and `author`, an empty line or a line over 300 characters, a line in the detail that starts with `+++` or `>>>`, a detail over 4,000 characters, or a pull request recommendation without `review pending`. The companion never sets `ready`, never reviews code, and posts no comments.
+
+## Tombstone companion
+
+Each weekly run closes the community items whose authors went quiet, oldest first, at most five per run. It posts one comment that says why and asks for a new issue or pull request, then closes the item. It never reopens an item, and it closes an issue as not planned. An item in `ready` never closes. Two rules close an item:
+
+- **Author silent while blocked.** A non-draft item in `waiting` closes when the author has not commented or pushed for 30 days, counted from the later of the time it entered `waiting` and the last comment or review from Martin or a sith agent. GitHub must also show why the author acts next: that last trusted word is newer than anything from the author, or the pull request has a blocker from `blockers()`. An item in `decide` never closes, because Martin acts next.
+- **Abandoned draft.** A draft pull request closes when its author has not commented or pushed for 60 days, whatever its stage.
+
+The companion reads author activity from the GitHub timeline, not `updated_at`, because reviews and comments from bots also change `updated_at`. A push counts as the author's, because GitHub records no account on a commit event. Each closure sends one 🪦 line with the Linear link, and the Linear companion then closes the Linear issue as Canceled with a 🚩 line. A draft that Linear never tracked gets its GitHub link instead. GitHub still lets a pull request author reopen their pull request, and the Linear companion treats that as a reopen. `verdict()` in `tombstone_companion.py` holds both rules, and it makes no network call.
 
 ## Local model route
 
@@ -130,6 +141,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 💭 | Linear issue assessed and moved to `decide`, Martin acts next |
 | ⏳ | Linear issue assessed and moved to `waiting`, the author acts next |
 | 🤷🏻 | The model gave no valid assessment, Linear unchanged |
+| 🪦 | Community item closed because its author went quiet, with the reason |
 | 👇🏻 | Companion run failing |
 | 👆🏻 | Companion run recovered |
 
@@ -151,4 +163,4 @@ tail -f ~/Library/Logs/release-companion.log
 
 ## Tests
 
-`checks.<system>.contribution-companion`, `checks.<system>.linear-companion`, `checks.<system>.merge-companion`, `checks.<system>.release-companion`, and `checks.<system>.review-companion` in `flake.nix` run the matching `test_*.py` file. Run any of them with `python3` to test without Nix.
+`checks.<system>.contribution-companion`, `checks.<system>.linear-companion`, `checks.<system>.merge-companion`, `checks.<system>.release-companion`, `checks.<system>.review-companion`, and `checks.<system>.tombstone-companion` in `flake.nix` run the matching `test_*.py` file. Run any of them with `python3` to test without Nix.

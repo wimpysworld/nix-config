@@ -133,6 +133,35 @@ let
       };
     }
     .${host.name};
+  # One tombstone run a week per host, on different days, so a host that is down
+  # delays a closure by two days, not a week. launchd numbers Monday as 1.
+  weekly =
+    {
+      skrye = {
+        day = "Mon";
+        weekday = 1;
+      };
+      traya = {
+        day = "Wed";
+        weekday = 3;
+      };
+      zannah = {
+        day = "Fri";
+        weekday = 5;
+      };
+    }
+    .${host.name}
+    // {
+      hour = 13;
+      minute = 37;
+    };
+  # The same token cache as Moltis, so the companions share one Linear app token.
+  linearEnvironment = {
+    COMPANION_LINEAR_CLIENT_ID_FILE = secrets.companion-linear-client-id.path;
+    COMPANION_LINEAR_CLIENT_SECRET_FILE = secrets.companion-linear-client-secret.path;
+    COMPANION_LINEAR_TOKEN_CACHE = "${config.xdg.stateHome}/moltis/linear-${host.name}";
+    PYTHONPATH = "${../moltis/linear-token}";
+  };
   companions = {
     review-companion = {
       description = "Approve pull requests that pass the merge gate and clear notifications";
@@ -157,25 +186,21 @@ let
       package = mkCompanion "linear-companion" "linear_companion.py";
       minutes = minutes.linear;
       every = "every 30 minutes";
-      # The same token cache as Moltis, so the two share one Linear app token.
-      environment = {
-        COMPANION_LINEAR_CLIENT_ID_FILE = secrets.companion-linear-client-id.path;
-        COMPANION_LINEAR_CLIENT_SECRET_FILE = secrets.companion-linear-client-secret.path;
-        COMPANION_LINEAR_TOKEN_CACHE = "${config.xdg.stateHome}/moltis/linear-${host.name}";
-        PYTHONPATH = "${../moltis/linear-token}";
-      };
+      environment = linearEnvironment;
     };
     contribution-companion = {
       description = "Assess new and updated community items in Linear";
       package = mkCompanion "contribution-companion" "contribution_companion.py";
       minutes = minutes.contribution;
       every = "every 30 minutes";
-      environment = {
-        COMPANION_LINEAR_CLIENT_ID_FILE = secrets.companion-linear-client-id.path;
-        COMPANION_LINEAR_CLIENT_SECRET_FILE = secrets.companion-linear-client-secret.path;
-        COMPANION_LINEAR_TOKEN_CACHE = "${config.xdg.stateHome}/moltis/linear-${host.name}";
-        PYTHONPATH = "${../moltis/linear-token}";
-      };
+      environment = linearEnvironment;
+    };
+    tombstone-companion = {
+      description = "Close community items whose authors went quiet";
+      package = mkCompanion "tombstone-companion" "tombstone_companion.py";
+      inherit weekly;
+      every = "weekly";
+      environment = linearEnvironment;
     };
   };
   pad = minute: lib.fixedWidthNumber 2 minute;
@@ -242,7 +267,11 @@ lib.mkIf
       lib.mapAttrs (_: companion: {
         Unit.Description = "${companion.description} ${companion.every}";
         Timer = {
-          OnCalendar = "*-*-* *:${lib.concatMapStringsSep "," pad companion.minutes}:00";
+          OnCalendar =
+            if companion ? weekly then
+              "${companion.weekly.day} *-*-* ${pad companion.weekly.hour}:${pad companion.weekly.minute}:00"
+            else
+              "*-*-* *:${lib.concatMapStringsSep "," pad companion.minutes}:00";
           Persistent = false;
         };
         Install.WantedBy = [ "timers.target" ];
@@ -256,7 +285,17 @@ lib.mkIf
         config = {
           ProgramArguments = [ (lib.getExe companion.package) ];
           EnvironmentVariables = environment // companion.environment or { };
-          StartCalendarInterval = map (minute: { Minute = minute; }) companion.minutes;
+          StartCalendarInterval =
+            if companion ? weekly then
+              [
+                {
+                  Weekday = companion.weekly.weekday;
+                  Hour = companion.weekly.hour;
+                  Minute = companion.weekly.minute;
+                }
+              ]
+            else
+              map (minute: { Minute = minute; }) companion.minutes;
           StandardOutPath = "${config.home.homeDirectory}/Library/Logs/${name}.log";
           StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/${name}.log";
         };

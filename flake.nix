@@ -247,6 +247,10 @@
             PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/companion}/test_release_companion.py
             touch "$out"
           '';
+          tombstone-companion = pkgs.runCommand "tombstone-companion" { } ''
+            PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/companion}/test_tombstone_companion.py
+            touch "$out"
+          '';
           gh-code-scanning-dismiss = import ./lib/tests/gh-code-scanning-dismiss.nix {
             inherit pkgs;
           };
