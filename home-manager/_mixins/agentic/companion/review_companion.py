@@ -74,11 +74,13 @@ def answer_invitations(gh):
 
 
 def untrusted_mention(thread, comment, viewer):
-    """Return (url, login) for a mention by an untrusted account, or None.
+    """Return (url, login, reactions) for a mention by an untrusted account, or None.
 
     comment is the thread's latest comment, which is the pull request or issue
     itself when it has no comments, or None. When it does not hold the mention,
     the author of the mention is unknown, so the thread stays for a person.
+    reactions is the API URL for reactions to the comment. A pull request takes
+    reactions through its issue.
     """
     if thread["reason"] != "mention" or not comment:
         return None
@@ -87,7 +89,7 @@ def untrusted_mention(thread, comment, viewer):
     login = (comment.get("user") or {}).get("login") or ""
     if login.lower() in TRUSTED:
         return None
-    return comment["html_url"], login
+    return comment["html_url"], login, re.sub(r"/pulls/(\d+)$", r"/issues/\1", comment["url"]) + "/reactions"
 
 
 def fetch(gh, url):
@@ -123,6 +125,7 @@ def review(gh, viewer, author, owner, repo, number):
 
 
 def clear_inbox(gh, viewer):
+    failed = []
     # Read the whole inbox first, because marking a thread done shifts the later pages.
     for thread in gh.pages("/notifications?all=true&is_done=false", size=50):
         try:
@@ -137,11 +140,27 @@ def clear_inbox(gh, viewer):
                 continue
             latest = thread["subject"].get("latest_comment_url")
             mention = untrusted_mention(thread, fetch(gh, latest) if latest else None, viewer)
+            if not mention:
+                continue
+            url, login, reactions = mention
+            line = f"👋🏻 {url} - mentioned by {login}"
+            # 👀 shows the contributor that the mention was read. GitHub keeps one reaction per account.
+            try:
+                if not reactions.startswith(f"{API}/repos/"):
+                    raise ValueError(f"not a GitHub API URL: {reactions}")
+                gh.request("POST", reactions, {"content": "eyes"}, accept=(200, 201))
+                line += ", 👀 added"
+            except Exception as error:  # noqa: BLE001 - a failed reaction never stops the line.
+                print(f"{url} reaction error {type(error).__name__}: {error}", flush=True)
+                failed.append(url)
             # An untrusted mention is reported once and ignored. A new mention brings the thread back.
-            if mention and send(f"👋🏻 {mention[0]} - mentioned by {mention[1]}"):
-                mark_done(gh, thread, f"untrusted mention by {mention[1]}")
+            if send(line):
+                mark_done(gh, thread, f"untrusted mention by {login}")
         except Exception as error:  # noqa: BLE001 - one thread never stops the run.
             print(f"notification {thread.get('id')} error {type(error).__name__}: {error}", flush=True)
+    # A failed reaction reaches the health alert.
+    if failed:
+        raise RuntimeError(f"{len(failed)} reactions failed: " + ", ".join(failed))
 
 
 def run():
