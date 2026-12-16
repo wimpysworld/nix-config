@@ -112,6 +112,9 @@ def linear(token, query, variables):
         raise HttpError(error.code, "Linear GraphQL") from None
     if data.get("errors"):
         raise RuntimeError("Linear errors: " + "; ".join(e.get("message", "") for e in data["errors"]))
+    for name, result in data["data"].items():
+        if isinstance(result, dict) and result.get("success") is False:
+            raise RuntimeError(f"Linear {name} returned success false")
     return data["data"]
 
 
