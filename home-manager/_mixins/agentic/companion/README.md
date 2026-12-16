@@ -58,9 +58,19 @@ The companion never sets `decide`, `waiting`, or `ready`, changes a status only 
 
 ## Contribution companion
 
-Each run picks open Community Contributions issues in the `new` or `updated` stage, oldest identifier first, and assesses at most two. An item uses a slot when it reaches the model, also when the model gives no valid assessment or the item changes during the call. A closed item, or a pull request whose head the Linear companion has not stored, never uses a slot. An item that got no valid assessment goes last on later runs, until an assessment for it is written to Linear. So one item that always fails never blocks the queue. The model reads the title, body, comments and, for a pull request, the file names and line counts, but no diff. It judges scope, completeness and contributor sentiment, not the code, so a pull request recommendation starts with `review pending`.
+Each run picks open Community Contributions issues in the `new` or `updated` stage, oldest identifier first, and assesses at most two. An item uses a slot when it reaches the model, also when the model gives no valid assessment or the item changes during the call. A closed item, a pull request whose head the Linear companion has not stored, or a pull request with a queued or running workflow run at its head never uses a slot. An item that got no valid assessment goes last on later runs, until an assessment for it is written to Linear. So one item that always fails never blocks the queue. The model reads the title, body, comments and, for a pull request, the file names and line counts, but no diff. It judges scope, completeness and contributor sentiment, not the code, so a pull request recommendation starts with `review pending`. When every run at the head has finished, the model also reads each workflow name and conclusion, but no logs, and treats a failing check as a reason for the author to act, unless a comment explains it.
 
-The first three lines of the Linear description become `Next:` (Martin or the author's login, and the action), `Recommend:` and `Answer:` (the stage change that Martin makes, which the companion writes from `Next:`, not the model). The GitHub link follows, then a collapsed `+++ Assessment` section with the detail. For a pull request, that section starts with `Assessed head: <sha>`. A re-assessment replaces only that block, also when Linear returns it with `>>>` fences, and any other description text stays below it. The same update moves the issue to `decide` when Martin acts next, or to `waiting` when the author does. A 💭 or ⏳ line goes out only when the GitHub item changed within the last day, as in the Linear companion.
+A pull request waits for CI before its assessment. When GitHub holds runs at the head for approval, `gate()` decides whether the companion approves them. It approves only when every rule holds:
+
+- Every held run is a `pull_request` run for the head.
+- The pull request is not a draft.
+- No changed file is under `.github/`.
+- No workflow file on the base branch contains `self-hosted`. A workflow file that the companion cannot read fails the gate.
+- The author's GitHub account is at least 30 days old.
+
+Fork `pull_request` runs get a read-only token and no secrets, so the gate protects runner time and self-hosted hardware, and shows you every workflow change. The companion never changes the repository's approval policy. When the gate passes, the companion approves each held run, which uses a slot and sends one 🤞🏻 line, and it assesses the finished CI on a later run. Approved runs are no longer held, so each head is approved at most once. When the gate fails, the companion assesses the item, but `Next:` is Martin with `decide whether to run CI, held because <reason>`, and `Answer:` says to approve the runs on GitHub, then set `updated` to re-assess, or cancel the issue.
+
+The first three lines of the Linear description become `Next:` (Martin or the author's login, and the action), `Recommend:` and `Answer:` (the stage change that Martin makes, which the companion writes from `Next:` or the gate, not the model). The GitHub link follows, then a collapsed `+++ Assessment` section with the detail. For a pull request, that section starts with `Assessed head: <sha>`. A re-assessment replaces only that block, also when Linear returns it with `>>>` fences, and any other description text stays below it. The same update moves the issue to `decide` when Martin acts next, or to `waiting` when the author does. A 💭, ⏳ or 🤞🏻 line goes out only when the GitHub item changed within the last day, as in the Linear companion.
 
 The companion writes only when nothing changed under it:
 
@@ -102,7 +112,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 👍🏻 | Pull request approved for the merge companion |
 | 🏁 | Pull request merged, or release tag pushed |
 | 🤲🏻 | Security release issue or version bump pull request opened |
-| 🤞🏻 | Rebase, branch update, rerun, or approval of held runs requested |
+| 🤞🏻 | Rebase, branch update, rerun, or approval of held runs requested, or held CI runs approved on a community pull request (`CI approved`) |
 | ✋🏻 | Item held for you, including a merge that a repository rule refuses |
 | 👋🏻 | Mention by an account outside `AUTHORS`, ignored |
 | 🫶🏻 | Repository invitation accepted |

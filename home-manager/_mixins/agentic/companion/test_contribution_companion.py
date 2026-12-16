@@ -1,15 +1,24 @@
 # Run by checks.<system>.contribution-companion.
 # Guards the trust boundary on the model result: only a valid result reaches Linear, contributor
-# text stays data, and only decide or waiting can follow. Also guards the description against data loss.
+# text stays data, and only decide or waiting can follow. Also guards the description against data loss,
+# and the gate that lets the companion approve CI runs that GitHub holds on a community pull request.
 import json
 import sys
 import unittest
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from contribution_companion import ISSUE_UPDATE, assess, describe, request, validate
+from contribution_companion import (
+    ISSUE_UPDATE,
+    assess,
+    describe,
+    gate,
+    request,
+    validate,
+)
 
 URL = "https://github.com/wimpysworld/example/pull/7"
 HEAD = "a" * 40
@@ -98,6 +107,32 @@ class AssessmentTest(unittest.TestCase):
         self.assertNotIn(">>>", third)
         self.assertIn(migrated, third)
         self.assertIn("Martin's note below the assessment.", third)
+
+    def test_gate(self):
+        now = datetime(2026, 6, 1, tzinfo=UTC)
+        run = {"id": 1, "event": "pull_request", "head_sha": HEAD}
+        passing = {
+            "held": [run],
+            "head": HEAD,
+            "draft": False,
+            "files": ["README.md", "src/.github/note.md"],
+            "workflows": ["jobs:\n  build:\n    runs-on: ubuntu-latest\n"],
+            "created": "2026-05-01T00:00:00Z",
+            "now": now,
+        }
+        self.assertIsNone(gate(**passing))
+        failing = [
+            {"held": [run, {**run, "id": 2, "event": "pull_request_target"}]},
+            {"held": [{**run, "head_sha": "b" * 40}]},
+            {"draft": True},
+            {"files": ["README.md", ".github/workflows/ci.yml"]},
+            {"workflows": ["runs-on: ubuntu-latest", "runs-on: [self-hosted, linux]"]},
+            {"workflows": None},
+            {"created": "2026-05-03T00:00:00Z"},
+        ]
+        for change in failing:
+            with self.subTest(change=change):
+                self.assertIsNotNone(gate(**{**passing, **change}))
 
 
 if __name__ == "__main__":

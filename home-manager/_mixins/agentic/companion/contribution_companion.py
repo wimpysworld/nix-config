@@ -4,15 +4,18 @@ Each run asks the local model about at most ASSESS_CAP items, oldest first. It
 rewrites the three opening lines of the Linear description (Next, Recommend and
 Answer) and moves the issue to `decide` or `waiting` in one update. A missing or
 malformed model answer writes nothing. The companion never reviews code, never
-sets `ready`, and posts no comments. request(), validate() and describe() make no
-network call, so the unit tests cover them with plain data.
+sets `ready`, and posts no comments. A pull request waits for CI, and gate()
+decides whether the companion approves runs that GitHub holds. request(),
+validate(), gate() and describe() make no network call, so the unit tests cover
+them with plain data.
 """
 
+import base64
 import json
 import sys
 from datetime import UTC, datetime, timedelta
 
-from common import Notified, github, infer, run_with_health, send
+from common import HttpError, Notified, github, infer, run_with_health, send
 from linear_companion import (
     ISSUE_UPDATE,
     linear,
@@ -21,9 +24,11 @@ from linear_companion import (
     setup,
     token,
 )
+from merge_companion import is_held
 
 NAME = "contribution-companion"
 ASSESS_CAP = 2
+MIN_ACCOUNT_AGE = timedelta(days=30)
 EFFORT = "low"
 LINE_LIMIT = 300
 DETAIL_LIMIT = 4000
@@ -38,6 +43,7 @@ Set "action" to what the person in "next" does, in their own terms, in one short
 When Martin must ask the author something, "action" and "recommend" say what Martin asks.
 Set "recommend" to your recommendation to Martin, in one short sentence.
 For a pull request, judge its scope, its completeness and the contributor's sentiment, not the code, and start "recommend" with "review pending".
+A failing check in "checks" is a reason for the author to act, unless a comment explains it.
 Set "detail" to the reasons behind the assessment, in short Markdown paragraphs or bullets.
 Each of action and recommend is one line. No line in detail starts with "+++" or ">>>"."""
 
@@ -66,6 +72,8 @@ def request(facts):
     keys = ("kind", "repository", "author", "title", "body", "comments")
     if facts["kind"] == "pull request":
         keys += ("files", "additions", "deletions")
+    if "checks" in facts:
+        keys += ("checks",)
     return INSTRUCTIONS, json.dumps({key: facts[key] for key in keys}, ensure_ascii=False)
 
 
@@ -86,14 +94,37 @@ def validate(result, is_pr):
     return clean
 
 
-def describe(old, result, login, url, head):
+def gate(held, head, draft, files, workflows, created, now):
+    """Return None when the held runs may be approved, or the reason when they may not.
+
+    `workflows` holds the text of each workflow file on the base branch, or None when
+    any of them could not be read. `created` is the author's account creation time.
+    """
+    if any(r.get("event") != "pull_request" or r.get("head_sha") != head for r in held):
+        return "a held run is not a pull_request run on the head"
+    if draft:
+        return "the pull request is a draft"
+    if any(path.startswith(".github/") for path in files):
+        return "it changes files under .github/"
+    if workflows is None:
+        return "the base workflow files could not be read"
+    if any("self-hosted" in text for text in workflows):
+        return "a base workflow uses self-hosted runners"
+    if parse_time(created) > now - MIN_ACCOUNT_AGE:
+        return "the author's GitHub account is under 30 days old"
+    return None
+
+
+def describe(old, result, login, url, head, held=False):
     """Return the new description: the assessment block, then any other text from `old`.
 
     A description that starts with an earlier assessment loses that block only, up to
     its closing fence. Linear may return the `+++` fence that the API writes as `>>>`,
     so either form ends the block. Any other description moves below the new block.
     """
-    if result["next"] == "martin":
+    if held:
+        who, answer = "Martin", "approve the runs on GitHub, then set updated to re-assess, or cancel the issue."
+    elif result["next"] == "martin":
         who, answer = "Martin", "set ready to accept, waiting to ask the author, or cancel the issue."
     else:
         who, answer = login, f"nothing until {login} replies, or set ready to accept now, or cancel the issue."
@@ -128,7 +159,7 @@ def fresh(item):
 
 
 def read_item(gh, url):
-    """Return the GitHub item, the model facts, and the live head of a pull request."""
+    """Return the GitHub item, the model facts, the live head and the REST pull request."""
     owner, repo, _, number = url.split("/")[3:7]
     base = f"/repos/{owner}/{repo}"
     item = gh.get(f"{base}/issues/{number}")
@@ -141,19 +172,36 @@ def read_item(gh, url):
         "body": item.get("body") or "",
         "comments": [{"author": (c.get("user") or {}).get("login"), "body": c.get("body") or ""} for c in comments],
     }
-    head = None
+    head = pr = None
     if item.get("pull_request"):
         pr = gh.get(f"{base}/pulls/{number}")
         head = pr["head"]["sha"]
         facts["files"] = [f["filename"] for f in gh.pages(f"{base}/pulls/{number}/files")]
         facts["additions"], facts["deletions"] = pr["additions"], pr["deletions"]
-    return item, facts, head
+    return item, facts, head, pr
+
+
+def base_workflows(gh, base, ref):
+    """Return the text of every workflow file on `ref`, or None when any read fails."""
+    try:
+        entries = gh.get(f"{base}/contents/.github/workflows?ref={ref}")
+        texts = [base64.b64decode(gh.get(e["url"])["content"]).decode("utf-8") for e in entries if e["type"] == "file"]
+    except (HttpError, KeyError, ValueError):
+        return None
+    # The contents API returns empty content for a file over 1 MB.
+    return None if any(not text for text in texts) else texts
+
+
+def run_states(gh, base, head):
+    """Return the workflow runs at `head` and the set of their IDs, statuses and conclusions."""
+    runs = gh.pages(f"{base}/actions/runs?head_sha={head}", key="workflow_runs")
+    return runs, {(r["id"], r.get("status"), r.get("conclusion")) for r in runs}
 
 
 def assess(gh, lt, url, found, stage, cfg, notified, asked):
     node = found["issue"]
     key = node["identifier"]
-    item, facts, head = read_item(gh, url)
+    item, facts, head, pr = read_item(gh, url)
     link = item["html_url"]
     if item["state"] != "open":
         print(f"{url} skip closed", flush=True)
@@ -164,6 +212,28 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
         print(f"{url} skip head not recorded", flush=True)
         return
     is_pr = head is not None
+    reason = None
+    if is_pr:
+        base = "/repos/" + "/".join(url.split("/")[3:5])
+        runs, states = run_states(gh, base, head)
+        held = [r for r in runs if is_held(r)]
+        if any(r.get("status") != "completed" for r in runs if not is_held(r)):
+            print(f"{url} skip CI running", flush=True)
+            return
+        if held:
+            workflows = base_workflows(gh, base, pr["base"]["ref"])
+            created = gh.get(f"/users/{facts['author']}")["created_at"]
+            reason = gate(held, head, pr["draft"], facts["files"], workflows, created, datetime.now(UTC))
+            if reason is None:
+                asked.append(url)
+                for run in held:
+                    gh.request("POST", f"{base}/actions/runs/{run['id']}/approve")
+                print(f"{url} CI approved", flush=True)
+                if fresh(item):
+                    send(f"🤞🏻 {link} - {item['title']} ({key}): CI approved")
+                return
+        else:
+            facts["checks"] = [{"workflow": r.get("name"), "conclusion": r.get("conclusion")} for r in runs]
     asked.append(url)
     result = validate(infer(*request(facts), SCHEMA, effort=EFFORT), is_pr)
     if result is None:
@@ -172,8 +242,9 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
         notified.once(failure, f"🤷🏻 {link} - {item['title']} ({key}): no valid assessment, Linear unchanged")
         return
     # The author or another host can act during the model call, so both sides are read again.
-    again, _, head_again = read_item(gh, url)
-    if again["updated_at"] != item["updated_at"] or head_again != head or again["state"] != "open":
+    again, _, head_again, _ = read_item(gh, url)
+    changed = again["updated_at"] != item["updated_at"] or head_again != head or again["state"] != "open"
+    if changed or (is_pr and run_states(gh, base, head)[1] != states):
         print(f"{url} skip changed during assessment", flush=True)
         return
     issue = linear(lt, ISSUE_QUERY, {"id": node["id"]})["issue"]
@@ -181,9 +252,11 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
     if issue["state"]["type"] in ("completed", "canceled") or cfg["stages"][stage] not in label_ids:
         print(f"{url} skip Linear changed during assessment", flush=True)
         return
+    if reason:
+        result = {**result, "next": "martin", "action": f"decide whether to run CI, held because {reason}"}
     target = STAGES[result["next"]]
     data = {
-        "description": describe(issue["description"], result, facts["author"], link, head),
+        "description": describe(issue["description"], result, facts["author"], link, head, held=bool(reason)),
         "removedLabelIds": [cfg["stages"][stage]],
         "addedLabelIds": [cfg["stages"][target]],
     }
