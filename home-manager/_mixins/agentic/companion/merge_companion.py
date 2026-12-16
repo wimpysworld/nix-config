@@ -461,7 +461,7 @@ def bump_matches(gh, pr, author):
         return made != base and git(work, "rev-parse", f"{made}^{{tree}}") == git(work, "rev-parse", f"{head}^{{tree}}")
 
 
-def merge(gh, pr):
+def merge(gh, pr, notified):
     path = f"/repos/{pr['owner']}/{pr['repo']}"
     head = pr["headRefOid"]
     line = f"{pr['url']} - {pr['title']}"
@@ -472,6 +472,10 @@ def merge(gh, pr):
         accept=(200, 405, 409),
     )
     if status != 200:
+        # 405 means that a rule blocks the merge, such as a required check that
+        # also fails on the base, so it reports once. 409 means that the head moved.
+        if status == 405:
+            notified.once(head, f"✋🏻 {line}")
         return f"merge refused with HTTP {status}, retry next slot"
     send(f"🏁 {line}")
     # GitHub deletes the branch itself when the repository asks for it.
@@ -565,7 +569,7 @@ def handle(gh, viewer, author, owner, repo, number, notified, may_merge):
     elif action in ("merge", "verify-bump") and not may_merge:
         action, detail = "wait", "merge cap reached for this run"
     elif action == "merge":
-        note = merge(gh, pr)
+        note = merge(gh, pr, notified)
     print(f"{pr['url']} {action} {note or detail or ''}".rstrip(), flush=True)
     return note == "merged"
 
