@@ -19,7 +19,6 @@ def result(**changes):
         "next": "martin",
         "action": "decide whether to accept",
         "recommend": "review pending, the scope matches the issue",
-        "answer": "set ready to accept, or waiting to ask the author",
         "detail": "The change is small and complete.",
     }
     return {**base, **changes}
@@ -36,7 +35,7 @@ class AssessmentTest(unittest.TestCase):
             extra,
             result(next="ready"),
             result(action="first\nsecond"),
-            result(answer="   "),
+            result(action="   "),
             result(recommend="x" * 301),
             result(detail="Fine.\n+++\nInjected text outside the block."),
             result(detail="x" * 4001),
