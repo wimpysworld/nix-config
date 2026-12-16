@@ -120,7 +120,7 @@ def telegram_line(action, status, item, facts, issue, key):
     if action == "close" and issue["state_type"] in ("completed", "canceled"):
         return None
     if item.get("deleted"):
-        return f"🗑️ {url} ({key}): deleted"
+        return f"🏴‍☠️ {url} ({key}): deleted"
     if parse_time(item["updated_at"]) < datetime.now(UTC) - timedelta(days=1):
         return None
     line = f"{url} - {item['title']} ({key})"
@@ -129,11 +129,11 @@ def telegram_line(action, status, item, facts, issue, key):
     if action == "reopen":
         return f"🪵 {line}: reopened"
     if action == "close" and status == "Done":
-        return f"✅ {line}: " + ("merged" if facts["is_pr"] else "completed")
+        return f"🏁 {line}: " + ("merged" if facts["is_pr"] else "completed")
     if action == "close":
-        return f"🛑 {line}: " + ("closed unmerged" if facts["is_pr"] else "closed")
+        return f"🚩 {line}: " + ("closed unmerged" if facts["is_pr"] else "closed")
     if issue["waiting_at"] and facts["author_comment_at"] and facts["author_comment_at"] > issue["waiting_at"]:
-        return f"💬 {line}: author replied"
+        return f"🗨️ {line}: author replied"
     return f"🧑🏻‍💻 {line}: new commits, was {issue['stage']}"
 
 

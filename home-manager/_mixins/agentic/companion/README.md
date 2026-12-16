@@ -52,7 +52,7 @@ Each run compares every open issue and pull request of the owners in `OWNERS` wi
 - An open item whose Linear issue is Done or Canceled returns to Backlog with `updated` only when GitHub shows a reopening later than the Linear closure. When you close a Linear issue while its item stays open, the issue stays closed.
 - When the item closes, a merged pull request or a completed issue sets Done, and any other closure sets Canceled. Both remove the stage label.
 
-A transition line goes out only when the GitHub item changed within the last day, so catch-up on an old backlog stays silent. 🗑️ and 🚚 lines always go out. A head record, new commits on a `new` or `updated` item, and a stage removal from an issue that is already Done or Canceled send no line.
+A transition line goes out only when the GitHub item changed within the last day, so catch-up on an old backlog stays silent. 🏴‍☠️ and 🚚 lines always go out. A head record, new commits on a `new` or `updated` item, and a stage removal from an issue that is already Done or Canceled send no line.
 
 The companion never sets `decide`, `waiting`, or `ready`, changes a status only to create, close, or reopen, and it posts no comments. It stores the pull request head in the attachment metadata. A migrated issue without a stored head records the head and keeps its stage. Each host acts as its own Linear app and reads the token from the Moltis cache in `~/.local/state/moltis/linear-<host>/`, so the two programs share one token. When a repository has no label in the `Repository` group, the item waits, and every run fails with the missing label names until you add the label. The failure streak sends one 👇🏻 line. An item that waits for a label does not count towards the cap.
 
@@ -60,7 +60,7 @@ The companion never sets `decide`, `waiting`, or `ready`, changes a status only 
 
 Each run picks open Community Contributions issues in the `new` or `updated` stage, oldest identifier first, and assesses at most two. Only an item that reaches the model counts, so a closed, changed, or failing item never uses a slot. An item whose last attempt gave no valid assessment goes last, so one item that always fails never blocks the queue. The model reads the title, body, comments and, for a pull request, the file names and line counts, but no diff. It judges scope, completeness and contributor sentiment, not the code, so a pull request recommendation starts with `review pending`.
 
-The first three lines of the Linear description become `Next:` (Martin or the author's login, and the action), `Recommend:` and `Answer:` (the stage change that Martin makes). The GitHub link follows, then a collapsed `+++ Assessment` section with the detail. For a pull request, that section starts with `Assessed head: <sha>`. A re-assessment replaces only that block, also when Linear returns it with `>>>` fences, and any other description text stays below it. The same update moves the issue to `decide` when Martin acts next, or to `waiting` when the author does. A 🧑🏻‍⚖️ or ⏳ line goes out only when the GitHub item changed within the last day, as in the Linear companion.
+The first three lines of the Linear description become `Next:` (Martin or the author's login, and the action), `Recommend:` and `Answer:` (the stage change that Martin makes). The GitHub link follows, then a collapsed `+++ Assessment` section with the detail. For a pull request, that section starts with `Assessed head: <sha>`. A re-assessment replaces only that block, also when Linear returns it with `>>>` fences, and any other description text stays below it. The same update moves the issue to `decide` when Martin acts next, or to `waiting` when the author does. A 💭 or ⏳ line goes out only when the GitHub item changed within the last day, as in the Linear companion.
 
 The companion writes only when nothing changed under it:
 
@@ -108,14 +108,14 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 🫶🏻 | Repository invitation accepted |
 | 🖕🏻 | Repository invitation declined |
 | ✨ | Community item tracked in Linear as `new` |
-| 💬 | Linear issue moved from `waiting` to `updated`, because the author replied |
+| 🗨️ | Linear issue moved from `waiting` to `updated`, because the author replied |
 | 🧑🏻‍💻 | Linear issue moved from `waiting`, `decide`, or `ready` to `updated`, because of new commits |
 | 🪵 | Linear issue reopened in Backlog with `updated` |
-| ✅ | Linear issue closed as Done, because the item merged or completed |
-| 🛑 | Linear issue closed as Canceled, because the item closed without a merge or completion |
-| 🗑️ | Linear issue closed as Canceled, because the item was deleted |
+| 🏁 | Linear issue closed as Done, because the item merged or completed |
+| 🚩 | Linear issue closed as Canceled, because the item closed without a merge or completion |
+| 🏴‍☠️ | Linear issue closed as Canceled, because the item was deleted |
 | 🚚 | Item transferred on GitHub, fix its Linear issue by hand |
-| 🧑🏻‍⚖️ | Linear issue assessed and moved to `decide`, Martin acts next |
+| 💭 | Linear issue assessed and moved to `decide`, Martin acts next |
 | ⏳ | Linear issue assessed and moved to `waiting`, the author acts next |
 | 🤷🏻 | The model gave no valid assessment, Linear unchanged |
 | 👇🏻 | Companion run failing |
