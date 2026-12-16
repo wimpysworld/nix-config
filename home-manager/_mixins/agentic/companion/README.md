@@ -41,6 +41,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 
 | Line | Meaning |
 | --- | --- |
+| 👍🏻 | Pull request approved before the merge |
 | 🏁 | Pull request merged, or release tag pushed |
 | 🤲🏻 | Security release issue or version bump pull request opened |
 | 🤞🏻 | Rebase, branch update, rerun, or approval of held runs requested |
