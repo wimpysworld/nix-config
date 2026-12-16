@@ -54,7 +54,7 @@ class Tombstone(unittest.TestCase):
             {"waiting_at": at(29)},
             {"waiting_at": None},
             {"stage": "decide"},
-            {"stage": "ready"},
+            {"stage": "merge"},
             {"timeline": [comment(AUTHOR, 50), comment("drive-by", 40)]},
         ]
         for change in stays_open:
@@ -110,7 +110,7 @@ class Tombstone(unittest.TestCase):
             "now": NOW,
         }
         self.assertEqual(verdict(**draft)[0], "close")
-        for change in ({"timeline": [push(59)]}, {"timeline": [push(70), comment(AUTHOR, 10)]}, {"stage": "ready"}, {"created": at(59), "timeline": []}):
+        for change in ({"timeline": [push(59)]}, {"timeline": [push(70), comment(AUTHOR, 10)]}, {"stage": "merge"}, {"created": at(59), "timeline": []}):
             with self.subTest(change=change):
                 self.assertIsNone(verdict(**{**draft, **change}))
 

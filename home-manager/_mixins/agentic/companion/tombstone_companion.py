@@ -5,7 +5,7 @@ after ISSUE_QUIET with no author activity, when Martin or a sith agent had the l
 word. A non-draft pull request in `waiting` with a blocker from blockers(), or with
 that unanswered last word, gets a final notice after NOTICE_QUIET with no author
 activity, and closes NOTICE_QUIET after the notice. A draft pull request closes after
-DRAFT_QUIET with no author activity, in any stage except `ready`. An item in `ready`
+DRAFT_QUIET with no author activity, in any stage except `merge`. An item in `merge`
 never closes, and the companion never acts on an item from FRIENDS. Each closure posts one comment that says why and how to start again, and the
 companion never reopens an item. It takes at most ACTION_CAP actions per run.
 verdict() holds every rule and makes no network call, so the unit tests cover it with
@@ -77,7 +77,7 @@ def verdict(is_pr, draft, stage, waiting_at, created, timeline, author, blocked,
 
     `blocked` holds the blockers() phrases for a non-draft pull request.
     """
-    if stage == "ready":
+    if stage == "merge":
         return None
     author_at, trusted_at, notice_at = last_words(timeline, author)
     if draft:
@@ -135,7 +135,7 @@ def act(gh, lt, item, found, cfg, now):
         names = {v: k for k, v in cfg["stages"].items()}
         stage = next((names[label["id"]] for label in found["issue"]["labels"]["nodes"] if label["id"] in names), None)
     # Skip the reads for an item that no rule can close.
-    if stage == "ready" or (not draft and stage != "waiting"):
+    if stage == "merge" or (not draft and stage != "waiting"):
         return False
     waiting_at = waiting_since(lt, found["issue"]["id"], cfg["stages"]["waiting"]) if stage == "waiting" else None
     blocked = []

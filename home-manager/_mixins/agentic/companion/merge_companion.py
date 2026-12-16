@@ -3,7 +3,7 @@
 The policy ports the automated classes of gh-bot-merge and the vendorHash
 rule of gh-workflow-approve, and adds the version bump pull requests that the
 release companion opens and the community pull requests that Martin set to the
-`ready` stage in Linear. decide() holds every merge decision and makes no
+`merge` stage in Linear. decide() holds every merge decision and makes no
 network call, so the unit tests cover it with plain dictionaries. The review
 companion shares decide() and approves; this companion merges only a head
 that an account other than its author approved.
@@ -28,7 +28,7 @@ from common import (
     run_with_health,
     send,
 )
-from linear_companion import ready_heads
+from linear_companion import merge_heads
 
 NAME = "merge-companion"
 # Martin and the sith agents that act for him. Their pull requests merge once
@@ -159,8 +159,8 @@ def classify(pr, owner, repo):
         return "release"
     if pr["author"] in AUTHORS:
         return "author"
-    # Martin's `ready` stage in Linear is the only sign-off for a community pull request.
-    if pr["readyHead"]:
+    # Martin's `merge` stage in Linear is the only sign-off for a community pull request.
+    if pr["mergeHead"]:
         return "community"
     return None
 
@@ -230,8 +230,8 @@ def decide(pr, runs, base_checks, viewer):
         return "hold", "fork or cross-repository pull request"
     if not re.fullmatch(r"[0-9a-f]{40}", pr["headRefOid"]):
         return "hold", "no head commit"
-    # A commit after the assessment needs a new one, and the Linear companion moves the item out of `ready`.
-    if community and pr["headRefOid"] != pr["readyHead"]:
+    # A commit after the assessment needs a new one, and the Linear companion moves the item out of `merge`.
+    if community and pr["headRefOid"] != pr["mergeHead"]:
         return "hold", "head differs from the assessed head"
     if pr["commitOid"] != pr["headRefOid"]:
         return "wait", "check rollup is not for the head commit"
@@ -383,7 +383,7 @@ def fetch_pr(gh, owner, repo, number):
         "extraCommits": 0,
         "foreignAuthor": "",
         "bumpMatches": None,
-        "readyHead": None,
+        "mergeHead": None,
     }
 
 
@@ -540,8 +540,8 @@ def rerun(gh, path, pr, run_ids, runs):
         send(f"🤞🏻 {url} - {run.get('name') or 'workflow'} rerun for {pr['title']}")
 
 
-def candidates(gh, ready):
-    """Yield (owner, repo, number, url) once for each open pull request in the searched classes and in `ready`."""
+def candidates(gh, merging):
+    """Yield (owner, repo, number, url) once for each open pull request in the searched classes and in `merge`."""
     seen = set()
     for qualifiers in SEARCH_CLASSES:
         query = urllib.parse.quote(f"is:pr is:open draft:false archived:false {qualifiers}")
@@ -552,26 +552,26 @@ def candidates(gh, ready):
                 continue
             seen.add(key)
             yield owner, repo, item["number"], item["html_url"]
-    for owner, repo, number in sorted(ready):
+    for owner, repo, number in sorted(merging):
         if owner in OWNERS and (owner, repo, number) not in seen:
             yield owner, repo, number, f"https://github.com/{owner}/{repo}/pull/{number}"
 
 
-def community_ready():
-    """Return the assessed head of each community pull request in `ready`, keyed by (owner, repo, number).
+def community_merge():
+    """Return the assessed head of each community pull request in `merge`, keyed by (owner, repo, number).
 
     A failure to read Linear returns an empty map and the error, so automated updates still merge.
     """
     try:
-        return ready_heads(), None
+        return merge_heads(), None
     except Exception as error:  # noqa: BLE001 - Linear never stops the other classes.
         return {}, error
 
 
-def gather(gh, viewer, owner, repo, number, ready):
+def gather(gh, viewer, owner, repo, number, merging):
     """Return a pull request, the workflow runs on its head, and the base checks that decide() needs."""
     pr = fetch_pr(gh, owner, repo, number)
-    pr["readyHead"] = ready.get((owner.lower(), repo.lower(), number))
+    pr["mergeHead"] = merging.get((owner.lower(), repo.lower(), number))
     path = f"/repos/{owner}/{repo}"
     if is_dependabot(pr) and (pr["mergeable"] == "CONFLICTING" or pr["mergeStateStatus"] == "BEHIND"):
         pr["rebaseRequested"] = rebase_requested(gh, pr)
@@ -587,9 +587,9 @@ def gather(gh, viewer, owner, repo, number, ready):
     return pr, runs, base
 
 
-def handle(gh, viewer, author, owner, repo, number, notified, may_merge, ready):
+def handle(gh, viewer, author, owner, repo, number, notified, may_merge, merging):
     """Take one step on a pull request and return True when it merged."""
-    pr, runs, base = gather(gh, viewer, owner, repo, number, ready)
+    pr, runs, base = gather(gh, viewer, owner, repo, number, merging)
     path = f"/repos/{owner}/{repo}"
     action, detail = decide(pr, runs, base, viewer)
     if action == "verify-bump" and may_merge:
@@ -632,13 +632,13 @@ def run():
     viewer = gh.get("/user")["login"]
     author = identity(gh)
     notified = Notified(NAME)
-    ready, failure = community_ready()
+    merging, failure = community_merge()
     merged_repos = set()
-    for owner, repo, number, url in candidates(gh, ready):
+    for owner, repo, number, url in candidates(gh, merging):
         key = (owner.lower(), repo.lower())
         may_merge = len(merged_repos) < MAX_MERGES_PER_RUN and key not in merged_repos
         try:
-            if handle(gh, viewer, author, owner, repo, number, notified, may_merge, ready):
+            if handle(gh, viewer, author, owner, repo, number, notified, may_merge, merging):
                 merged_repos.add(key)
         except Exception as error:  # noqa: BLE001 - one pull request never stops the run.
             print(f"{url} error {type(error).__name__}: {error}", flush=True)

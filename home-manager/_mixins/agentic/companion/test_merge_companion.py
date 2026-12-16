@@ -54,7 +54,7 @@ def pr(rollup):
         "extraCommits": 0,
         "foreignAuthor": "",
         "bumpMatches": None,
-        "readyHead": None,
+        "mergeHead": None,
     }
 
 
@@ -184,7 +184,7 @@ class DecideTest(unittest.TestCase):
             headRepositoryOwner="contributor",
             headRefName="main",
             labels=[],
-            readyHead=HEAD,
+            mergeHead=HEAD,
         )
         fork.update(changes)
         return decide(fork, [run()], [check("build", "FAILURE")], VIEWER)
@@ -193,10 +193,10 @@ class DecideTest(unittest.TestCase):
         approved = [{"author": "sith-zannah", "state": "APPROVED", "commit": HEAD}]
         self.assertEqual(self.community(), ("approve", None))
         self.assertEqual(self.community(latestReviews=approved), ("merge", None))
-        # Approvals never stand in for Martin's `ready`, and a later commit needs a new assessment.
-        for ready in (None, "b" * 40):
-            with self.subTest(ready=ready):
-                self.assertEqual(self.community(readyHead=ready, latestReviews=approved)[0], "hold")
+        # Approvals never stand in for Martin's `merge`, and a later commit needs a new assessment.
+        for head in (None, "b" * 40):
+            with self.subTest(head=head):
+                self.assertEqual(self.community(mergeHead=head, latestReviews=approved)[0], "hold")
         # A check that also fails on the base still blocks a community pull request.
         self.assertEqual(self.community(statusCheckRollup=[check("build", "FAILURE")])[0], "skip-notice")
 
