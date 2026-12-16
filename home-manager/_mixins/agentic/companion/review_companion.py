@@ -1,7 +1,8 @@
 """Approve pull requests that pass the merge gate, and clear the account's notification inbox.
 
-decide() in merge_companion.py is the one gate for both companions. This
-companion acts only on its approve and verify-bump steps, and leaves every
+decide() in merge_companion.py is the one gate for both companions, and it
+approves a community pull request only at the head that Martin set to `ready`
+in Linear. This companion acts only on its approve and verify-bump steps, and leaves every
 other step to the merge companion, which merges once the head is approved.
 """
 
@@ -9,7 +10,7 @@ import re
 import sys
 
 from common import API, OWNERS, github, identity, run_with_health, send
-from merge_companion import AUTHORS, approved_on_head, bump_matches, candidates, decide, gather
+from merge_companion import AUTHORS, approved_on_head, bump_matches, candidates, community_ready, decide, gather
 
 NAME = "review-companion"
 INBOX_TYPES = ("PullRequest", "Issue")
@@ -106,8 +107,8 @@ def mark_done(gh, thread, reason):
     print(f"notification {thread['id']} done: {reason}", flush=True)
 
 
-def review(gh, viewer, author, owner, repo, number):
-    pr, runs, base = gather(gh, viewer, owner, repo, number)
+def review(gh, viewer, author, owner, repo, number, ready):
+    pr, runs, base = gather(gh, viewer, owner, repo, number, ready)
     # An approved head needs nothing more, and skipping it avoids running a release recipe again.
     if approved_on_head(pr):
         print(f"{pr['url']} approved", flush=True)
@@ -167,9 +168,10 @@ def run():
     gh = github(NAME)
     viewer = gh.get("/user")["login"]
     author = identity(gh)
-    for owner, repo, number, url in candidates(gh):
+    ready, failure = community_ready()
+    for owner, repo, number, url in candidates(gh, ready):
         try:
-            review(gh, viewer, author, owner, repo, number)
+            review(gh, viewer, author, owner, repo, number, ready)
         except Exception as error:  # noqa: BLE001 - one pull request never stops the run.
             print(f"{url} error {type(error).__name__}: {error}", flush=True)
     # Answer invitations first, so that the inbox clean-up clears their notifications.
@@ -178,6 +180,8 @@ def run():
         answer_invitations(gh)
     finally:
         clear_inbox(gh, viewer)
+    if failure:
+        raise RuntimeError(f"Linear unavailable, no community pull requests: {type(failure).__name__}: {failure}")
 
 
 def main():

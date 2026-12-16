@@ -263,6 +263,26 @@ def linear_issues(lt):
         after = page["pageInfo"]["endCursor"]
 
 
+def ready_heads():
+    """Return the stored head of each open community pull request in `ready`.
+
+    The keys are lower-case (owner, repo, number). The contribution companion
+    assesses only the stored head, so it is the head that Martin accepted.
+    """
+    lt = token()
+    ready = setup(lt)["stages"]["ready"]
+    heads = {}
+    for url, found in linear_issues(lt).items():
+        node = found["issue"]
+        head = (found["metadata"] or {}).get("head")
+        owner, repo, kind, number = url.split("/")[3:7]
+        if kind != "pull" or not head or node["state"]["type"] in ("completed", "canceled"):
+            continue
+        if any(label["id"] == ready for label in node["labels"]["nodes"]):
+            heads[(owner, repo, int(number))] = head
+    return heads
+
+
 def parse_time(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 

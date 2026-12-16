@@ -21,13 +21,15 @@ The hosts merge 10 minutes apart, so one acts while the others wait for CI. Each
 
 ## Review and merge companions
 
-Both companions search the owners in `OWNERS` for open pull requests from Dependabot, from GitHub Actions, and from the authors in `AUTHORS`: Martin and the three sith agents. `decide()` in `merge_companion.py` is the one gate for both, and it makes no network call.
+Both companions search the owners in `OWNERS` for open pull requests from Dependabot, from GitHub Actions, and from the authors in `AUTHORS`: Martin and the three sith agents. They also read the community pull requests that you set to the `ready` stage in Linear. `decide()` in `merge_companion.py` is the one gate for both, and it makes no network call.
 
 The review companion approves the head when the gate passes. The merge companion merges only a head that an account other than its author approved, so your own approval also lets it merge. It also requests rebases, recreates, branch updates, and reruns, and approves held runs. Each merge run merges at most one pull request per repository and five in total.
 
 A Dependabot pull request that is behind or conflicting, and holds only commits that Dependabot authored, gets one `@dependabot rebase` per head, when no account in `AUTHORS` has already asked for a rebase or recreate. Dependabot refuses to rebase a branch with commits that it did not author. So a behind branch with such commits, or with a request that has not landed, gets a branch update instead. A conflicting branch whose extra commits are only our base merges or GitHub Actions commits gets `@dependabot recreate`, which discards them. A conflicting branch with any other commit, or with a request that has not landed, holds.
 
 A pull request from an author passes the gate when it is not a draft, cubic has reviewed its head commit, every review thread is resolved, every check passes, and GitHub allows the merge. A draft never merges, so keep a pull request in draft while you want to test it. GitHub refuses a self-approval, so a host leaves a pull request that its own account opened, from any class, to another host's review companion.
+
+A community pull request passes the gate only while its Linear issue is in `ready` and its head is the head that the contribution companion assessed. Your `ready` is the only sign-off, so no review from anyone stands in for it. A new commit stops the approval and the merge, and the Linear companion moves the item to `updated`. The gate also needs every check to pass, even one that fails on the base branch, every review thread resolved, and no change request. The companions never write to a community branch, so a branch that is behind or conflicting sends one ✋🏻 line per head and waits for its author. After a merge, the companion never deletes the head branch of a fork, because a branch of the same name in the base repository is a different branch. When Linear is unreachable, the other classes still merge, and the run fails so that 👇🏻 reports it.
 
 A version bump from the release companion passes only when the project's `just release` at the merge base commits exactly the same tree. Both companions check it, because the Moltis agents share the sith accounts and can approve too.
 
