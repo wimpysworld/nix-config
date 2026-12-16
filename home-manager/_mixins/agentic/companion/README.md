@@ -22,7 +22,9 @@ The hosts merge 10 minutes apart, so one acts while the others wait for CI. Each
 
 Both companions search the owners in `OWNERS` for open pull requests from Dependabot, from GitHub Actions, and from the authors in `AUTHORS`: Martin and the three sith agents. `decide()` in `merge_companion.py` is the one gate for both, and it makes no network call.
 
-The review companion approves the head when the gate passes. The merge companion merges only a head that an account other than its author approved, so your own approval also lets it merge. It also requests rebases, branch updates, and reruns, and approves held runs. Each merge run merges at most one pull request per repository and five in total.
+The review companion approves the head when the gate passes. The merge companion merges only a head that an account other than its author approved, so your own approval also lets it merge. It also requests rebases, recreates, branch updates, and reruns, and approves held runs. Each merge run merges at most one pull request per repository and five in total.
+
+A Dependabot pull request that is behind or conflicting gets one `@dependabot rebase` per head, when no account in `AUTHORS` has already asked for a rebase or recreate. Dependabot refuses to rebase a branch with commits that it did not author. So a behind branch with such commits, or with a request that has not landed, gets a branch update instead. A conflicting branch whose extra commits are only our base merges or GitHub Actions commits gets `@dependabot recreate`, which discards them. A conflicting branch with any other commit, or with a request that has not landed, holds.
 
 A pull request from an author passes the gate when it is not a draft, cubic has reviewed its head commit, every review thread is resolved, every check passes, and GitHub allows the merge. A draft never merges, so keep a pull request in draft while you want to test it. GitHub refuses a self-approval, so a host leaves a pull request that its own account opened, from any class, to another host's review companion.
 
@@ -112,7 +114,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 👍🏻 | Pull request approved for the merge companion |
 | 🏁 | Pull request merged, or release tag pushed |
 | 🤲🏻 | Security release issue or version bump pull request opened |
-| 🤞🏻 | Rebase, branch update, rerun, or approval of held runs requested, or held CI runs approved on a community pull request (`CI approved`) |
+| 🤞🏻 | Rebase, recreate, branch update, rerun, or approval of held runs requested, or held CI runs approved on a community pull request (`CI approved`) |
 | ✋🏻 | Item held for you, including a merge that a repository rule refuses |
 | 👋🏻 | Mention by an account outside `AUTHORS`, ignored, with `👀 added` when the reaction succeeded |
 | 🫶🏻 | Repository invitation accepted |
