@@ -177,9 +177,6 @@ def run():
         if item["user"]["login"].lower() in FRIENDS:
             continue
         found = issues.get(item["html_url"].lower())
-        # The Linear companion reports a transferred item once, and GitHub only redirects it.
-        if found and (found["metadata"] or {}).get("transferred"):
-            continue
         try:
             acted += act(gh, lt, item, found, cfg, now)
         except Exception as error:  # noqa: BLE001 - one item never stops the run.

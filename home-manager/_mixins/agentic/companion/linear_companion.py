@@ -16,7 +16,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-from common import COMPANION_ACCOUNTS, OPENER, OWNERS, HttpError, github, run_with_health, send
+from common import API, COMPANION_ACCOUNTS, OPENER, OWNERS, HttpError, github, run_with_health, send
 
 NAME = "linear-companion"
 LINEAR_API = "https://api.linear.app/graphql"
@@ -40,7 +40,7 @@ PROJECT_ISSUES_QUERY = """
 query($project: String!, $team: ID, $after: String) {
   project(id: $project) {
     issues(first: 250, after: $after, filter: { team: { id: { eq: $team } } }) {
-      nodes { id identifier state { type } completedAt canceledAt labels(first: 20) { nodes { id } } attachments(first: 10) { nodes { url metadata } } }
+      nodes { id identifier state { type } completedAt canceledAt labels(first: 20) { nodes { id } } attachments(first: 10) { nodes { id url metadata } } }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -75,6 +75,10 @@ mutation($id: String!) { issueDelete(id: $id) { success } }
 
 ATTACHMENT_CREATE = """
 mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success } }
+"""
+
+ATTACHMENT_DELETE = """
+mutation($id: String!) { attachmentDelete(id: $id) { success } }
 """
 
 
@@ -253,7 +257,7 @@ def linear_issues(lt):
             for attachment in node["attachments"]["nodes"]:
                 url = attachment["url"].lower()
                 if url.startswith("https://github.com/") and url.split("/")[5:6] in (["issues"], ["pull"]):
-                    issues.setdefault(url, {"issue": node, "metadata": attachment["metadata"]})
+                    issues.setdefault(url, {"issue": node, "metadata": attachment["metadata"], "attachment": attachment["id"]})
         if not page["pageInfo"]["hasNextPage"]:
             return issues
         after = page["pageInfo"]["endCursor"]
@@ -372,16 +376,55 @@ def handle(gh, lt, item, cfg, found):
     print(f"{url} {action or 'none'} {status or stage or ''}".rstrip(), flush=True)
 
 
-def report_transfer(lt, url, found):
-    """Send one line for a transferred item, and mark its attachment so that later runs stay silent."""
-    metadata = found["metadata"] or {}
-    if metadata.get("transferred"):
-        return
-    owner, repo, _, number = url.split("/")[3:7]
-    # Linear replaces the metadata of an attachment with the same URL, so the stored head is kept.
-    data = {"issueId": found["issue"]["id"], "url": url, "title": f"{owner}/{repo}#{number}", "metadata": {**metadata, "transferred": True}}
+def follow_transfer(gh, lt, url, found, cfg, moved_to):
+    """Point the Linear issue of a transferred GitHub issue at its new URL, or close it.
+
+    moved_to is the API URL from GitHub's 301 answer. Only issues move between
+    repositories, so the item is always an issue.
+    """
+    for _ in range(3):
+        # The token only ever goes to the GitHub API host.
+        if not moved_to.startswith(API + "/repositories/"):
+            raise RuntimeError(f"unexpected transfer target {moved_to}")
+        status, item = gh.request("GET", moved_to, accept=(200, 301))
+        if status == 200:
+            break
+        moved_to = item["url"]
+    else:
+        raise RuntimeError("more than three transfers")
+    node = found["issue"]
+    new_url = item["html_url"].lower()
+    owner, repo, _, number = new_url.split("/")[3:7]
+    where = f"{owner}/{repo}#{number}"
+    line = f"🚚 {LINEAR_ISSUE}{node['identifier']} - {item['title']}: moved to {where}"
+    stage_ids = set(cfg["stages"].values())
+    labels = [label["id"] for label in node["labels"]["nodes"]]
+    nodes = linear(lt, ATTACHMENTS_QUERY, {"url": new_url})["attachmentsForURL"]["nodes"]
+    others = [
+        a["issue"]["identifier"]
+        for a in nodes
+        if a["issue"] and not a["issue"]["archivedAt"] and a["issue"]["team"]["id"] == TEAM_ID and a["issue"]["identifier"] != node["identifier"]
+    ]
+    if others or owner not in OWNERS:
+        # Another Linear issue already tracks the new URL, or the issue left Martin's projects.
+        data = {"stateId": cfg["Canceled"], "removedLabelIds": [i for i in labels if i in stage_ids]}
+        linear(lt, ISSUE_UPDATE, {"id": node["id"], "input": data})
+        send(f"{line}, " + (f"tracked by {LINEAR_ISSUE}{others[0]}" if others else "closed"))
+        return f"closed, moved to {where}"
+    if repo not in cfg["repos"]:
+        raise RuntimeError(f"no Repository label for {repo}")
+    # The new attachment comes first, so a failure part way never leaves the issue without one.
+    metadata = {k: v for k, v in (found["metadata"] or {}).items() if k != "transferred"}
+    data = {"issueId": node["id"], "url": new_url, "title": where}
+    if metadata:
+        data["metadata"] = metadata
     linear(lt, ATTACHMENT_CREATE, {"input": data})
-    send(f"🚚 {LINEAR_ISSUE}{found['issue']['identifier']}: transferred, fix by hand")
+    repo_ids = set(cfg["repos"].values())
+    data = {"removedLabelIds": [i for i in labels if i in repo_ids and i != cfg["repos"][repo]], "addedLabelIds": [cfg["repos"][repo]]}
+    linear(lt, ISSUE_UPDATE, {"id": node["id"], "input": data})
+    linear(lt, ATTACHMENT_DELETE, {"id": found["attachment"]})
+    send(line)
+    return f"moved to {where}"
 
 
 def repo_visible(gh, owner, repo):
@@ -403,19 +446,16 @@ def run():
     for url in gone:
         owner, repo, _, number = url.split("/")[3:7]
         try:
-            item = gh.get(f"/repos/{owner}/{repo}/issues/{number}")
+            # GitHub answers 301 with the new API URL for an issue transferred to another repository.
+            status, item = gh.request("GET", f"/repos/{owner}/{repo}/issues/{number}", accept=(200, 301))
+            if status == 301:
+                print(f"{url} {follow_transfer(gh, lt, url, issues[url], cfg, item['url'])}", flush=True)
+                continue
         except Exception as error:  # noqa: BLE001 - one item never stops the run.
-            # A deleted item closes as Canceled. A transferred item would otherwise fail every run.
+            # A deleted item closes as Canceled.
             # GitHub also answers 404 when the account loses access, so the repository must still answer.
             if isinstance(error, HttpError) and error.status in (404, 410) and repo_visible(gh, owner, repo):
                 tracked.append(({"html_url": url, "number": int(number), "state": "closed", "deleted": True}, issues[url]))
-            elif isinstance(error, HttpError) and error.status in (301, 302, 307, 308):
-                print(f"{url} skip {error}", flush=True)
-                try:
-                    report_transfer(lt, url, issues[url])
-                except Exception as report_error:  # noqa: BLE001 - one item never stops the run.
-                    print(f"{url} error {type(report_error).__name__}: {report_error}", flush=True)
-                    failed.append(url)
             else:
                 print(f"{url} error {type(error).__name__}: {error}", flush=True)
                 failed.append(url)
