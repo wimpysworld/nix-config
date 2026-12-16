@@ -34,31 +34,46 @@ let
     COMPANION_TELEGRAM_CHAT_ID_FILE = secrets.companion-telegram-chat-id.path;
     SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
   };
-  # The hosts take turns 10 minutes apart, so one acts while the others wait
-  # for CI. Each release run starts five minutes after the same host's merge run.
-  offset =
+  # The hosts merge 10 minutes apart, so one acts while the others wait for
+  # CI. A release is rare and waits two hours after a fix, so each host checks
+  # once an hour, five minutes after one of its merge runs.
+  minutes =
     {
-      skrye = 0;
-      zannah = 10;
-      traya = 20;
+      skrye = {
+        merge = [
+          0
+          30
+        ];
+        release = [ 5 ];
+      };
+      zannah = {
+        merge = [
+          10
+          40
+        ];
+        release = [ 45 ];
+      };
+      traya = {
+        merge = [
+          20
+          50
+        ];
+        release = [ 25 ];
+      };
     }
     .${host.name};
   companions = {
     merge-companion = {
       description = "Merge automated update and reviewed pull requests";
       package = mkCompanion "merge-companion" "merge_companion.py";
-      minutes = [
-        offset
-        (offset + 30)
-      ];
+      minutes = minutes.merge;
+      every = "every 30 minutes";
     };
     release-companion = {
       description = "Release merged security fixes";
       package = mkCompanion "release-companion" "release_companion.py";
-      minutes = [
-        (offset + 5)
-        (offset + 35)
-      ];
+      minutes = minutes.release;
+      every = "hourly";
     };
   };
   pad = minute: lib.fixedWidthNumber 2 minute;
@@ -109,7 +124,7 @@ lib.mkIf
 
     systemd.user.timers = lib.mkIf host.is.linux (
       lib.mapAttrs (_: companion: {
-        Unit.Description = "${companion.description} every 30 minutes";
+        Unit.Description = "${companion.description} ${companion.every}";
         Timer = {
           OnCalendar = "*-*-* *:${lib.concatMapStringsSep "," pad companion.minutes}:00";
           Persistent = false;
