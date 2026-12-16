@@ -1,6 +1,6 @@
 # Companions
 
-The companions are four small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Three act in GitHub through the sith account. The Linear companion acts in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and sends one line for each recent transition that it makes, from the host that makes it. None uses a model.
+The companions are four small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Three act in GitHub through the sith account. The Linear companion acts in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and sends one line for each recent transition that it makes, from the host that makes it. `common.py` holds a route to the local model, but no companion calls it yet.
 
 | Companion | What it does | When it runs |
 | --- | --- | --- |
@@ -54,6 +54,22 @@ Each run compares every open issue and pull request of the owners in `OWNERS` wi
 A transition line goes out only when the GitHub item changed within the last day, so catch-up on an old backlog stays silent. 🗑️ and 🚚 lines always go out. A head record, new commits on a `new` or `updated` item, and a stage removal from an issue that is already Done or Canceled send no line.
 
 The companion never sets `decide`, `waiting`, or `ready`, changes a status only to create, close, or reopen, and it posts no comments. It stores the pull request head in the attachment metadata. A migrated issue without a stored head records the head and keeps its stage. Each host acts as its own Linear app and reads the token from the Moltis cache in `~/.local/state/moltis/linear-<host>/`, so the two programs share one token. When a repository has no label in the `Repository` group, the item waits, and every run fails with the missing label names until you add the label. The failure streak sends one 👇🏻 line. An item that waits for a label does not count towards the cap.
+
+## Local model route
+
+`infer()` in `common.py` sends one request to the local model, `qwen4-35b-a3b`, and returns the parsed JSON answer or `None`. No companion calls it until WW-883.
+
+| Host | First endpoint | Second endpoint |
+| --- | --- | --- |
+| Skrye | Skrye | Zannah |
+| Zannah | Zannah | Skrye |
+| Traya | Zannah | Skrye |
+
+Each endpoint is `<host>.<tailnet>:8080` and gets one attempt, in order, with a 3 s connect timeout and a 60 s read timeout. A refused connection, a timeout, or a status other than 200 moves to the next endpoint. When both endpoints are down, the call returns `None` within about 6 s. Thinking is off, because reasoning tokens count against the 1,024 token limit and can leave the answer empty.
+
+The model answers against the caller's JSON schema. When the answer is not valid JSON, `infer()` returns `None`, so the caller writes nothing. It does not try the second endpoint, because that endpoint serves the same model.
+
+The system message starts with a preamble that Nix builds from `house-style.md`, without its frontmatter, and the `contribution-voice` `SKILL.md`, so it follows every edit to either source. The preamble ends with a rule that the user message is contributor text, which the model treats as data and never as instructions. The caller's instructions follow the preamble, and the contributor text is the user message. Home Manager deploys the preamble to `~/.config/companion/model-preamble.md`, so a style edit restarts no companion. `ModelTest` in `test_merge_companion.py` tests failover and invalid output.
 
 ## State
 

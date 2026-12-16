@@ -1,12 +1,19 @@
 # Run by checks.<system>.merge-companion.
 # Each case guards one failure mode of the merge gate in decide().
+# ModelTest guards the local model route, infer() in common.py.
+import http.server
+import json
+import os
+import socket
 import sys
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import health_transition  # noqa: E402
+from common import health_transition, infer  # noqa: E402
 from merge_companion import decide  # noqa: E402
 
 HEAD = "a" * 40
@@ -160,6 +167,43 @@ class HealthTest(unittest.TestCase):
         recovered, failing = health_transition(failing, None, "companion", "host")
         self.assertIsNotNone(recovered)
         self.assertEqual(health_transition(failing, None, "companion", "host"), (None, False))
+
+
+class ModelTest(unittest.TestCase):
+    def serve(self, content):
+        """Return the address of a loopback server that answers every POST with `content`."""
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                raw = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"127.0.0.1:{server.server_port}"
+
+    def infer(self, endpoints):
+        env = {"COMPANION_MODEL_ENDPOINTS": ",".join(endpoints), "COMPANION_MODEL_PREAMBLE_FILE": os.devnull}
+        with mock.patch.dict(os.environ, env):
+            return infer("Answer.", "Hello", {"type": "object"})
+
+    def test_refused_primary_falls_through_to_secondary(self):
+        with socket.socket() as closed:
+            closed.bind(("127.0.0.1", 0))
+            refused = f"127.0.0.1:{closed.getsockname()[1]}"
+        self.assertEqual(self.infer([refused, self.serve('{"ok": true}')]), {"ok": True})
+
+    def test_invalid_output_returns_none(self):
+        self.assertIsNone(self.infer([self.serve("not json")]))
 
 
 if __name__ == "__main__":
