@@ -48,10 +48,11 @@ let
       ];
     };
   };
-  # The hosts take turns, so one acts while the other waits for CI.
+  # The hosts take turns, so one acts while the other waits for CI. Each
+  # release run starts five minutes after the same host's merge run.
   isSkrye = host.name == "skrye";
   mergeCalendar = if isSkrye then "*-*-* *:00,30:00" else "*-*-* *:15,45:00";
-  releaseCalendar = if isSkrye then "*-*-* *:05:00" else "*-*-* *:35:00";
+  releaseCalendar = if isSkrye then "*-*-* *:05,35:00" else "*-*-* *:20,50:00";
 in
 lib.mkIf
   (
@@ -96,7 +97,7 @@ lib.mkIf
         Install.WantedBy = [ "timers.target" ];
       };
       release-companion = {
-        Unit.Description = "Release merged security fixes hourly";
+        Unit.Description = "Release merged security fixes every 30 minutes";
         Timer = {
           OnCalendar = releaseCalendar;
           Persistent = false;
