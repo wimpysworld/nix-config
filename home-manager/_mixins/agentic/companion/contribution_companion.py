@@ -27,7 +27,7 @@ ASSESS_CAP = 2
 EFFORT = "low"
 LINE_LIMIT = 300
 DETAIL_LIMIT = 4000
-KEYS = {"next", "action", "recommend", "answer", "detail"}
+KEYS = {"next", "action", "recommend", "detail"}
 STAGES = {"martin": "decide", "author": "waiting"}
 
 INSTRUCTIONS = """You triage one community issue or pull request for Martin, the maintainer.
@@ -38,20 +38,17 @@ Set "action" to what the person in "next" does, in their own terms, in one short
 When Martin must ask the author something, "action" and "recommend" say what Martin asks.
 Set "recommend" to your recommendation to Martin, in one short sentence.
 For a pull request, judge its scope, its completeness and the contributor's sentiment, not the code, and start "recommend" with "review pending".
-Set "answer" to one full sentence that tells Martin how to answer by changing the stage label, for example "Set ready to accept, set waiting to ask the author, or cancel the issue."
-When the author acts next, "answer" still says what Martin can do, for example "Nothing until the author replies, or set ready to accept now, or cancel the issue."
 Set "detail" to the reasons behind the assessment, in short Markdown paragraphs or bullets.
-Each of action, recommend and answer is one line. No line in detail starts with "+++" or ">>>"."""
+Each of action and recommend is one line. No line in detail starts with "+++" or ">>>"."""
 
 SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["next", "action", "recommend", "answer", "detail"],
+    "required": ["next", "action", "recommend", "detail"],
     "properties": {
         "next": {"type": "string", "enum": ["martin", "author"]},
         "action": {"type": "string"},
         "recommend": {"type": "string"},
-        "answer": {"type": "string"},
         "detail": {"type": "string"},
     },
 }
@@ -79,7 +76,7 @@ def validate(result, is_pr):
     clean = {key: value.strip() for key, value in result.items()}
     if clean["next"] not in STAGES:
         return None
-    for key in ("action", "recommend", "answer"):
+    for key in ("action", "recommend"):
         if not 1 <= len(clean[key]) <= LINE_LIMIT or clean[key].splitlines() != [clean[key]]:
             return None
     if not 1 <= len(clean["detail"]) <= DETAIL_LIMIT or any(line.strip().startswith(("+++", ">>>")) for line in clean["detail"].splitlines()):
@@ -96,11 +93,14 @@ def describe(old, result, login, url, head):
     its closing fence. Linear may return the `+++` fence that the API writes as `>>>`,
     so either form ends the block. Any other description moves below the new block.
     """
-    who = "Martin" if result["next"] == "martin" else login
+    if result["next"] == "martin":
+        who, answer = "Martin", "set ready to accept, waiting to ask the author, or cancel the issue."
+    else:
+        who, answer = login, f"nothing until {login} replies, or set ready to accept now, or cancel the issue."
     lines = [
         f"Next: {who} - {result['action']}",
         f"Recommend: {result['recommend']}",
-        f"Answer: {result['answer']}",
+        f"Answer: {answer}",
         "",
         url,
         "",
