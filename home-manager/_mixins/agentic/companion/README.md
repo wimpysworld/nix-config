@@ -16,7 +16,11 @@ The hosts take turns, so one acts while the other waits for CI. Each release run
 
 ## Merge companion
 
-The merge companion searches the owners in `OWNERS` for open pull requests from Dependabot, from GitHub Actions, from the nix-config package freshener, and from the release companion. `decide()` in `merge_companion.py` holds every rule, and it makes no network call. Each run merges at most one pull request per repository and five in total. A bump pull request from the release companion merges only when the project's `just release` at the merge base commits exactly the same tree, because the Moltis agents share the sith accounts.
+The merge companion searches the owners in `OWNERS` for open pull requests from Dependabot, from GitHub Actions, and from the authors in `AUTHORS`: Martin and the three sith agents. `decide()` in `merge_companion.py` holds every rule, and it makes no network call. Each run merges at most one pull request per repository and five in total.
+
+A pull request from an author merges when it is not a draft, cubic has reviewed its head commit, every review thread is resolved, every check passes, and GitHub allows the merge. A draft never merges, so keep a pull request in draft while you want to test it. The companion approves the head first, except on a pull request that its own account opened, because GitHub refuses a self-approval. The other host approves that one on its turn.
+
+A version bump from the release companion merges only when the project's `just release` at the merge base commits exactly the same tree, because the Moltis agents share the sith accounts.
 
 ## Release companion
 
