@@ -20,9 +20,29 @@ OWNERS = ("wimpysworld", "linuxmatters", "quickemu-project", "noughtylinux", "ov
 COMPANION_ACCOUNTS = ("sith-skrye", "sith-traya", "sith-zannah")
 MODEL = "qwen4-35b-a3b"
 CONNECT_TIMEOUT = 3
-# Covers a model load, an uncached prefill of the preamble, and MAX_TOKENS at 60 tokens a second.
-READ_TIMEOUT = 60
-MAX_TOKENS = 1024
+# Covers a model load and the preamble prefill. A longer wait means a busy session.
+FIRST_EVENT_TIMEOUT = 30
+# The most silence allowed between two events of a stream.
+IDLE_TIMEOUT = 60
+# Qwen's recommended samplers. No max_tokens: the 393,216 token context holds the
+# 262,144 token reasoning budget plus a 131,072 token answer.
+THINKING = {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 0.0,
+    "repeat_penalty": 1.0,
+    "reasoning_budget_tokens": 262144,
+}
+NON_THINKING = {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "min_p": 0.0,
+    "presence_penalty": 1.5,
+    "repeat_penalty": 1.0,
+}
 
 
 class HttpError(Exception):
@@ -90,43 +110,61 @@ class GitHub:
             page += 1
 
 
-def infer(instructions, data, schema):
+def infer(instructions, data, schema, effort="low"):
     """Return the local model's JSON answer as Python data, or None.
 
     `data` is the contributor text, and the preamble tells the model to treat it
-    as data. Each endpoint in COMPANION_MODEL_ENDPOINTS gets one attempt, in order.
-    An endpoint that answers with invalid JSON ends the call, because every
-    endpoint serves the same model.
+    as data. `effort` is off, low, high, or xhigh. Each endpoint in
+    COMPANION_MODEL_ENDPOINTS gets one attempt, in order. An endpoint that answers
+    with invalid JSON ends the call, because every endpoint serves the same model.
     """
     system = read_secret("COMPANION_MODEL_PREAMBLE_FILE") + "\n\n" + instructions
     body = json.dumps(
         {
             "model": MODEL,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": data}],
-            "max_tokens": MAX_TOKENS,
-            # Reasoning tokens count against max_tokens and can leave the answer empty.
-            "reasoning_effort": "none",
+            "stream": True,
+            "return_progress": True,
+            "reasoning_effort": effort,
             "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": schema}},
+            **(NON_THINKING if effort == "off" else THINKING),
         }
     )
     for endpoint in os.environ["COMPANION_MODEL_ENDPOINTS"].split(","):
         connection = http.client.HTTPConnection(endpoint, timeout=CONNECT_TIMEOUT)
+        content = []
         try:
             connection.connect()
-            connection.sock.settimeout(READ_TIMEOUT)
+            # getresponse() drops connection.sock when the server closes after the stream.
+            sock = connection.sock
+            sock.settimeout(FIRST_EVENT_TIMEOUT)
             connection.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})
             response = connection.getresponse()
-            raw = response.read()
             if response.status != 200:
                 raise HttpError(response.status, endpoint)
-        except (OSError, http.client.HTTPException, HttpError) as error:
+            # Each server-sent event, including reasoning and progress, resets the idle timeout.
+            for line in response:
+                sock.settimeout(IDLE_TIMEOUT)
+                if not line.startswith(b"data: "):
+                    continue
+                payload = line[6:].strip()
+                if payload == b"[DONE]":
+                    break
+                event = json.loads(payload)
+                if "error" in event:
+                    raise ConnectionError("error event")
+                delta = (event.get("choices") or [{}])[0].get("delta") or {}
+                content.append(delta.get("content") or "")
+            else:
+                raise ConnectionError("stream ended without [DONE]")
+        except (OSError, ValueError, http.client.HTTPException, HttpError) as error:
             print(f"model: {endpoint} failed: {type(error).__name__} {getattr(error, 'status', '')}".rstrip(), flush=True)
             continue
         finally:
             connection.close()
         try:
-            return json.loads(json.loads(raw)["choices"][0]["message"]["content"])
-        except (ValueError, LookupError, TypeError):
+            return json.loads("".join(content))
+        except ValueError:
             return None
     return None
 

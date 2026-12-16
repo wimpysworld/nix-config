@@ -7,6 +7,7 @@ import os
 import socket
 import sys
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -170,17 +171,20 @@ class HealthTest(unittest.TestCase):
 
 
 class ModelTest(unittest.TestCase):
-    def serve(self, content):
-        """Return the address of a loopback server that answers every POST with `content`."""
+    def serve(self, *parts, pause=0.0):
+        """Return the address of a loopback server that streams `parts` as content events, `pause` seconds apart."""
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 self.rfile.read(int(self.headers["Content-Length"]))
-                raw = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
                 self.send_response(200)
-                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
-                self.wfile.write(raw)
+                for part in parts:
+                    time.sleep(pause)
+                    event = json.dumps({"choices": [{"delta": {"content": part}}]})
+                    self.wfile.write(f"data: {event}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
 
             def log_message(self, *args):
                 pass
@@ -204,6 +208,11 @@ class ModelTest(unittest.TestCase):
 
     def test_invalid_output_returns_none(self):
         self.assertIsNone(self.infer([self.serve("not json")]))
+
+    def test_paused_stream_outlasts_idle_timeout(self):
+        endpoint = self.serve('{"ok"', ": ", "true}", pause=0.3)
+        with mock.patch("common.FIRST_EVENT_TIMEOUT", 0.5), mock.patch("common.IDLE_TIMEOUT", 0.5):
+            self.assertEqual(self.infer([endpoint]), {"ok": True})
 
 
 if __name__ == "__main__":
