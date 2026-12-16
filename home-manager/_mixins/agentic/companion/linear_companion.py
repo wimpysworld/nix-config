@@ -16,7 +16,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-from common import API, COMPANION_ACCOUNTS, OPENER, OWNERS, HttpError, github, run_with_health, send
+from common import API, COMPANION_ACCOUNTS, OPENER, OWNERS, HttpError, github, read_secret, run_with_health, send
 
 NAME = "linear-companion"
 LINEAR_API = "https://api.linear.app/graphql"
@@ -31,7 +31,7 @@ CREATE_CAP = 2
 SETUP_QUERY = """
 query($team: String!, $labels: IssueLabelFilter) {
   team(id: $team) { states { nodes { id name type position } } }
-  issueLabels(first: 250, filter: $labels) { nodes { id name parent { name } } }
+  issueLabels(first: 250, filter: $labels) { nodes { id name parent { id name } } }
 }
 """
 
@@ -79,6 +79,10 @@ mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { suc
 
 ATTACHMENT_DELETE = """
 mutation($id: String!) { attachmentDelete(id: $id) { success } }
+"""
+
+LABEL_CREATE = """
+mutation($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { success issueLabel { id } } }
 """
 
 
@@ -187,11 +191,12 @@ def create_oldest(creates, create):
 # Linear and GitHub I/O.
 
 
-def linear(token, query, variables):
+def linear(token, query, variables, scheme="Bearer "):
+    """Run one GraphQL request. A personal API key, such as the label key, goes without a scheme."""
     request = urllib.request.Request(
         LINEAR_API,
         data=json.dumps({"query": query, "variables": variables}).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+        headers={"Content-Type": "application/json", "Authorization": f"{scheme}{token}"},
         method="POST",
     )
     try:
@@ -222,10 +227,12 @@ def setup(lt):
     labels = {"parent": {"name": {"in": ["Repository", "Stage"]}}, "or": [{"team": {"id": {"eq": TEAM_ID}}}, {"team": {"null": True}}]}
     data = linear(lt, SETUP_QUERY, {"team": TEAM_ID, "labels": labels})
     states = sorted(data["team"]["states"]["nodes"], key=lambda s: s["position"])
-    groups = {"Repository": {}, "Stage": {}}
+    groups, group_ids = {"Repository": {}, "Stage": {}}, {}
     for label in data["issueLabels"]["nodes"]:
         groups[label["parent"]["name"]][label["name"].lower()] = label["id"]
+        group_ids[label["parent"]["name"]] = label["parent"]["id"]
     return {
+        "repo_group": group_ids.get("Repository"),
         "Done": next(s["id"] for s in states if s["name"] == "Done"),
         "Canceled": next(s["id"] for s in states if s["name"] == "Canceled"),
         "backlog": next(s["id"] for s in states if s["type"] == "backlog"),
@@ -396,6 +403,32 @@ def handle(gh, lt, item, cfg, found):
     print(f"{url} {action or 'none'} {status or stage or ''}".rstrip(), flush=True)
 
 
+def repo_label(cfg, name):
+    """Return the ID of the repository's Repository label, and create the label when it is missing.
+
+    name is the repository name as GitHub writes it. Only this call uses the label key,
+    which can create labels and nothing else, so the app token keeps every other write.
+    """
+    if name.lower() not in cfg["repos"]:
+        if not cfg["repo_group"]:
+            raise RuntimeError("no Repository label group")
+        data = {"name": name, "teamId": TEAM_ID, "parentId": cfg["repo_group"]}
+        result = linear(read_secret("COMPANION_LINEAR_LABEL_KEY_FILE"), LABEL_CREATE, {"input": data}, scheme="")
+        cfg["repos"][name.lower()] = result["issueLabelCreate"]["issueLabel"]["id"]
+        send(f"🏷️ Repository label created: {name}")
+    return cfg["repos"][name.lower()]
+
+
+def add_labels(items, issues, cfg):
+    """Create the Repository label of every repository that keeps an untracked item waiting."""
+    names = {item["html_url"].split("/")[4].lower(): item["html_url"].split("/")[4] for item in items}
+    for repo in sorted(plan(items, issues, cfg["repos"], set())[3]):
+        try:
+            repo_label(cfg, names[repo])
+        except Exception as error:  # noqa: BLE001 - the item waits, and the run fails with the label name.
+            print(f"{repo} error {type(error).__name__}: {error}", flush=True)
+
+
 def follow_transfer(gh, lt, url, found, cfg, moved_to):
     """Point the Linear issue of a transferred GitHub issue at its new URL, or close it.
 
@@ -431,8 +464,7 @@ def follow_transfer(gh, lt, url, found, cfg, moved_to):
         linear(lt, ISSUE_UPDATE, {"id": node["id"], "input": data})
         send(f"{line}, " + (f"tracked by {LINEAR_ISSUE}{others[0]}" if others else "closed"))
         return f"closed, moved to {where}"
-    if repo not in cfg["repos"]:
-        raise RuntimeError(f"no Repository label for {repo}")
+    label = repo_label(cfg, item["html_url"].split("/")[4])
     # The new attachment comes first, so a failure part way never leaves the issue without one.
     metadata = {k: v for k, v in (found["metadata"] or {}).items() if k != "transferred"}
     data = {"issueId": node["id"], "url": new_url, "title": where}
@@ -440,7 +472,7 @@ def follow_transfer(gh, lt, url, found, cfg, moved_to):
         data["metadata"] = metadata
     linear(lt, ATTACHMENT_CREATE, {"input": data})
     repo_ids = set(cfg["repos"].values())
-    data = {"removedLabelIds": [i for i in labels if i in repo_ids and i != cfg["repos"][repo]], "addedLabelIds": [cfg["repos"][repo]]}
+    data = {"removedLabelIds": [i for i in labels if i in repo_ids and i != label], "addedLabelIds": [label]}
     linear(lt, ISSUE_UPDATE, {"id": node["id"], "input": data})
     linear(lt, ATTACHMENT_DELETE, {"id": found["attachment"]})
     send(line)
@@ -461,7 +493,9 @@ def run():
     lt = token()
     cfg = setup(lt)
     issues = linear_issues(lt)
-    tracked, gone, creates, missing = plan(open_items(gh), issues, cfg["repos"], set(cfg["stages"].values()))
+    items = open_items(gh)
+    add_labels(items, issues, cfg)
+    tracked, gone, creates, missing = plan(items, issues, cfg["repos"], set(cfg["stages"].values()))
     failed = []
     for url in gone:
         owner, repo, _, number = url.split("/")[3:7]
