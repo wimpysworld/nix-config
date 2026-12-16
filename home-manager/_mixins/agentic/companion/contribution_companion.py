@@ -191,7 +191,7 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
     print(f"{url} {stage} to {target}", flush=True)
     if fresh(again):
         line = f"{link} - {again['title']} ({key})"
-        send(f"🧑🏻‍⚖️ {line}: decide" if target == "decide" else f"⏳ {line}: waiting for {facts['author']}")
+        send(f"💭 {line}: decide" if target == "decide" else f"⏳ {line}: waiting for {facts['author']}")
 
 
 def run():
