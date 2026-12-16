@@ -1,6 +1,7 @@
 # Run by checks.<system>.linear-companion.
-# Guards the stage rules: an author's reply returns a waiting item to new, the companion
-# never sets ready or decide, and a closed item leaves its stage.
+# Guards the stage rules: an author's reply, new commits, or a reopening move a tracked item
+# to updated, never to new, ready, or decide, and a closed item leaves its stage. Also guards the create cap:
+# a run creates only the two oldest untracked items and never caps closures.
 import itertools
 import sys
 import unittest
@@ -9,13 +10,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from linear_companion import decide  # noqa: E402
+from linear_companion import create_oldest, decide, plan  # noqa: E402
 
 EARLIER = datetime(2026, 12, 1, tzinfo=timezone.utc)
 LATER = datetime(2026, 12, 2, tzinfo=timezone.utc)
 
 
-def item(state="open", is_pr=False, merged=False, state_reason=None, head=None, author_comment_at=None):
+def item(state="open", is_pr=False, merged=False, state_reason=None, head=None, author_comment_at=None, reopened_at=None):
     return {
         "state": state,
         "merged": merged,
@@ -23,28 +24,35 @@ def item(state="open", is_pr=False, merged=False, state_reason=None, head=None, 
         "is_pr": is_pr,
         "head": head,
         "author_comment_at": author_comment_at,
+        "reopened_at": reopened_at,
     }
 
 
-def issue(stage: str | None = "new", state_type="backlog", head=None, waiting_at=None):
-    return {"stage": stage, "state_type": state_type, "head": head, "waiting_at": waiting_at}
+def issue(stage: str | None = "new", state_type="backlog", head=None, waiting_at=None, closed_at=None):
+    return {"stage": stage, "state_type": state_type, "head": head, "waiting_at": waiting_at, "closed_at": closed_at}
 
 
 class StageTest(unittest.TestCase):
-    def test_author_reply_returns_waiting_to_new_and_never_sets_ready_or_decide(self):
-        self.assertEqual(
-            decide(item(author_comment_at=LATER), issue(stage="waiting", waiting_at=EARLIER)),
-            ("to-new", "new", None),
-        )
+    def test_contributor_action_moves_to_updated_and_never_to_new_ready_or_decide(self):
+        updated = ("to-updated", "updated", None)
+        self.assertEqual(decide(item(author_comment_at=LATER), issue(stage="waiting", waiting_at=EARLIER)), updated)
         self.assertIsNone(decide(item(author_comment_at=EARLIER), issue(stage="waiting", waiting_at=LATER)))
-        stages = (None, "new", "waiting", "ready", "decide")
-        for stage, state, is_pr, reply, head in itertools.product(
-            stages, ("open", "closed"), (False, True), (None, EARLIER, LATER), (None, "a", "b")
+        for stage in ("waiting", "decide", "ready"):
+            self.assertEqual(decide(item(is_pr=True, head="b"), issue(stage=stage, head="a")), updated)
+        for state_type in ("completed", "canceled"):
+            closed = issue(stage=None, state_type=state_type, closed_at=EARLIER)
+            self.assertEqual(decide(item(reopened_at=LATER), closed), ("reopen", "updated", "backlog"))
+            # Martin closed the Linear issue after the last reopening, so it stays closed.
+            self.assertIsNone(decide(item(reopened_at=EARLIER), issue(stage=None, state_type=state_type, closed_at=LATER)))
+        stages = (None, "new", "updated", "waiting", "ready", "decide")
+        times = (None, EARLIER, LATER)
+        for stage, state_type, state, is_pr, reply, head, reopened in itertools.product(
+            stages, ("backlog", "completed", "canceled"), ("open", "closed"), (False, True), times, (None, "a", "b"), times
         ):
-            for linear_issue in (None, issue(stage=stage, head="a", waiting_at=EARLIER)):
-                result = decide(item(state, is_pr, head=head, author_comment_at=reply), linear_issue)
-                if result is not None:
-                    self.assertNotIn(result[1], ("ready", "decide"))
+            linear_issue = issue(stage, state_type, head="a", waiting_at=EARLIER, closed_at=EARLIER)
+            result = decide(item(state, is_pr, head=head, author_comment_at=reply, reopened_at=reopened), linear_issue)
+            if result is not None:
+                self.assertNotIn(result[1], ("new", "ready", "decide"))
 
 
 class ClosureTest(unittest.TestCase):
@@ -55,6 +63,26 @@ class ClosureTest(unittest.TestCase):
         self.assertEqual(decide(completed, issue(stage="waiting")), ("close", None, "Done"))
         not_planned = item("closed", state_reason="not_planned")
         self.assertEqual(decide(not_planned, issue(stage="decide")), ("close", None, "Canceled"))
+
+
+class PlanTest(unittest.TestCase):
+    def test_creates_only_the_two_oldest_and_closures_are_not_capped(self):
+        def github(number, created_at, repo="quickemu"):
+            return {"html_url": f"https://github.com/o/{repo}/issues/{number}", "created_at": created_at}
+
+        def linear(state_type):
+            return {"issue": {"state": {"type": state_type}}, "metadata": None}
+
+        new = [github(1, "2026-12-03T00:00:00Z"), github(2, "2026-12-01T00:00:00Z"), github(3, "2026-12-02T00:00:00Z")]
+        unlabelled = github(4, "2026-11-01T00:00:00Z", repo="nolabel")
+        issues = {f"https://github.com/o/quickemu/issues/{n}": linear("backlog") for n in (10, 11, 12)}
+        _, gone, creates, missing = plan([*new, unlabelled], issues, {"quickemu": "id"}, set())
+        made = []
+        # A failed create must not use up the cap, so the next oldest item is tried.
+        create_oldest(creates, lambda item: made.append(item["html_url"][-1]) or item["html_url"][-1] != "2")
+        self.assertEqual(made, ["2", "3", "1"])
+        self.assertEqual(len(gone), 3)
+        self.assertEqual(missing, {"nolabel"})
 
 
 if __name__ == "__main__":

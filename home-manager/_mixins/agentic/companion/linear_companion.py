@@ -1,9 +1,10 @@
 """Track community issues and pull requests in Linear.
 
-Each run creates a Linear issue in Community Contributions for a new community
-item, returns an item to `new` when its author answers or its head moves, and
-closes the Linear issue when the GitHub item closes. decide() holds every
-transition and makes no network call, so the unit tests cover it with plain
+Each run compares every open community item with the Community Contributions
+issues in Linear. It creates Linear issues for at most CREATE_CAP untracked
+items, oldest first, moves an item to `updated` when its author answers, its head
+moves, or it reopens, and closes the Linear issue when the GitHub item closes. decide()
+holds every transition and makes no network call, so the unit tests cover it with plain
 dictionaries. The companion never posts a comment and never sets any other stage.
 """
 
@@ -13,9 +14,9 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from common import COMPANION_ACCOUNTS, OPENER, OWNERS, HttpError, github, run_with_health
+from common import COMPANION_ACCOUNTS, OPENER, OWNERS, HttpError, github, run_with_health, send
 
 NAME = "linear-companion"
 LINEAR_API = "https://api.linear.app/graphql"
@@ -23,7 +24,7 @@ TEAM_ID = "a8d7fe59-e5da-43ca-b837-6ccd9fcf6a29"
 PROJECT_ID = "4274360a-4bcd-4b21-91ea-2e894b02e7c9"
 # Search results name apps by their bot login.
 SKIP_AUTHORS = ("flexiondotorg", *COMPANION_ACCOUNTS, "dependabot[bot]", "github-actions[bot]")
-WINDOW = timedelta(hours=2)
+CREATE_CAP = 2
 
 SETUP_QUERY = """
 query($team: String!, $labels: IssueLabelFilter) {
@@ -32,14 +33,21 @@ query($team: String!, $labels: IssueLabelFilter) {
 }
 """
 
-ATTACHMENTS_QUERY = """
-query($url: String!) {
-  attachmentsForURL(url: $url, first: 10) {
-    nodes {
-      metadata
-      issue { id archivedAt team { id } state { type } labels { nodes { id } } }
+# Archived issues are left out by default. The small page sizes keep the query complexity under Linear's limit.
+PROJECT_ISSUES_QUERY = """
+query($project: String!, $team: ID, $after: String) {
+  project(id: $project) {
+    issues(first: 250, after: $after, filter: { team: { id: { eq: $team } } }) {
+      nodes { id identifier state { type } completedAt canceledAt labels(first: 20) { nodes { id } } attachments(first: 10) { nodes { url metadata } } }
+      pageInfo { hasNextPage endCursor }
     }
   }
+}
+"""
+
+ATTACHMENTS_QUERY = """
+query($url: String!) {
+  attachmentsForURL(url: $url, first: 10) { nodes { issue { identifier archivedAt team { id } } } }
 }
 """
 
@@ -74,8 +82,8 @@ mutation($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { suc
 def decide(item, issue):
     """Return (action, stage, status) for one GitHub item and its Linear issue, or None.
 
-    item: state, merged, state_reason, is_pr, head, author_comment_at.
-    issue: stage, state_type, head, waiting_at; None when no Linear issue exists.
+    item: state, merged, state_reason, is_pr, head, author_comment_at, reopened_at.
+    issue: stage, state_type, head, waiting_at, closed_at; None when no Linear issue exists.
     """
     is_open = item["state"] == "open"
     if issue is None:
@@ -85,16 +93,92 @@ def decide(item, issue):
             done = item["merged"] if item["is_pr"] else item["state_reason"] == "completed"
             return "close", None, "Done" if done else "Canceled"
         return None
-    if (
+    if issue["state_type"] in ("completed", "canceled"):
+        # Martin can close a Linear issue while its item stays open, so only a later reopening counts.
+        if item["reopened_at"] and issue["closed_at"] and item["reopened_at"] > issue["closed_at"]:
+            return "reopen", "updated", "backlog"
+        return None
+    replied = (
         issue["stage"] == "waiting"
         and issue["waiting_at"]
         and item["author_comment_at"]
         and item["author_comment_at"] > issue["waiting_at"]
-    ):
-        return "to-new", "new", None
-    if item["is_pr"] and issue["head"] and item["head"] != issue["head"] and issue["stage"] != "new":
-        return "to-new", "new", None
+    )
+    pushed = item["is_pr"] and issue["head"] and item["head"] != issue["head"]
+    if replied or (pushed and issue["stage"] in ("waiting", "decide", "ready")):
+        return "to-updated", "updated", None
     return None
+
+
+def telegram_line(action, status, item, facts, issue, key):
+    """Return the Telegram line for one decide() result, or None when the transition stays silent.
+
+    A closure of an issue that Linear already shows as closed only removes its stage. An item
+    untouched on GitHub for more than a day is backlog catch-up, except a deletion.
+    """
+    url = item["html_url"]
+    if action == "close" and issue["state_type"] in ("completed", "canceled"):
+        return None
+    if item.get("deleted"):
+        return f"🗑️ {url} ({key}): deleted"
+    if parse_time(item["updated_at"]) < datetime.now(UTC) - timedelta(days=1):
+        return None
+    line = f"{url} - {item['title']} ({key})"
+    if action == "create":
+        return f"✨ {line}"
+    if action == "reopen":
+        return f"🪵 {line}: reopened"
+    if action == "close" and status == "Done":
+        return f"✅ {line}: " + ("merged" if facts["is_pr"] else "completed")
+    if action == "close":
+        return f"🛑 {line}: " + ("closed unmerged" if facts["is_pr"] else "closed")
+    if issue["waiting_at"] and facts["author_comment_at"] and facts["author_comment_at"] > issue["waiting_at"]:
+        return f"💬 {line}: author replied"
+    return f"🧑🏻‍💻 {line}: new commits, was {issue['stage']}"
+
+
+def plan(open_items, issues, repos, stages):
+    """Return (tracked, gone, creates, missing) for one run.
+
+    open_items: open GitHub items from the search. issues: the Linear issues keyed by
+    lower-case GitHub URL. repos: the Repository label names. stages: the Stage label IDs.
+    tracked pairs each open item with its Linear issue. gone lists the URLs of Linear issues
+    that are open or carry a Stage label and whose item is not open. creates holds every
+    untracked item, oldest first, and missing names the repositories that keep an item
+    waiting for a label.
+    """
+    tracked, untracked, missing = [], [], set()
+    for item in open_items:
+        url = item["html_url"].lower()
+        if url in issues:
+            tracked.append((item, issues[url]))
+        elif item.get("draft"):
+            continue  # A draft gets its Linear issue once it is ready for review.
+        elif url.split("/")[4] in repos:
+            untracked.append(item)
+        else:
+            missing.add(url.split("/")[4])
+    open_urls = {item["html_url"].lower() for item in open_items}
+    gone = [
+        url
+        for url, found in issues.items()
+        if url not in open_urls
+        and (
+            found["issue"]["state"]["type"] not in ("completed", "canceled")
+            or any(label["id"] in stages for label in found["issue"]["labels"]["nodes"])
+        )
+    ]
+    creates = sorted(untracked, key=lambda item: item["created_at"])
+    return tracked, gone, creates, missing
+
+
+def create_oldest(creates, create):
+    """Call create() on each item, oldest first, until CREATE_CAP calls return True."""
+    made = 0
+    for item in creates:
+        if made == CREATE_CAP:
+            return
+        made += create(item)
 
 
 # Linear and GitHub I/O.
@@ -147,21 +231,40 @@ def setup(lt):
     }
 
 
-def candidates(gh):
-    """Yield every community issue and pull request updated within WINDOW, open or closed."""
-    since = (datetime.now(timezone.utc) - WINDOW).strftime("%Y-%m-%dT%H:%M:%SZ")
+def open_items(gh):
+    """Return every open community issue and pull request."""
+    items = []
     for owner in OWNERS:
-        query = urllib.parse.quote(f"user:{owner} updated:>={since} archived:false")
-        for item in gh.pages(f"/search/issues?q={query}", key="items"):
-            if item["user"]["login"] not in SKIP_AUTHORS:
-                yield item
+        query = urllib.parse.quote(f"user:{owner} is:open archived:false")
+        items += [i for i in gh.pages(f"/search/issues?q={query}", key="items") if i["user"]["login"] not in SKIP_AUTHORS]
+    return items
+
+
+def linear_issues(lt):
+    """Return the team's Community Contributions issues keyed by lower-case GitHub URL.
+
+    Each value holds the issue and its attachment metadata. An issue with no GitHub
+    attachment is left out.
+    """
+    issues, after = {}, None
+    while True:
+        variables = {"project": PROJECT_ID, "team": TEAM_ID, "after": after}
+        page = linear(lt, PROJECT_ISSUES_QUERY, variables)["project"]["issues"]
+        for node in page["nodes"]:
+            for attachment in node["attachments"]["nodes"]:
+                url = attachment["url"].lower()
+                if url.startswith("https://github.com/") and url.split("/")[5:6] in (["issues"], ["pull"]):
+                    issues.setdefault(url, {"issue": node, "metadata": attachment["metadata"]})
+        if not page["pageInfo"]["hasNextPage"]:
+            return issues
+        after = page["pageInfo"]["endCursor"]
 
 
 def parse_time(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def gather(gh, lt, item, url, cfg):
+def gather(gh, lt, item, url, cfg, found):
     """Return the decide() inputs, plus the Linear issue ID and current Stage label IDs."""
     owner, repo = url.split("/")[3:5]
     number = item["number"]
@@ -173,17 +276,10 @@ def gather(gh, lt, item, url, cfg):
         "is_pr": pr is not None,
         "head": None,
         "author_comment_at": None,
+        "reopened_at": None,
     }
     if pr and item["state"] == "open":
         facts["head"] = gh.get(f"/repos/{owner}/{repo}/pulls/{number}")["head"]["sha"]
-    found = next(
-        (
-            a
-            for a in linear(lt, ATTACHMENTS_QUERY, {"url": url})["attachmentsForURL"]["nodes"]
-            if a["issue"] and not a["issue"]["archivedAt"] and a["issue"]["team"]["id"] == TEAM_ID
-        ),
-        None,
-    )
     if found is None:
         return facts, None, None, []
     node = found["issue"]
@@ -194,7 +290,14 @@ def gather(gh, lt, item, url, cfg):
         "state_type": node["state"]["type"],
         "head": (found["metadata"] or {}).get("head"),
         "waiting_at": None,
+        "closed_at": None,
     }
+    if issue["state_type"] in ("completed", "canceled") and item["state"] == "open":
+        closed = node["completedAt"] if issue["state_type"] == "completed" else node["canceledAt"]
+        issue["closed_at"] = closed and parse_time(closed)
+        events = gh.pages(f"/repos/{owner}/{repo}/issues/{number}/events")
+        times = [parse_time(e["created_at"]) for e in events if e["event"] == "reopened"]
+        facts["reopened_at"] = max(times, default=None)
     if issue["stage"] == "waiting" and item["state"] == "open":
         waiting_id = cfg["stages"]["waiting"]
         # History comes newest first, so stop at the first page that adds the label.
@@ -227,23 +330,18 @@ def attach(lt, issue_id, url, facts):
     linear(lt, ATTACHMENT_CREATE, {"input": data})
 
 
-def handle(gh, lt, item, cfg, missing):
+def handle(gh, lt, item, cfg, found):
     # The migrated attachments carry the lower-case URL, so lookups and new attachments use it too.
     url = item["html_url"].lower()
-    facts, issue, issue_id, current = gather(gh, lt, item, url, cfg)
+    facts, issue, issue_id, current = gather(gh, lt, item, url, cfg, found)
     decision = decide(facts, issue)
     action, stage, status = decision or (None, None, None)
     if action == "create":
-        repo_label = cfg["repos"].get(url.split("/")[4])
-        if repo_label is None:
-            missing.add(url.split("/")[4])
-            print(f"{url} skip no repository label", flush=True)
-            return
         data = {
             "teamId": TEAM_ID,
             "projectId": PROJECT_ID,
             "title": item["title"],
-            "labelIds": [repo_label, cfg["stages"]["new"]],
+            "labelIds": [cfg["repos"][url.split("/")[4]], cfg["stages"]["new"]],
             "stateId": cfg["backlog"],
         }
         created = linear(lt, ISSUE_CREATE, {"input": data})["issueCreate"]["issue"]
@@ -254,32 +352,101 @@ def handle(gh, lt, item, cfg, missing):
             linear(lt, ISSUE_DELETE, {"id": created["id"]})
             raise
         print(f"{url} create {created['identifier']}", flush=True)
+        if text := telegram_line(action, status, item, facts, issue, created["identifier"]):
+            send(text)
         return
-    if action in ("to-new", "close"):
+    if action in ("to-updated", "reopen", "close"):
         data = {"removedLabelIds": current} if current else {}
         if stage:
             data["addedLabelIds"] = [cfg["stages"][stage]]
-        if action == "close":
+        if status:
             data["stateId"] = cfg[status]
         linear(lt, ISSUE_UPDATE, {"id": issue_id, "input": data})
+        if text := telegram_line(action, status, item, facts, issue, found["issue"]["identifier"]):
+            send(text)
     # Linear updates an attachment with the same URL, so the stored head follows the pull request.
     if issue is not None and facts["head"] and facts["head"] != issue["head"]:
         attach(lt, issue_id, url, facts)
     print(f"{url} {action or 'none'} {status or stage or ''}".rstrip(), flush=True)
 
 
+def report_transfer(lt, url, found):
+    """Send one line for a transferred item, and mark its attachment so that later runs stay silent."""
+    metadata = found["metadata"] or {}
+    if metadata.get("transferred"):
+        return
+    owner, repo, _, number = url.split("/")[3:7]
+    # Linear replaces the metadata of an attachment with the same URL, so the stored head is kept.
+    data = {"issueId": found["issue"]["id"], "url": url, "title": f"{owner}/{repo}#{number}", "metadata": {**metadata, "transferred": True}}
+    linear(lt, ATTACHMENT_CREATE, {"input": data})
+    send(f"🚚 {url} ({found['issue']['identifier']}): transferred, fix by hand")
+
+
+def repo_visible(gh, owner, repo):
+    """Return True when the account can still read the repository."""
+    try:
+        gh.get(f"/repos/{owner}/{repo}")
+    except Exception:  # noqa: BLE001 - any failure means the item must not close.
+        return False
+    return True
+
+
 def run():
     gh = github(NAME)
     lt = token()
     cfg = setup(lt)
-    missing = set()
+    issues = linear_issues(lt)
+    tracked, gone, creates, missing = plan(open_items(gh), issues, cfg["repos"], set(cfg["stages"].values()))
     failed = []
-    for item in candidates(gh):
+    for url in gone:
+        owner, repo, _, number = url.split("/")[3:7]
         try:
-            handle(gh, lt, item, cfg, missing)
+            item = gh.get(f"/repos/{owner}/{repo}/issues/{number}")
+        except Exception as error:  # noqa: BLE001 - one item never stops the run.
+            # A deleted item closes as Canceled. A transferred item would otherwise fail every run.
+            # GitHub also answers 404 when the account loses access, so the repository must still answer.
+            if isinstance(error, HttpError) and error.status in (404, 410) and repo_visible(gh, owner, repo):
+                tracked.append(({"html_url": url, "number": int(number), "state": "closed", "deleted": True}, issues[url]))
+            elif isinstance(error, HttpError) and error.status in (301, 302, 307, 308):
+                print(f"{url} skip {error}", flush=True)
+                try:
+                    report_transfer(lt, url, issues[url])
+                except Exception as report_error:  # noqa: BLE001 - one item never stops the run.
+                    print(f"{url} error {type(report_error).__name__}: {report_error}", flush=True)
+                    failed.append(url)
+            else:
+                print(f"{url} error {type(error).__name__}: {error}", flush=True)
+                failed.append(url)
+            continue
+        # An open item outside the search, such as one from a skipped author, stays as it is.
+        if item["state"] != "open":
+            tracked.append((item, issues[url]))
+    for repo in sorted(missing):
+        print(f"{repo} skip no repository label", flush=True)
+    for item, found in tracked:
+        try:
+            handle(gh, lt, item, cfg, found)
         except Exception as error:  # noqa: BLE001 - one item never stops the run.
             print(f"{item['html_url']} error {type(error).__name__}: {error}", flush=True)
             failed.append(item["html_url"])
+
+    def create(item):
+        url = item["html_url"].lower()
+        try:
+            # An issue moved out of Community Contributions keeps its attachment, so it still counts as tracked.
+            nodes = linear(lt, ATTACHMENTS_QUERY, {"url": url})["attachmentsForURL"]["nodes"]
+            moved = [a["issue"] for a in nodes if a["issue"] and not a["issue"]["archivedAt"] and a["issue"]["team"]["id"] == TEAM_ID]
+            if moved:
+                print(f"{url} skip tracked by {moved[0]['identifier']}", flush=True)
+                return False
+            handle(gh, lt, item, cfg, None)
+            return True
+        except Exception as error:  # noqa: BLE001 - one item never stops the run.
+            print(f"{item['html_url']} error {type(error).__name__}: {error}", flush=True)
+            failed.append(item["html_url"])
+            return False
+
+    create_oldest(creates, create)
     problems = []
     if missing:
         problems.append("no Repository label for " + ", ".join(sorted(missing)))

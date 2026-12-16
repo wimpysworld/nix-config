@@ -1,6 +1,6 @@
 # Companions
 
-The companions are four small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Three act in GitHub through the sith account. The Linear companion acts in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and sends only the 👇🏻 and 👆🏻 health lines. None uses a model.
+The companions are four small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Three act in GitHub through the sith account. The Linear companion acts in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and sends one line for each recent transition that it makes, from the host that makes it. None uses a model.
 
 | Companion | What it does | When it runs |
 | --- | --- | --- |
@@ -43,14 +43,17 @@ The recipe gets no token and an empty Git configuration, so it cannot push. It r
 
 ## Linear companion
 
-The Linear companion searches the owners in `OWNERS` for issues and pull requests updated in the last two hours, open and closed. It skips items from Martin, the sith agents, Dependabot, and GitHub Actions. `decide()` in `linear_companion.py` holds every transition, and it makes no network call.
+Each run compares every open issue and pull request of the owners in `OWNERS` with every issue in the Community Contributions project. It skips items from Martin, the sith agents, Dependabot, and GitHub Actions. A run creates at most two Linear issues, for the oldest items first, so a backlog of untracked items clears over several runs. It applies every stage reset, head record, and closure on every run, with no cap. An open Linear issue whose GitHub item is no longer open closes on the next run, however old the closure. When that item is deleted, its Linear issue closes as Canceled and loses its stage. The companion first checks that it can still read the repository, because GitHub also answers 404 when the account loses access, and a lost repository fails the run instead. When the item is transferred, the run prints it and skips it, and sends one 🚚 line. It marks the GitHub attachment metadata with `transferred`, so later runs stay silent. An issue moved out of Community Contributions gets no further changes, and the companion never creates a second issue for its item. `decide()` in `linear_companion.py` holds every transition, and it makes no network call.
 
-- A new open item gets a Linear issue in Backlog with a GitHub link attachment, its repository label from the `Repository` group, and `new` from the `Stage` group.
-- An item in `waiting` returns to `new` when its author comments after `waiting` was set. The time comes from the Linear issue history.
-- A pull request returns to `new` when its head commit changes, from any stage other than `new`, including `ready`.
+- A new open item gets a Linear issue in Backlog with a GitHub link attachment, its repository label from the `Repository` group, and `new` from the `Stage` group. `new` means only that the companion saw the item for the first time. A draft pull request gets no Linear issue until it is ready for review. An issue that already tracks a draft stays as it is.
+- An item in `waiting` moves to `updated` when its author comments after `waiting` was set. The time comes from the Linear issue history.
+- A pull request in `waiting`, `decide`, or `ready` moves to `updated` when its head commit changes. A pull request in `new` or `updated` keeps its stage.
+- An open item whose Linear issue is Done or Canceled returns to Backlog with `updated` only when GitHub shows a reopening later than the Linear closure. When you close a Linear issue while its item stays open, the issue stays closed.
 - When the item closes, a merged pull request or a completed issue sets Done, and any other closure sets Canceled. Both remove the stage label.
 
-The companion never sets any other stage or status, and it posts no comments. It stores the pull request head in the attachment metadata. A migrated issue without a stored head records the head and keeps its stage. Each host acts as its own Linear app and reads the token from the Moltis cache in `~/.local/state/moltis/linear-<host>/`, so the two programs share one token. When a repository has no label in the `Repository` group, the companion creates nothing for that item, and the run fails once with the missing label names. When you add the label within 1 hour 50 minutes of the item's last update, the next run creates the issue. Otherwise the item waits for its next update.
+A transition line goes out only when the GitHub item changed within the last day, so catch-up on an old backlog stays silent. 🗑️ and 🚚 lines always go out. A head record, new commits on a `new` or `updated` item, and a stage removal from an issue that is already Done or Canceled send no line.
+
+The companion never sets `decide`, `waiting`, or `ready`, changes a status only to create, close, or reopen, and it posts no comments. It stores the pull request head in the attachment metadata. A migrated issue without a stored head records the head and keeps its stage. Each host acts as its own Linear app and reads the token from the Moltis cache in `~/.local/state/moltis/linear-<host>/`, so the two programs share one token. When a repository has no label in the `Repository` group, the item waits, and every run fails with the missing label names until you add the label. The failure streak sends one 👇🏻 line. An item that waits for a label does not count towards the cap.
 
 ## State
 
@@ -71,6 +74,14 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 👋🏻 | Mention by an account outside `AUTHORS`, ignored |
 | 🫶🏻 | Repository invitation accepted |
 | 🖕🏻 | Repository invitation declined |
+| ✨ | Community item tracked in Linear as `new` |
+| 💬 | Linear issue moved from `waiting` to `updated`, because the author replied |
+| 🧑🏻‍💻 | Linear issue moved from `waiting`, `decide`, or `ready` to `updated`, because of new commits |
+| 🪵 | Linear issue reopened in Backlog with `updated` |
+| ✅ | Linear issue closed as Done, because the item merged or completed |
+| 🛑 | Linear issue closed as Canceled, because the item closed without a merge or completion |
+| 🗑️ | Linear issue closed as Canceled, because the item was deleted |
+| 🚚 | Item transferred on GitHub, fix its Linear issue by hand |
 | 👇🏻 | Companion run failing |
 | 👆🏻 | Companion run recovered |
 
