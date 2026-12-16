@@ -298,17 +298,8 @@ def gather(gh, lt, item, url, cfg, found):
         times = [parse_time(e["created_at"]) for e in events if e["event"] == "reopened"]
         facts["reopened_at"] = max(times, default=None)
     if issue["stage"] == "waiting" and item["state"] == "open":
-        waiting_id = cfg["stages"]["waiting"]
-        # History comes newest first, so stop at the first page that adds the label.
-        added, after = [], None
-        while True:
-            page = linear(lt, HISTORY_QUERY, {"id": node["id"], "after": after})["issue"]["history"]
-            added = [parse_time(h["createdAt"]) for h in page["nodes"] if waiting_id in (h["addedLabelIds"] or [])]
-            if added or not page["pageInfo"]["hasNextPage"]:
-                break
-            after = page["pageInfo"]["endCursor"]
-        if added:
-            issue["waiting_at"] = max(added)
+        issue["waiting_at"] = waiting_since(lt, node["id"], cfg["stages"]["waiting"])
+        if issue["waiting_at"]:
             since = urllib.parse.quote(issue["waiting_at"].strftime("%Y-%m-%dT%H:%M:%SZ"))
             comments = gh.pages(f"/repos/{owner}/{repo}/issues/{number}/comments?since={since}")
             times = [
@@ -319,6 +310,18 @@ def gather(gh, lt, item, url, cfg, found):
             ]
             facts["author_comment_at"] = max(times, default=None)
     return facts, issue, node["id"], current
+
+
+def waiting_since(lt, issue_id, waiting_id):
+    """Return when the issue last gained the `waiting` label, or None."""
+    # History comes newest first, so stop at the first page that adds the label.
+    after = None
+    while True:
+        page = linear(lt, HISTORY_QUERY, {"id": issue_id, "after": after})["issue"]["history"]
+        added = [parse_time(h["createdAt"]) for h in page["nodes"] if waiting_id in (h["addedLabelIds"] or [])]
+        if added or not page["pageInfo"]["hasNextPage"]:
+            return max(added, default=None)
+        after = page["pageInfo"]["endCursor"]
 
 
 def attach(lt, issue_id, url, facts):

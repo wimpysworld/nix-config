@@ -1,7 +1,8 @@
 # Run by checks.<system>.contribution-companion.
 # Guards the trust boundary on the model result: only a valid result reaches Linear, contributor
 # text stays data, and only decide or waiting can follow. Also guards the description against data loss,
-# and the gate that lets the companion approve CI runs that GitHub holds on a community pull request.
+# the gate that lets the companion approve CI runs that GitHub holds on a community pull request,
+# and the blockers that send a pull request to the author, which the tombstone companion closes on.
 import json
 import sys
 import unittest
@@ -14,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from contribution_companion import (
     ISSUE_UPDATE,
     assess,
+    blockers,
     describe,
     gate,
     request,
@@ -133,6 +135,30 @@ class AssessmentTest(unittest.TestCase):
         for change in failing:
             with self.subTest(change=change):
                 self.assertIsNotNone(gate(**{**passing, **change}))
+
+    def test_blockers(self):
+        pr = {"draft": False, "head": {"repo": {"id": 1}}, "mergeable_state": "clean"}
+        passed = {"conclusion": "success", "status": "completed", "event": "pull_request"}
+        held = {"conclusion": "action_required", "status": "completed", "event": "pull_request"}
+        self.assertEqual(blockers(pr, [passed, held], []), [])
+        cases = [
+            ({**pr, "draft": True}, [], [], "mark the draft ready for review"),
+            ({**pr, "head": {"repo": None}}, [], [], "replace the deleted head fork"),
+            ({**pr, "mergeable_state": "dirty"}, [], [], "resolve the merge conflicts"),
+            (pr, [{**passed, "conclusion": "failure"}], [], "fix the failing checks"),
+            (pr, [], [{"user": {"login": "flexiondotorg"}, "state": "CHANGES_REQUESTED"}], "address the requested changes"),
+        ]
+        for case_pr, runs, reviews, phrase in cases:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(blockers(case_pr, runs, reviews), [phrase])
+        # A later approval clears a change request, and an untrusted reviewer never blocks.
+        cleared = [
+            {"user": {"login": "flexiondotorg"}, "state": "CHANGES_REQUESTED"},
+            {"user": {"login": "flexiondotorg"}, "state": "COMMENTED"},
+            {"user": {"login": "flexiondotorg"}, "state": "APPROVED"},
+            {"user": {"login": "drive-by"}, "state": "CHANGES_REQUESTED"},
+        ]
+        self.assertEqual(blockers(pr, [], cleared), [])
 
 
 if __name__ == "__main__":

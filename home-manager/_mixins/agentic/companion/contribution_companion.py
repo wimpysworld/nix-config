@@ -4,10 +4,11 @@ Each run asks the local model about at most ASSESS_CAP items, oldest first. It
 rewrites the three opening lines of the Linear description (Next, Recommend and
 Answer) and moves the issue to `decide` or `waiting` in one update. A missing or
 malformed model answer writes nothing. The companion never reviews code, never
-sets `ready`, and posts no comments. A pull request waits for CI, and gate()
-decides whether the companion approves runs that GitHub holds. request(),
-validate(), gate() and describe() make no network call, so the unit tests cover
-them with plain data.
+sets `ready`, and posts no comments. A pull request waits for CI. A pull request
+with a blocker from blockers() goes to `waiting`, because only its author can clear
+it. Otherwise gate() decides whether the companion approves runs that GitHub holds.
+request(), validate(), blockers(), gate() and describe() make no network call, so
+the unit tests cover them with plain data.
 """
 
 import base64
@@ -15,7 +16,15 @@ import json
 import sys
 from datetime import UTC, datetime, timedelta
 
-from common import HttpError, Notified, github, infer, run_with_health, send
+from common import (
+    COMPANION_ACCOUNTS,
+    HttpError,
+    Notified,
+    github,
+    infer,
+    run_with_health,
+    send,
+)
 from linear_companion import (
     ISSUE_UPDATE,
     LINEAR_ISSUE,
@@ -35,6 +44,8 @@ LINE_LIMIT = 300
 DETAIL_LIMIT = 4000
 KEYS = {"next", "action", "recommend", "detail"}
 STAGES = {"martin": "decide", "author": "waiting"}
+TRUSTED = ("flexiondotorg", *COMPANION_ACCOUNTS)
+FAILED = ("failure", "timed_out", "startup_failure")
 
 INSTRUCTIONS = """You triage one community issue or pull request for Martin, the maintainer.
 Nobody posts comments for you, so only the existing comments ask the author anything.
@@ -95,6 +106,38 @@ def validate(result, is_pr):
     return clean
 
 
+def blockers(pr, runs, reviews):
+    """Return what the author must do before the pull request can merge, as verb phrases.
+
+    `runs` are the workflow runs at the head, and `reviews` are the pull request reviews.
+    A held run is not a failure, because it waits for Martin. A trusted reviewer's change
+    request counts until that reviewer approves or dismisses it.
+    """
+    found = []
+    if pr["draft"]:
+        found.append("mark the draft ready for review")
+    if pr["head"]["repo"] is None:
+        found.append("replace the deleted head fork")
+    # GitHub computes mergeability in the background, so "unknown" waits for a later run.
+    if pr.get("mergeable_state") == "dirty":
+        found.append("resolve the merge conflicts")
+    if any(r.get("conclusion") in FAILED for r in runs if not is_held(r)):
+        found.append("fix the failing checks")
+    latest = {}
+    for review in reviews:
+        login = (review.get("user") or {}).get("login")
+        if login in TRUSTED and review["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            latest[login] = review["state"]
+    if "CHANGES_REQUESTED" in latest.values():
+        found.append("address the requested changes")
+    return found
+
+
+def join(phrases):
+    """Return the phrases as one English list: "a", "a and b", or "a, b and c"."""
+    return phrases[0] if len(phrases) == 1 else ", ".join(phrases[:-1]) + " and " + phrases[-1]
+
+
 def gate(held, head, draft, files, workflows, created, now):
     """Return None when the held runs may be approved, or the reason when they may not.
 
@@ -128,7 +171,7 @@ def describe(old, result, login, url, head, held=False):
     elif result["next"] == "martin":
         who, answer = "Martin", "set ready to accept, waiting to ask the author, or cancel the issue."
     else:
-        who, answer = login, f"nothing until {login} replies, or set ready to accept now, or cancel the issue."
+        who, answer = login, f"nothing until {login} acts, or set ready to accept now, or cancel the issue."
     lines = [
         f"Next: {who} - {result['action']}",
         f"Recommend: {result['recommend']}",
@@ -209,6 +252,7 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
         return
     is_pr = head is not None
     reason = None
+    blocked = []
     if is_pr:
         base = "/repos/" + "/".join(url.split("/")[3:5])
         runs, states = run_states(gh, base, head)
@@ -216,7 +260,8 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
         if any(r.get("status") != "completed" for r in runs if not is_held(r)):
             print(f"{url} skip CI running", flush=True)
             return
-        if held:
+        blocked = blockers(pr, runs, gh.pages(f"{base}/pulls/{pr['number']}/reviews"))
+        if held and not blocked:
             workflows = base_workflows(gh, base, pr["base"]["ref"])
             created = gh.get(f"/users/{facts['author']}")["created_at"]
             reason = gate(held, head, pr["draft"], facts["files"], workflows, created, datetime.now(UTC))
@@ -227,7 +272,7 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
                 print(f"{url} CI approved", flush=True)
                 send(f"🤞🏻 {link} - {item['title']} ({key}): CI approved")
                 return
-        else:
+        elif not held:
             facts["checks"] = [{"workflow": r.get("name"), "conclusion": r.get("conclusion")} for r in runs]
     asked.append(url)
     result = validate(infer(*request(facts), SCHEMA, effort=EFFORT), is_pr)
@@ -247,7 +292,9 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
     if issue["state"]["type"] in ("completed", "canceled") or cfg["stages"][stage] not in label_ids:
         print(f"{url} skip Linear changed during assessment", flush=True)
         return
-    if reason:
+    if blocked:
+        result = {**result, "next": "author", "action": join(blocked)}
+    elif reason:
         result = {**result, "next": "martin", "action": f"decide whether to run CI, held because {reason}"}
     target = STAGES[result["next"]]
     data = {
