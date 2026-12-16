@@ -50,7 +50,7 @@ The Linear companion searches the owners in `OWNERS` for issues and pull request
 - A pull request returns to `new` when its head commit changes, from any stage other than `new`, including `ready`.
 - When the item closes, a merged pull request or a completed issue sets Done, and any other closure sets Canceled. Both remove the stage label.
 
-The companion never sets any other stage or status, and it posts no comments. It stores the pull request head in the attachment metadata. A migrated issue without a stored head records the head and keeps its stage. Each host acts as its own Linear app and reads the token from the Moltis cache in `~/.local/state/moltis/linear-<host>/`, so the two programs share one token. When a repository has no label in the `Repository` group, the companion creates nothing for that item, and the run fails once with the missing label names. When you add the label within two hours of the item's last update, the next run creates the issue. Otherwise the item waits for its next update.
+The companion never sets any other stage or status, and it posts no comments. It stores the pull request head in the attachment metadata. A migrated issue without a stored head records the head and keeps its stage. Each host acts as its own Linear app and reads the token from the Moltis cache in `~/.local/state/moltis/linear-<host>/`, so the two programs share one token. When a repository has no label in the `Repository` group, the companion creates nothing for that item, and the run fails once with the missing label names. When you add the label within 1 hour 50 minutes of the item's last update, the next run creates the issue. Otherwise the item waits for its next update.
 
 ## State
 
