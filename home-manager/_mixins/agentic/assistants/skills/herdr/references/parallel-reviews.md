@@ -33,7 +33,7 @@ Review several pull requests at once, each in its own Herdr workspace with one `
 
 8. Check integrity. The worktree HEAD and status must match the records from step 2. Background fetches and sync jobs move refs in the source repository, so count a ref change only when its reflog entry is later than the prompt time.
 9. Reproduce and pressure-test every finding as `review-code` requires, then write `code-review-<lens>.md` in each run directory.
-10. Tear down each workspace. This command removes the worktree and closes the workspace, and the run directory stays:
+10. When step 8 found a difference for a pull request, keep its worktree and workspace for inspection, and report the difference. Tear down each other workspace. This command removes the worktree and closes the workspace, and the run directory stays:
 
     ```bash
     herdr worktree remove --workspace <id> --force
