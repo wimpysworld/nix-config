@@ -294,12 +294,12 @@ class CommandTest(unittest.TestCase):
             with self.subTest(name=name):
                 result = approved([older, {**latest, "reactions": reactions}])
                 self.assertEqual(result and result["id"], expected)
-        # A marked comment from another Linear user or app, or an edited draft, is not a draft, so
-        # Martin's 👍 on it approves nothing and the real latest draft still counts.
+        # A marked comment from another Linear user or app is not a draft. An edited newest draft
+        # approves nothing, even though Martin gave the older draft a 👍.
         real = {**latest, "reactions": [thumbs()]}
         cubic = comment("cubic", 5, user="cubic-app", parent="note", body=body.replace("ask", "decline"), reactions=[thumbs()])
         edited = {**comment("edited", 5, user=HOST, parent="note", body=body, reactions=[thumbs()]), "editedAt": "2026-12-06T00:00:00Z"}
-        self.assertEqual(approved(drafts([older, real, cubic, edited], None))["id"], "new")
+        self.assertIsNone(approved(drafts([older, real, cubic, edited], None)))
 
     def test_published_marker_stops_a_second_post(self):
         draft = comment("draft-id", 4, user=HOST, parent="note", body="Could you add a reproducer?\n\n<!-- companion-draft:ask -->", reactions=[thumbs()])
@@ -311,6 +311,14 @@ class CommandTest(unittest.TestCase):
         self.assertNotIn("POST", [c.args[0] for c in gh.request.call_args_list])
         updates = [c.args[2]["input"] for c in linear.call_args_list if c.args[1] == ISSUE_UPDATE]
         self.assertEqual([u["addedLabelIds"] for u in updates], [[CFG["stages"]["waiting"]]])
+        # A run that posted the draft but failed to move the item moves it now, with no second draft.
+        linear = fake_linear(comments, "ask")
+        with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.infer") as infer:
+            follow(fake_github(), "token", ISSUE_URL, FOUND, "ask", CFG, mock.Mock(), [])
+        infer.assert_not_called()
+        self.assertNotIn(COMMENT_CREATE, [c.args[1] for c in linear.call_args_list])
+        updates = [c.args[2]["input"] for c in linear.call_args_list if c.args[1] == ISSUE_UPDATE]
+        self.assertEqual([u["addedLabelIds"] for u in updates], [[CFG["stages"]["approve"]]])
 
 
 if __name__ == "__main__":

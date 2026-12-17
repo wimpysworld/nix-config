@@ -275,14 +275,13 @@ def guidance(comments, since, thread=None):
 def drafts(comments, since):
     """Return the draft comments after `since`, oldest first.
 
-    A draft holds the marker, comes from a host's Linear app, and was never edited, so Martin
-    approves the text that he saw.
+    A draft holds the marker and comes from a host's Linear app. An edited draft still counts,
+    so it stays the latest and `approved()` rejects it.
     """
     found = [
         c
         for c in comments
         if (c.get("user") or {}).get("id") in COMPANION_USERS
-        and not c.get("editedAt")
         and DRAFT_PATTERN.search(c.get("body") or "")
         and (since is None or parse_time(c["createdAt"]) > since)
     ]
@@ -292,9 +291,10 @@ def drafts(comments, since):
 def approved(found):
     """Return the latest draft when Martin's user reacted to it with 👍 in any skin tone, or None.
 
-    `found` holds the drafts, oldest first, so a 👍 on an older draft never counts.
+    `found` holds the drafts, oldest first, so a 👍 on an older draft never counts. An edited
+    latest draft is never approved, so Martin approves only the text that he saw.
     """
-    if not found:
+    if not found or found[-1].get("editedAt"):
         return None
     for reaction in found[-1].get("reactions") or []:
         emoji = reaction.get("emoji") or ""
@@ -574,6 +574,12 @@ def follow(gh, lt, url, found, stage, cfg, notified, asked):
     latest = thread = None
     if stage in COMMANDS:
         command = stage
+        # A run that posted the draft but failed to move the item finishes the move, so no second draft follows.
+        if drafts(comments, since):
+            if unchanged(lt, node, stage, cfg):
+                move(lt, node, stage, "approve", cfg)
+                print(f"{url} {stage} to approve, draft exists", flush=True)
+            return
         notes = guidance(comments, since)
     else:
         found_drafts = drafts(comments, since)
