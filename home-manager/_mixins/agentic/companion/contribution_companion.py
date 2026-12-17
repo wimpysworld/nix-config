@@ -958,6 +958,9 @@ def verdict(gh, lt, url, found, cfg, notified, judged, tracked):
         send(f"⚖️ {LINEAR_ISSUE}{key} - {again['title']}: merge, {result['class']}")
     elif ACTIONS and action == "decline":
         send(f"💬 {posted['html_url']} - {again['title']} ({key}): declined, rule {join([str(n) for n in result['broken_rules']])}")
+    elif not ACTIONS:
+        would = {"merge": "merge", "decide": "leave in decide"}.get(action) or f"decline, rule {join([str(n) for n in result['broken_rules']])}"
+        send(f"🔮 {LINEAR_ISSUE}{key} - {again['title']}: would {would}, Codex said {result['outcome']}, {result['class']}")
 
 
 def order(entry, failures):

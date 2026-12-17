@@ -475,7 +475,7 @@ class VerdictTest(unittest.TestCase):
                 self.assertEqual([set(u) for u in updates], [{"description"}])
                 self.assertIn(f"+++ Verdict: {answer['outcome']}", updates[0]["description"])
                 self.assertEqual(gh.request.call_args_list, [])
-                send.assert_not_called()
+                self.assertEqual([c.args[0].split()[0] for c in send.call_args_list], ["🔮"])
 
     def test_decline_reply_links_only_into_the_repository(self):
         outside = (

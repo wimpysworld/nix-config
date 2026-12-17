@@ -151,7 +151,7 @@ Codex reads a full clone of the base repository with the stored head checked out
 
 The verdict goes into a `+++ Verdict` block at the end of the Linear description, with the head, the action, the facts, the reason, and the polish note or the reply. A new verdict replaces the old block. The companion reads GitHub and Linear again after the call, and writes nothing when the item changed. It then records the head as `verdict` in the attachment metadata.
 
-`ACTIONS` in `contribution_companion.py` is `False`, so the verdict pass runs as a shadow period: it records the verdict with `not taken in the shadow period`, changes no stage, writes nothing to GitHub, and sends no Telegram line. With `ACTIONS` set to `True`, a `merge` moves the item to `merge` with one ⚖️ line, and a `decline` posts the reply on GitHub through the sith account with a hidden marker, closes the pull request, and sends one 💬 line. The Linear companion then cancels the Linear issue. A rerun that finds the marker only closes the pull request. A verdict that the shadow period recorded is never acted on later.
+`ACTIONS` in `contribution_companion.py` is `False`, so the verdict pass runs as a shadow period: it records the verdict with `not taken in the shadow period`, changes no stage, writes nothing to GitHub, and sends one 🔮 line with what the gate would do. With `ACTIONS` set to `True`, a `merge` moves the item to `merge` with one ⚖️ line, and a `decline` posts the reply on GitHub through the sith account with a hidden marker, closes the pull request, and sends one 💬 line. The Linear companion then cancels the Linear issue. A rerun that finds the marker only closes the pull request. A verdict that the shadow period recorded is never acted on later.
 
 Codex runs with `--ignore-user-config`, `--ignore-rules`, `--ephemeral` and a `verdict` permission profile, with apps, project instructions and web search turned off, and with an environment of only `HOME`, `PATH`, `USER`, `LOGNAME`, `LANG`, `TMPDIR` and `SSL_CERT_FILE`. It gets no token and loads no MCP server. The profile lets its commands read only system paths, `/nix/store`, the checkout and `COMPANION_CODEX_BIN_DIR`, because Codex starts its stable binary copy to run each command. They cannot write, use the network, or read the token files under `~/.config/sops-nix/secrets/` or the Linear token cache. Each session has 540 s, below the 10 minutes between two hosts' runs. A non-zero exit, a timeout, or a missing or invalid answer counts as a malformed verdict. The companion deletes the clone after the call.
 
@@ -216,6 +216,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | ✍🏻 | Draft reply for `ask` or `decline` waiting for your approval in Linear |
 | 💬 | Approved reply, or a verdict decline, posted on GitHub, linked to the comment, ending `asked <author>`, `declined`, or `declined, rule <n>` |
 | ⚖️ | Codex verdict gate moved a pull request to `merge`, with its class |
+| 🔮 | Shadow verdict recorded: what the gate would do (`merge`, `decline, rule <n>` or `leave in decide`), with Codex's outcome and class |
 | ⏰ | Final notice posted on a community pull request, naming what its author must do |
 | 🪦 | Community item closed because its author went quiet, with the reason |
 | 👇🏻 | Companion run failing |
