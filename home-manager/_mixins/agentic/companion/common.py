@@ -7,6 +7,7 @@ import os
 import re
 import socket
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -46,6 +47,10 @@ NON_THINKING = {
     "presence_penalty": 1.5,
     "repeat_penalty": 1.0,
 }
+# Below the 10 minutes between two hosts' runs.
+CODEX_TIMEOUT = 540
+# An allowlist, so no token or secret path from the companion's environment reaches Codex.
+CODEX_ENV = ("HOME", "PATH", "USER", "LOGNAME", "LANG", "TMPDIR", "SSL_CERT_FILE")
 
 
 class HttpError(Exception):
@@ -173,6 +178,29 @@ def infer(instructions, data, schema, effort="low"):
     return None
 
 
+def codex(prompt, checkout, schema):
+    """Return Codex's JSON answer about `checkout` as Python data, or None.
+
+    The session gets an allowlisted environment with no token, no user configuration, no
+    MCP server, no web search and no project instructions, in a read-only sandbox.
+    """
+    env = {key: os.environ[key] for key in CODEX_ENV if key in os.environ}
+    with tempfile.TemporaryDirectory() as temp:
+        schema_file, output = Path(temp) / "schema.json", Path(temp) / "answer.json"
+        schema_file.write_text(json.dumps(schema), encoding="utf-8")
+        args = [
+            *(os.environ["COMPANION_CODEX"], "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--sandbox", "read-only"),
+            *("-c", "features.apps=false", "-c", "project_doc_max_bytes=0", "-c", 'web_search="disabled"'),
+            *("-C", checkout, "--output-schema", str(schema_file), "-o", str(output), "-"),
+        ]
+        try:
+            subprocess.run(args, input=prompt, env=env, capture_output=True, text=True, check=True, timeout=CODEX_TIMEOUT)
+            return json.loads(output.read_text(encoding="utf-8"))
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f"codex: failed: {type(error).__name__}", flush=True)
+            return None
+
+
 def send(text):
     """Send one Telegram line, with one retry, and return whether it arrived.
 
@@ -236,6 +264,16 @@ def checkout(token, repo, branch, oid, dest):
     """Clone `repo` into `dest` with `branch` at `oid`, so a recipe sees the commit whose CI was checked."""
     git(None, "clone", "--quiet", "--filter=blob:none", "--branch", branch, f"https://github.com/{repo}.git", dest, token=token)
     git(dest, "checkout", "--quiet", "-B", branch, oid)
+
+
+def pr_checkout(token, repo, number, oid, dest):
+    """Clone `repo` into `dest` with pull request `number` checked out at `oid`.
+
+    The clone holds every blob, because a reader in a sandbox has no network to fetch one.
+    """
+    git(None, "clone", "--quiet", f"https://github.com/{repo}.git", dest, token=token)
+    git(dest, "fetch", "--quiet", "origin", f"pull/{number}/head", token=token)
+    git(dest, "checkout", "--quiet", "--detach", oid)
 
 
 def identity(gh):

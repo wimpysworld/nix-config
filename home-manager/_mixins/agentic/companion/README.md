@@ -1,6 +1,6 @@
 # Companions
 
-The companions are six small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. All but the Linear companion act in GitHub through the sith account. The Linear and contribution companions act in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and send one line for each transition that they make, from the host that makes it. The contribution companion is the only companion that calls the local model, through `infer()` in `common.py`. When you approve a reply in Linear, it posts that reply on GitHub.
+The companions are six small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. All but the Linear companion act in GitHub through the sith account. The Linear and contribution companions act in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and send one line for each transition that they make, from the host that makes it. The contribution companion is the only companion that calls a model: the local model through `infer()` in `common.py`, and Codex through `codex()` for a verdict on a community pull request. When you approve a reply in Linear, it posts that reply on GitHub.
 
 | Companion | What it does | When it runs |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ The companions are six small Python programs that run for `martin` on Skrye and 
 | `merge-companion` | Merges approved pull requests once CI allows it | Every 30 minutes |
 | `release-companion` | Releases merged security fixes in the Haberdasher sources | Every hour |
 | `linear-companion` | Tracks community issues and pull requests in the Community Contributions Linear project | Every 30 minutes |
-| `contribution-companion` | Assesses items in `assess` with the local model, and moves them to `decide` or `waiting`. Drafts your `ask` and `decline` replies, and posts each one that you approve | Every 30 minutes |
+| `contribution-companion` | Assesses items in `assess` with the local model, and moves them to `decide` or `waiting`. Drafts your `ask` and `decline` replies, and posts each one that you approve. Records a Codex verdict on pull requests in `decide` | Every 30 minutes |
 | `tombstone-companion` | Warns, then closes, community items whose authors went quiet | Weekly at 13:37: Skrye on Monday, Traya on Wednesday, Zannah on Friday |
 
 The hosts merge 10 minutes apart, so one acts while the others wait for CI. Each host reviews five minutes before it merges, so it merges what it has just approved. A release is rare and waits six hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes. The Linear companion runs at minutes that no other companion uses, and a Linear run starts somewhere every 10 minutes. The contribution companion runs five minutes after each Linear run, so a new item is usually assessed within 15 minutes of its creation in Linear.
@@ -29,7 +29,7 @@ A Dependabot pull request that is behind or conflicting, and holds only commits 
 
 A pull request from an author passes the gate when it is not a draft, cubic has reviewed its head commit, every review thread is resolved, every check passes, and GitHub allows the merge. A draft never merges, so keep a pull request in draft while you want to test it. GitHub refuses a self-approval, so a host leaves a pull request that its own account opened, from any class, to another host's review companion.
 
-A community pull request passes the gate only while its Linear issue is in `merge` and its head is the head that the contribution companion assessed. Your `merge` is the only sign-off, so no review from anyone stands in for it. A new commit stops the approval and the merge, and the Linear companion moves the item to `assess`. The gate also needs every check to pass, even one that fails on the base branch, every review thread resolved, and no change request. The companions never write to a community branch, so a branch that is behind or conflicting sends one ✋🏻 line per head and waits for its author. After a merge, the companion never deletes the head branch of a fork, because a branch of the same name in the base repository is a different branch. When Linear is unreachable, the other classes still merge, and the run fails so that 👇🏻 reports it.
+A community pull request passes the gate only while its Linear issue is in `merge` and its head is the head that the contribution companion assessed. The `merge` stage is the only sign-off, set by you or by the Codex verdict gate, so no review from anyone stands in for it. A new commit stops the approval and the merge, and the Linear companion moves the item to `assess`. The gate also needs every check to pass, even one that fails on the base branch, every review thread resolved, and no change request. The companions never write to a community branch, so a branch that is behind or conflicting sends one ✋🏻 line per head and waits for its author. After a merge, the companion never deletes the head branch of a fork, because a branch of the same name in the base repository is a different branch. When Linear is unreachable, the other classes still merge, and the run fails so that 👇🏻 reports it.
 
 A version bump from the release companion passes only when the project's `just release` at the merge base commits exactly the same tree. Both companions check it, because the Moltis agents share the sith accounts and can approve too.
 
@@ -54,7 +54,7 @@ Every open Community Contributions issue carries one label from the `Stage` grou
 | Stage | Status | Whose turn | What happens next |
 | --- | --- | --- | --- |
 | `assess` | Backlog | Contribution companion | It moves the item to `decide` or `waiting`. Set it yourself to ask for a re-assessment |
-| `decide` | Todo | You | You set a command, or cancel the Linear issue |
+| `decide` | Todo | You | You set a command, or cancel the Linear issue. A pull request also gets a Codex verdict in its description, and with `ACTIONS` on the verdict can move it to `merge` or decline it |
 | `waiting` | In Progress | The author | A reply or new commits move the item to `assess`, or the tombstone companion closes it |
 | `merge` | In Review | Merge companion, pull requests only | It merges at the assessed head. New commits or a change request move the item to `assess` |
 | `implement` | In Progress | Nobody yet, issues only | It stays parked until a companion can implement it |
@@ -105,7 +105,7 @@ The companion writes only when nothing changed under it:
 - After the model answers, the companion reads the GitHub item again, and skips the write when its `updated_at` or head changed.
 - It also reads the Linear issue again, and skips the write when the stage changed or the issue closed. It builds the description from this fresh copy.
 
-A missing or malformed model answer writes nothing to Linear, and sends one 🤷🏻 line per item, update, and head. Invalid means a missing or extra key, `next` outside `martin` and `author`, an empty line or a line over 300 characters, a line in the detail that starts with `+++` or `>>>`, a detail over 4,000 characters, or a pull request recommendation without `review pending`. The companion never sets `merge` or `implement`, never reviews code, and posts only the replies that you approve.
+A missing or malformed model answer writes nothing to Linear, and sends one 🤷🏻 line per item, update, and head. Invalid means a missing or extra key, `next` outside `martin` and `author`, an empty line or a line over 300 characters, a line in the detail that starts with `+++` or `>>>`, a detail over 4,000 characters, or a pull request recommendation without `review pending`. The assessment never sets `merge` or `implement` and never reviews code. Only the Codex verdict gate sets `merge` or posts a reply that you did not approve, and only while `ACTIONS` is on.
 
 ### Ask and decline
 
@@ -115,7 +115,45 @@ With guidance, the model drafts a reply of one to three sentences from your guid
 
 In `approve`, react to the latest draft with a yes emoji to approve it: 👍, 👌, 🆗, ✅, ✔️, ☑️, 💯 or 🚀, in any skin tone. Linear shows its Helpful button in place of 👍 on a draft, because a host app wrote it. A yes emoji on an older draft, or from anyone else, does nothing. A draft is any comment from the Linear app of Skrye, Traya or Zannah, except its `Posted:` reply. When the latest draft was edited after it was posted, nothing is approved, not even an older draft with your yes emoji. So an edit never changes approved text. To change the draft, reply in its thread instead, and the companion drafts again in the same thread while the item stays in `approve`. A yes emoji on the latest draft wins over a later reply.
 
-On approval, the companion checks the draft text again against your current guidance. An invalid draft posts nothing, stays in `approve`, and sends one 🤷🏻 line. Otherwise the companion posts the draft text on GitHub through the sith account, with a hidden marker that holds the Linear draft ID. It reads the GitHub comments just before the post. When a sith comment with that marker already exists, it posts nothing, so a rerun never posts twice. It then replies in the draft thread with the GitHub link and sends one 💬 line. `ask` moves the item to `waiting`. `decline` closes the issue as not planned, or the pull request unmerged, and the Linear companion then cancels the Linear issue with a 🚩 line. Before each write, the companion reads the Linear issue again and skips it when the stage changed or the issue closed. Set `decide` to abandon a command. The companion ignores items in `decide`, and a later command ignores the old drafts.
+On approval, the companion checks the draft text again against your current guidance. An invalid draft posts nothing, stays in `approve`, and sends one 🤷🏻 line. Otherwise the companion posts the draft text on GitHub through the sith account, with a hidden marker that holds the Linear draft ID. It reads the GitHub comments just before the post. When a sith comment with that marker already exists, it posts nothing, so a rerun never posts twice. It then replies in the draft thread with the GitHub link and sends one 💬 line. `ask` moves the item to `waiting`. `decline` closes the issue as not planned, or the pull request unmerged, and the Linear companion then cancels the Linear issue with a 🚩 line. Before each write, the companion reads the Linear issue again and skips it when the stage changed or the issue closed. Set `decide` to abandon a command. Apart from the Codex verdict, the companion ignores items in `decide`, and a later command ignores the old drafts.
+
+### Codex verdict
+
+No host sets `COMPANION_CODEX` yet, so no host runs the verdict pass, and the companion ignores items in `decide` as before.
+
+On a host with `COMPANION_CODEX`, each run also picks an open pull request in `decide` whose attachment metadata holds a `head` and no `verdict` for that head. It gives at most one verdict per run, after every assessment, and an item whose verdict failed goes last. The Linear companion rewrites the metadata on new commits, so a new head gets a new verdict. A closed pull request, an unrecorded head, a blocker from `blockers()`, or an unfinished workflow run skips the item with no Codex call.
+
+Before the call, code gathers the facts that the gate uses:
+
+- The changed files, and the changed lines (additions plus deletions).
+- The sensitive files: every changed file under `.github/`, `nix/`, `packaging/`, `Formula/` or `just/`, or named `LICENSE*`, `LICENCE*`, `COPYING*`, `*.lock`, `*-lock.json`, `*-lock.yaml`, `go.sum`, `flake.nix`, `package.nix`, `nfpm.yaml`, `justfile` or `.goreleaser.*`.
+- Whether every changed file is in the repository's manifest.
+- The issues that the pull request closes: `accepted` when one has a Linear issue in `implement`, `unstaged` when one has no Linear issue or no stage, `unaccepted` otherwise, and `none` when it closes no issue.
+- The base branch `CONTRIBUTING.md`, and whether it holds `## Issue and pull request rules`.
+
+`POLICY` in `contribution_companion.py` holds the trusted policy for each repository. A repository with no entry has no manifest and no extra rules.
+
+| Repository | Manifest | Extra rules |
+| --- | --- | --- |
+| `wimpysworld/deb-get` | `01-main/packages/*`, `01-main/manifest` | The inclusion policy, and a reference to the New App issue |
+| `quickemu-project/quickemu` | `quickget` | Official mirrors, with checksums where published |
+| `linuxmatters/terminal-velocity` | `README.md` | None |
+
+Codex reads a full clone of the base repository with the stored head checked out, and returns a verdict against `VERDICT_SCHEMA`: the class, the broken `CONTRIBUTING.md` rules, whether the change is harmful, whether it does what it claims, the download provenance, the outcome (`merge`, `merge-with-polish`, `decline` or `martin`), a reason, a polish note and a decline reply. The prompt holds the instructions, the repository's rules, the base `CONTRIBUTING.md`, the code facts, and then the title, body and comments as one JSON block of contributor data.
+
+`validate_verdict()` rejects a wrong key or type, an empty reason, a reason or polish note over 300 characters or over one line, a line that starts with `+++` or `>>>`, `merge-with-polish` with no polish note, and `decline` with no broken rule. A decline reply must hold the link to the base branch `CONTRIBUTING.md`, and every other link must go into the same repository on GitHub. The other reply rules are the draft rules from Ask and decline. A missing or malformed verdict writes nothing to GitHub or Linear, and sends one 🤷🏻 line per item and head.
+
+`act()` then decides in code:
+
+- `merge` when the outcome is `merge` or `merge-with-polish`, the class is `docs`, `translation`, `fix` or `manifest`, no file is sensitive, the change is not harmful, does what it claims, and breaks no rule. A `manifest` change must touch only the manifest and have official provenance. A `fix` must change at most 50 lines.
+- `decline` when the outcome is `decline` and the base `CONTRIBUTING.md` holds the rules. A decline for rule 2 also needs a linked issue state of `none` or `unaccepted`. Whether a change belongs in the project is always `martin`.
+- `decide` in every other case.
+
+The verdict goes into a `+++ Verdict` block at the end of the Linear description, with the head, the action, the facts, the reason, and the polish note or the reply. A new verdict replaces the old block. The companion reads GitHub and Linear again after the call, and writes nothing when the item changed. It then records the head as `verdict` in the attachment metadata.
+
+`ACTIONS` in `contribution_companion.py` is `False`, so the verdict pass runs as a shadow period: it records the verdict with `not taken in the shadow period`, changes no stage, writes nothing to GitHub, and sends no Telegram line. With `ACTIONS` set to `True`, a `merge` moves the item to `merge` with one ⚖️ line, and a `decline` posts the reply on GitHub through the sith account with a hidden marker, closes the pull request, and sends one 💬 line. The Linear companion then cancels the Linear issue. A rerun that finds the marker only closes the pull request. A verdict that the shadow period recorded is never acted on later.
+
+Codex runs with `--ignore-user-config`, `--ignore-rules`, `--ephemeral` and `--sandbox read-only`, with apps, project instructions and web search turned off, and with an environment of only `HOME`, `PATH`, `USER`, `LOGNAME`, `LANG`, `TMPDIR` and `SSL_CERT_FILE`. It gets no token and loads no MCP server. The read-only sandbox blocks writes and the network, but not reads, so the session can still read the token files under `~/.config/sops-nix/secrets/` and the Linear token cache. Each session has 540 s, below the 10 minutes between two hosts' runs. A non-zero exit, a timeout, or a missing or invalid answer counts as a malformed verdict. The companion deletes the clone after the call.
 
 ## Tombstone companion
 
@@ -174,9 +212,10 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 🏷️ | Repository label created in Linear for a repository that had none |
 | 💭 | Linear issue assessed and moved to `decide`, Martin acts next |
 | ⏳ | Linear issue assessed and moved to `waiting`, the author acts next |
-| 🤷🏻 | The model gave no valid assessment or draft, Linear unchanged |
+| 🤷🏻 | The model gave no valid assessment or draft, or Codex no valid verdict, Linear unchanged |
 | ✍🏻 | Draft reply for `ask` or `decline` waiting for your approval in Linear |
-| 💬 | Approved reply posted on GitHub, linked to the comment, ending `asked <author>` or `declined` |
+| 💬 | Approved reply, or a verdict decline, posted on GitHub, linked to the comment, ending `asked <author>`, `declined`, or `declined, rule <n>` |
+| ⚖️ | Codex verdict gate moved a pull request to `merge`, with its class |
 | ⏰ | Final notice posted on a community pull request, naming what its author must do |
 | 🪦 | Community item closed because its author went quiet, with the reason |
 | 👇🏻 | Companion run failing |

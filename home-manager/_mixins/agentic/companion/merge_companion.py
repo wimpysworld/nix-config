@@ -159,7 +159,7 @@ def classify(pr, owner, repo):
         return "release"
     if pr["author"] in AUTHORS:
         return "author"
-    # Martin's `merge` stage in Linear is the only sign-off for a community pull request.
+    # The `merge` stage in Linear, set by Martin or by the contribution companion's verdict gate, is the only sign-off for a community pull request.
     if pr["mergeHead"]:
         return "community"
     return None
