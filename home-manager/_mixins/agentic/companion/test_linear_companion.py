@@ -84,8 +84,9 @@ class StageTest(unittest.TestCase):
             {"user": {"login": "someone-else"}, "state": "CHANGES_REQUESTED"},
         ]
         self.assertTrue(changes_requested(reviews))
-        # A later approval from the same reviewer clears it, and an untrusted request never counts.
-        self.assertFalse(changes_requested([*reviews, {"user": {"login": "flexiondotorg"}, "state": "APPROVED"}]))
+        # A later approval or dismissal from the same reviewer clears it, and an untrusted request never counts.
+        for state in ("APPROVED", "DISMISSED"):
+            self.assertFalse(changes_requested([*reviews, {"user": {"login": "flexiondotorg"}, "state": state}]))
 
     def test_command_on_the_wrong_item_type_returns_to_decide(self):
         back = ("to-decide", "decide", "Todo")
