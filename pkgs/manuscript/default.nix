@@ -14,16 +14,16 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "manuscript";
-  version = "1.6.3";
+  version = "1.6.4";
 
   src = fetchFromGitLab {
     owner = "ilshat-apps";
     repo = "manuscript";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-Epl3VHvEZ3OYMGhbu+gIzM27ZK59Rw/DwafaILH6xkM=";
+    hash = "sha256-y5dNqLN94y1FZTJhFoR7z/oMyEMuAFmUQazMIKVyS58=";
   };
 
-  cargoHash = "sha256-O24haFH5EHI5LEqEqGZSDunUIFe1rZbsoBzS6LT9ybo=";
+  cargoHash = "sha256-O4nglfC4GZHXXLnuefMN+1UQgHbUOCvGDY87d2SjZDE=";
 
   nativeBuildInputs = [
     pkg-config
