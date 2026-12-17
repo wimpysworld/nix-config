@@ -104,16 +104,27 @@ Replace `right` with `down` when appropriate. Read the new pane ID from `.result
 An available shell pane must be at its interactive prompt, with the shell itself in the foreground and no foreground command, editor, or agent running. Start a supported agent in that pane with a useful unique name:
 
 ```bash
-herdr agent start reviewer --kind codex --pane <returned-pane-id>
+herdr agent start reviewer --kind <kind> --pane <returned-pane-id>
 ```
 
 Use the kind requested by the user. Run `herdr agent` to inspect the installed kind list and options. Pass native agent arguments only after `--`:
 
 ```bash
-herdr agent start reviewer --kind codex --pane <returned-pane-id> -- <agent-args...>
+herdr agent start reviewer --kind <kind> --pane <returned-pane-id> -- <agent-args...>
 ```
 
 A successful `agent start` returns only after Herdr detects the expected agent in the same pane and considers it ready for interactive input. If the agent is blocked during startup, the command returns `agent_not_ready` immediately but keeps the name available for `agent read` and `agent send-keys`. Wait until the agent becomes idle before prompting it. Startup defaults to a 30-second timeout.
+
+On this setup, Codex always runs as `codex-fenced`. Never use `herdr agent start --kind codex`, because it runs the bare `codex` from PATH, unfenced, and Herdr has no option to change that executable. Start Codex in an available shell pane, with any environment prefix such as `AGENT_READ_ONLY=1`. When `herdr agent list` shows the agent in that pane, name it:
+
+```bash
+herdr pane run <pane-id> "codex-fenced --fresh-session --no-alt-screen"
+herdr agent rename <pane-id> reviewer
+```
+
+`--no-alt-screen` keeps the response in host scrollback, so `agent read` can recover all of it. After the rename, `agent prompt`, `agent wait`, and `agent read` work by name.
+
+Read `references/parallel-reviews.md` when you review several pull requests in parallel, one Herdr workspace each.
 
 Submit work through the agent surface:
 
