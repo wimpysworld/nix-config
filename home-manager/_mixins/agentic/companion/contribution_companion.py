@@ -593,18 +593,14 @@ def follow(gh, lt, url, found, stage, cfg, notified, asked):
         notes = guidance(comments, since)
     else:
         found_drafts = drafts(comments, commanded)
-        if not found_drafts:
-            print(f"{url} skip no draft", flush=True)
-            return
-        latest = found_drafts[-1]
-        if command is None:
-            print(f"{url} skip no command in the label history", flush=True)
-            return
-        thread = (latest.get("parent") or latest)["id"]
         notes = []
+        # With no draft or no command, `latest` stays None and the item returns to `decide` below.
+        if found_drafts and command:
+            latest = found_drafts[-1]
+            thread = (latest.get("parent") or latest)["id"]
         # Martin's yes emoji wins over a later reply, because it is the explicit signal. Without it,
         # only his reply in the thread after the latest draft asks for a new draft.
-        if not approved(found_drafts):
+        if latest and not approved(found_drafts):
             if not guidance(comments, parse_time(latest["createdAt"]), thread) or len(asked) == ASSESS_CAP:
                 print(f"{url} skip waiting for approval", flush=True)
                 return
@@ -614,15 +610,19 @@ def follow(gh, lt, url, found, stage, cfg, notified, asked):
         print(f"{url} skip closed", flush=True)
         return
     title = f"{LINEAR_ISSUE}{node['identifier']} - {item['title']}"
-    if stage == "approve" and not notes:
+    if latest and not notes:
         current = guidance(comments, since) + guidance(comments, since, thread)
         publish(gh, lt, node, item, title, latest, command, thread, current, cfg, notified)
         return
     if not notes:
         if unchanged(lt, node, stage, cfg):
             move(lt, node, stage, "decide", cfg)
-            print(f"{url} {stage} to decide, no guidance", flush=True)
-            send(f"✋🏻 {title}: {command} needs guidance, add a comment first")
+            if stage == "approve":
+                print(f"{url} approve to decide, no draft", flush=True)
+                send(f"✋🏻 {title}: approve has no draft, set ask or decline first")
+            else:
+                print(f"{url} {stage} to decide, no guidance", flush=True)
+                send(f"✋🏻 {title}: {command} needs guidance, add a comment first")
         return
     previous = latest and latest["body"].strip()
     draft(lt, url, node, title, facts, stage, command, notes, thread or notes[-1]["id"], previous, cfg, notified, asked)
