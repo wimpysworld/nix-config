@@ -1,5 +1,5 @@
 # Run by checks.<system>.linear-companion.
-# Guards the stage rules: an author's reply, new commits, or a reopening move a tracked item
+# Guards the stage rules: an author's reply, new commits, a change request, or a reopening move a tracked item
 # to assess, never to merge or implement, a command on the wrong item type returns to decide, and a
 # closed item leaves its stage. Also guards the create cap:
 # a run creates only the two oldest untracked items and never caps closures. Also guards label creation:
@@ -13,7 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from linear_companion import STAGE_STATUS, TEAM_ID, add_labels, create_oldest, decide, plan  # noqa: E402
+from linear_companion import STAGE_STATUS, TEAM_ID, add_labels, changes_requested, create_oldest, decide, plan  # noqa: E402
 
 EARLIER = datetime(2026, 12, 1, tzinfo=timezone.utc)
 LATER = datetime(2026, 12, 2, tzinfo=timezone.utc)
@@ -68,6 +68,25 @@ class StageTest(unittest.TestCase):
                 # Whatever happens, an open issue ends in the status of its stage, so a status set by hand goes back.
                 action, new_stage, new_status = result or (None, None, None)
                 self.assertEqual(new_status or linear_issue["status"], STAGE_STATUS[new_stage or stage])
+
+    def test_change_request_after_assessment_moves_to_assess(self):
+        # WW-922: a change request left the stale "merge" recommendation in Linear until the author pushed.
+        def pr(**changes):
+            return {**item(is_pr=True, head="a"), **changes}
+
+        for stage in ("decide", "merge"):
+            self.assertEqual(decide(pr(changes_requested=True), issue(stage=stage, head="a")), ("to-assess", "assess", "Backlog"))
+            self.assertIsNone(decide(pr(changes_requested=False), issue(stage=stage, head="a")))
+        # In `waiting` the author already has the turn, so the change request moves nothing.
+        self.assertIsNone(decide(pr(changes_requested=True), issue(stage="waiting", head="a")))
+        reviews = [
+            {"user": {"login": "flexiondotorg"}, "state": "CHANGES_REQUESTED"},
+            {"user": {"login": "someone-else"}, "state": "CHANGES_REQUESTED"},
+        ]
+        self.assertTrue(changes_requested(reviews))
+        # A later approval or dismissal from the same reviewer clears it, and an untrusted request never counts.
+        for state in ("APPROVED", "DISMISSED"):
+            self.assertFalse(changes_requested([*reviews, {"user": {"login": "flexiondotorg"}, "state": state}]))
 
     def test_command_on_the_wrong_item_type_returns_to_decide(self):
         back = ("to-decide", "decide", "Todo")

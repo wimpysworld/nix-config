@@ -27,6 +27,8 @@ TEAM_ID = "a8d7fe59-e5da-43ca-b837-6ccd9fcf6a29"
 PROJECT_ID = "4274360a-4bcd-4b21-91ea-2e894b02e7c9"
 # Search results name apps by their bot login.
 SKIP_AUTHORS = ("flexiondotorg", *COMPANION_ACCOUNTS, "dependabot[bot]", "github-actions[bot]")
+# The reviewers whose change request blocks a pull request.
+TRUSTED = ("flexiondotorg", *COMPANION_ACCOUNTS)
 CREATE_CAP = 2
 # Martin's commands that fit one item type, mapped to whether that type is a pull request.
 COMMAND_TYPES = {"merge": True, "implement": False}
@@ -103,6 +105,16 @@ mutation($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { suc
 # Policy. Every function in this section is pure.
 
 
+def changes_requested(reviews):
+    """Return True when a trusted reviewer's latest decision on the pull request is a change request."""
+    latest = {}
+    for review in reviews:
+        login = (review.get("user") or {}).get("login")
+        if login in TRUSTED and review["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            latest[login] = review["state"]
+    return "CHANGES_REQUESTED" in latest.values()
+
+
 def decide(item, issue):
     """Return (action, stage, status) for one GitHub item and its Linear issue, or None.
 
@@ -132,7 +144,9 @@ def decide(item, issue):
         and item["author_comment_at"] > issue["waiting_at"]
     )
     pushed = item["is_pr"] and issue["head"] and item["head"] != issue["head"]
-    if replied or (pushed and issue["stage"] in ("waiting", "decide", "merge")):
+    # A change request after the assessment makes it stale, so the author's turn shows in Linear.
+    requested = item["is_pr"] and item.get("changes_requested") and issue["stage"] in ("decide", "merge")
+    if replied or requested or (pushed and issue["stage"] in ("waiting", "decide", "merge")):
         return "to-assess", "assess", STAGE_STATUS["assess"]
     # The stage is the source of truth, so a status changed by hand goes back.
     if issue["stage"] in STAGE_STATUS and issue["status"] != STAGE_STATUS[issue["stage"]]:
@@ -163,6 +177,8 @@ def telegram_line(action, status, item, facts, issue, key):
         return f"✋🏻 {line}: {issue['stage']} is only for " + ("issues" if facts["is_pr"] else "pull requests")
     if issue["waiting_at"] and facts["author_comment_at"] and facts["author_comment_at"] > issue["waiting_at"]:
         return f"🧑🏻‍⚖️ {line}: author replied"
+    if facts.get("changes_requested") and facts["head"] == issue["head"]:
+        return f"🧑🏻‍⚖️ {line}: changes requested, was {issue['stage']}"
     return f"🧑🏻‍⚖️ {line}: new commits, was {issue['stage']}"
 
 
@@ -360,6 +376,8 @@ def gather(gh, lt, item, url, cfg, found):
                 and parse_time(c["created_at"]) > issue["waiting_at"]
             ]
             facts["author_comment_at"] = max(times, default=None)
+    if pr and item["state"] == "open" and issue["stage"] in ("decide", "merge"):
+        facts["changes_requested"] = changes_requested(gh.pages(f"/repos/{owner}/{repo}/pulls/{number}/reviews"))
     return facts, issue, node["id"], current
 
 

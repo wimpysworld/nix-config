@@ -39,6 +39,7 @@ from linear_companion import (
     ISSUE_UPDATE,
     LINEAR_ISSUE,
     STAGE_STATUS,
+    changes_requested,
     linear,
     linear_issues,
     parse_time,
@@ -55,7 +56,6 @@ LINE_LIMIT = 300
 DETAIL_LIMIT = 4000
 KEYS = {"next", "action", "recommend", "detail"}
 STAGES = {"martin": "decide", "author": "waiting"}
-TRUSTED = ("flexiondotorg", *COMPANION_ACCOUNTS)
 FAILED = ("failure", "timed_out", "startup_failure")
 
 INSTRUCTIONS = """You triage one community issue or pull request for Martin, the maintainer.
@@ -191,12 +191,7 @@ def blockers(pr, runs, reviews, base):
         found.append("resolve the merge conflicts")
     if any(r.get("conclusion") in FAILED and base.get(r.get("workflow_id")) == "success" for r in runs if not is_held(r)):
         found.append("fix the failing checks")
-    latest = {}
-    for review in reviews:
-        login = (review.get("user") or {}).get("login")
-        if login in TRUSTED and review["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
-            latest[login] = review["state"]
-    if "CHANGES_REQUESTED" in latest.values():
+    if changes_requested(reviews):
         found.append("address the requested changes")
     return found
 

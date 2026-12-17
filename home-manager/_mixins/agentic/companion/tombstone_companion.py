@@ -16,9 +16,10 @@ import sys
 from datetime import UTC, datetime, timedelta
 
 from common import FRIENDS, github, run_with_health, send
-from contribution_companion import TRUSTED, base_conclusions, blockers, join
+from contribution_companion import base_conclusions, blockers, join
 from linear_companion import (
     LINEAR_ISSUE,
+    TRUSTED,
     linear_issues,
     open_items,
     parse_time,
