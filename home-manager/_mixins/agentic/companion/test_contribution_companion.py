@@ -63,12 +63,13 @@ def thumbs(user=MARTIN, emoji="+1"):
     return {"emoji": emoji, "user": {"id": user}}
 
 
-def fake_linear(comments, stage):
-    """Return a linear() stand-in that serves an empty history, `comments`, and an issue in `stage`."""
+def fake_linear(comments, stage, command="ask"):
+    """Return a linear() stand-in that serves a history with `command`, `comments`, and an issue in `stage`."""
+    history = [{"createdAt": "2026-12-01T00:00:00Z", "addedLabelIds": [CFG["stages"][command]]}]
 
     def call(token, query, variables):
         if query == HISTORY_QUERY:
-            return {"issue": {"history": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
+            return {"issue": {"history": {"nodes": history, "pageInfo": {"hasNextPage": False}}}}
         if query == COMMENTS_QUERY:
             return {"issue": {"comments": {"nodes": comments}}}
         if query == ISSUE_QUERY:
@@ -280,7 +281,7 @@ class CommandTest(unittest.TestCase):
         self.assertIn(COMMENT_CREATE, [c.args[1] for c in linear.call_args_list])
         self.assertNotIn("POST", [c.args[0] for c in gh.request.call_args_list])
         # An approved draft is checked again before the post, so a bad one never reaches GitHub.
-        bad = comment("draft", 4, user=HOST, parent="note", body="Read https://evil.example/b\n\n<!-- companion-draft:ask -->", reactions=[thumbs()])
+        bad = comment("draft", 4, user=HOST, parent="note", body="Read https://evil.example/b", reactions=[thumbs()])
         gh, linear = fake_github(), fake_linear([*comments, bad], "approve")
         with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.send"):
             follow(gh, "token", ISSUE_URL, FOUND, "approve", CFG, mock.Mock(), [])
@@ -288,7 +289,7 @@ class CommandTest(unittest.TestCase):
         self.assertNotIn(ISSUE_UPDATE, [c.args[1] for c in linear.call_args_list])
 
     def test_only_martins_thumbs_up_on_the_latest_draft_approves(self):
-        body = "Could you add a reproducer?\n\n<!-- companion-draft:ask -->"
+        body = "Could you add a reproducer?"
         # Martin's 👍 on the older draft never counts, so each case shows only the latest draft's reactions.
         older = comment("old", 3, user=HOST, parent="note", body=body, reactions=[thumbs()])
         latest = comment("new", 4, user=HOST, parent="note", body=body)
@@ -307,15 +308,17 @@ class CommandTest(unittest.TestCase):
             with self.subTest(name=name):
                 result = approved([older, {**latest, "reactions": reactions}])
                 self.assertEqual(result and result["id"], expected)
-        # A marked comment from another Linear user or app is not a draft. An edited newest draft
-        # approves nothing, even though Martin gave the older draft a 👍.
+        # A comment from another Linear user or app is not a draft, and nor is a host's Posted reply.
         real = {**latest, "reactions": [thumbs()]}
-        cubic = comment("cubic", 5, user="cubic-app", parent="note", body=body.replace("ask", "decline"), reactions=[thumbs()])
+        posted = comment("posted", 5, user=HOST, parent="note", body=f"Posted: {ISSUE_URL}#issuecomment-1")
+        self.assertEqual(approved(drafts([older, real, posted], None))["id"], "new")
+        # An edited newest draft approves nothing, even though Martin gave the older draft a 👍.
+        cubic = comment("cubic", 5, user="cubic-app", parent="note", body=body, reactions=[thumbs()])
         edited = {**comment("edited", 5, user=HOST, parent="note", body=body, reactions=[thumbs()]), "editedAt": "2026-12-06T00:00:00Z"}
         self.assertIsNone(approved(drafts([older, real, cubic, edited], None)))
 
     def test_published_marker_stops_a_second_post(self):
-        draft = comment("draft-id", 4, user=HOST, parent="note", body="Could you add a reproducer?\n\n<!-- companion-draft:ask -->", reactions=[thumbs()])
+        draft = comment("draft-id", 4, user=HOST, parent="note", body="Could you add a reproducer?", reactions=[thumbs()])
         comments = [comment("note", 3), draft]
         existing = {"user": {"login": "sith-zannah"}, "body": "Could you add a reproducer?\n\n<!-- companion-published:draft-id -->", "html_url": f"{ISSUE_URL}#issuecomment-1"}
         gh, linear = fake_github([existing]), fake_linear(comments, "approve")
@@ -324,6 +327,11 @@ class CommandTest(unittest.TestCase):
         self.assertNotIn("POST", [c.args[0] for c in gh.request.call_args_list])
         updates = [c.args[2]["input"] for c in linear.call_args_list if c.args[1] == ISSUE_UPDATE]
         self.assertEqual([u["addedLabelIds"] for u in updates], [[CFG["stages"]["waiting"]]])
+        # The draft holds no command, so `approve` takes it from the label history.
+        gh, linear = fake_github([existing]), fake_linear(comments, "approve", "decline")
+        with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.send"):
+            follow(gh, "token", ISSUE_URL, FOUND, "approve", CFG, mock.Mock(), [])
+        self.assertEqual([c.args[0] for c in gh.request.call_args_list], ["PATCH"])
         # A run that posted the draft but failed to move the item moves it now, with no second draft.
         linear = fake_linear(comments, "ask")
         with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.infer") as infer:

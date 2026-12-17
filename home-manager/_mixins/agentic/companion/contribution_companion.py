@@ -101,9 +101,9 @@ COMPANION_USERS = (
     "3444802f-3bd4-43f1-bd22-5e19d957eb0e",  # Traya
 )
 COMMANDS = ("ask", "decline")
-# Linear keeps an HTML comment in a comment body, so the markers stay hidden and no host keeps state.
-DRAFT_MARKER = "<!-- companion-draft:{} -->"
-DRAFT_PATTERN = re.compile(r"<!-- companion-draft:(ask|decline) -->")
+# A host's reply in Linear that links the published comment. Every other host comment is a draft.
+POSTED = "Posted: "
+# GitHub hides an HTML comment, so the published marker stays out of sight and no host keeps state.
 PUBLISHED_MARKER = "<!-- companion-published:{} -->"
 REPLY_LIMIT = 1000
 # A scheme is optional, so a protocol-relative link is compared by host like any other.
@@ -281,14 +281,15 @@ def guidance(comments, since, thread=None):
 def drafts(comments, since):
     """Return the draft comments after `since`, oldest first.
 
-    A draft holds the marker and comes from a host's Linear app. An edited draft still counts,
-    so it stays the latest and `approved()` rejects it.
+    A draft is any comment from a host's Linear app except its `Posted:` reply. Linear shows an
+    HTML comment as text, so a draft carries no marker. An edited draft still counts, so it
+    stays the latest and `approved()` rejects it.
     """
     found = [
         c
         for c in comments
         if (c.get("user") or {}).get("id") in COMPANION_USERS
-        and DRAFT_PATTERN.search(c.get("body") or "")
+        and not (c.get("body") or "").startswith(POSTED)
         and (since is None or parse_time(c["createdAt"]) > since)
     ]
     return sorted(found, key=lambda c: parse_time(c["createdAt"]))
@@ -465,13 +466,13 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
 
 
 def command_since(lt, issue_id, cfg):
-    """Return when the item entered the stage before its latest `ask` or `decline`, or None.
+    """Return the latest `ask` or `decline`, and when the item entered the stage before it.
 
     Guidance and drafts count only after this time, so a new command ignores the old drafts.
     Issue creation records no label, so an item that went from `assess` straight to a
-    command has no lower bound.
+    command has no lower bound. The command is None when the history holds none.
     """
-    commands = {cfg["stages"][name] for name in COMMANDS if name in cfg["stages"]}
+    commands = {cfg["stages"][name]: name for name in COMMANDS if name in cfg["stages"]}
     stages = set(cfg["stages"].values())
     entries, after = [], None
     while True:
@@ -480,13 +481,13 @@ def command_since(lt, issue_id, cfg):
         if not page["pageInfo"]["hasNextPage"]:
             break
         after = page["pageInfo"]["endCursor"]
-    found = False
+    command = None
     for entry in sorted(entries, key=lambda e: parse_time(e["createdAt"]), reverse=True):
         added = set(entry["addedLabelIds"] or [])
-        if found and added & stages:
-            return parse_time(entry["createdAt"])
-        found = found or bool(added & commands)
-    return None
+        if command and added & stages:
+            return parse_time(entry["createdAt"]), command
+        command = command or next((commands[i] for i in added if i in commands), None)
+    return None, command
 
 
 def unchanged(lt, node, stage, cfg):
@@ -520,8 +521,7 @@ def draft(lt, url, node, title, facts, stage, command, notes, thread, previous, 
     if not unchanged(lt, node, stage, cfg):
         print(f"{url} skip Linear changed during draft", flush=True)
         return
-    body = f"{reply}\n\n{DRAFT_MARKER.format(command)}"
-    linear(lt, COMMENT_CREATE, {"input": {"issueId": node["id"], "parentId": thread, "body": body}})
+    linear(lt, COMMENT_CREATE, {"input": {"issueId": node["id"], "parentId": thread, "body": reply}})
     if stage != "approve":
         move(lt, node, stage, "approve", cfg)
     notified.forget(f"{node['id']}:")
@@ -541,7 +541,7 @@ def publish(gh, lt, node, item, title, latest, command, thread, notes, cfg, noti
     if not unchanged(lt, node, "approve", cfg):
         print(f"{url} skip Linear changed", flush=True)
         return
-    text = validate_draft({"reply": latest["body"].replace(DRAFT_MARKER.format(command), "")}, "\n\n".join(n["body"] for n in notes))
+    text = validate_draft({"reply": latest["body"]}, "\n\n".join(n["body"] for n in notes))
     if text is None:
         print(f"{url} skip invalid draft", flush=True)
         notified.once(f"{node['id']}:publish:{latest['id']}", f"🤷🏻 {title}: approved draft is invalid, nothing posted")
@@ -559,7 +559,7 @@ def publish(gh, lt, node, item, title, latest, command, thread, notes, cfg, noti
     )
     if posted is None:
         posted = gh.request("POST", f"{base}/issues/{number}/comments", {"body": f"{text}\n\n{marker}"})[1]
-    linear(lt, COMMENT_CREATE, {"input": {"issueId": node["id"], "parentId": thread, "body": f"Posted: {posted['html_url']}"}})
+    linear(lt, COMMENT_CREATE, {"input": {"issueId": node["id"], "parentId": thread, "body": f"{POSTED}{posted['html_url']}"}})
     if command == "ask":
         move(lt, node, "approve", "waiting", cfg)
         done = f"asked {item['user']['login']}"
@@ -575,7 +575,7 @@ def publish(gh, lt, node, item, title, latest, command, thread, notes, cfg, noti
 def follow(gh, lt, url, found, stage, cfg, notified, asked):
     """Draft, redraft or publish the reply for an item in `ask`, `decline` or `approve`."""
     node = found["issue"]
-    since = command_since(lt, node["id"], cfg)
+    since, command = command_since(lt, node["id"], cfg)
     comments = linear(lt, COMMENTS_QUERY, {"id": node["id"]})["issue"]["comments"]["nodes"]
     latest = thread = None
     if stage in COMMANDS:
@@ -593,7 +593,9 @@ def follow(gh, lt, url, found, stage, cfg, notified, asked):
             print(f"{url} skip no draft", flush=True)
             return
         latest = found_drafts[-1]
-        command = DRAFT_PATTERN.search(latest["body"]).group(1)
+        if command is None:
+            print(f"{url} skip no command in the label history", flush=True)
+            return
         thread = (latest.get("parent") or latest)["id"]
         notes = []
         # Martin's yes emoji wins over a later reply, because it is the explicit signal. Without it,
@@ -618,7 +620,7 @@ def follow(gh, lt, url, found, stage, cfg, notified, asked):
             print(f"{url} {stage} to decide, no guidance", flush=True)
             send(f"✋🏻 {title}: {command} needs guidance, add a comment first")
         return
-    previous = latest and latest["body"].replace(DRAFT_MARKER.format(command), "").strip()
+    previous = latest and latest["body"].strip()
     draft(lt, url, node, title, facts, stage, command, notes, thread or notes[-1]["id"], previous, cfg, notified, asked)
 
 
