@@ -10,7 +10,7 @@ it. Otherwise gate() decides whether the companion approves runs that GitHub hol
 
 For an item in `ask` or `decline`, the companion drafts a reply from Martin's Linear
 comments, posts the draft in Linear and moves the item to `approve`. A reply from Martin
-in the draft thread gets a new draft. Martin's 👍 on the latest draft publishes it on
+in the draft thread gets a new draft. Martin's yes emoji on the latest draft publishes it on
 GitHub once, then moves `ask` to `waiting` or closes a `decline`. Only an approved
 draft reaches GitHub.
 
@@ -86,8 +86,11 @@ ISSUE_QUERY = """
 query($id: String!) { issue(id: $id) { description state { type } labels(first: 20) { nodes { id } } } }
 """
 
-# Martin's Linear user. Only his comments are guidance, and only his 👍 approves a draft.
+# Martin's Linear user. Only his comments are guidance, and only his yes emoji approves a draft.
 MARTIN = "cd8ed12c-7b1c-4085-983b-608b238ef858"
+# Linear's names for the reactions that mean yes: 👍 👌 🆗 ✅ ✔️ ☑️ 💯 🚀. Linear shows its
+# Helpful button in place of 👍 on a comment from an app user, so 👍 alone cannot approve.
+YES = ("+1", "ok_hand", "ok", "white_check_mark", "heavy_check_mark", "ballot_box_with_check", "100", "rocket")
 # The Linear app user of each host. Only these users write drafts.
 COMPANION_USERS = (
     "455a6c5c-81fa-4306-b61b-a14f08fb4f10",  # Zannah
@@ -289,16 +292,17 @@ def drafts(comments, since):
 
 
 def approved(found):
-    """Return the latest draft when Martin's user reacted to it with 👍 in any skin tone, or None.
+    """Return the latest draft when Martin's user reacted to it with a yes emoji in any skin tone, or None.
 
-    `found` holds the drafts, oldest first, so a 👍 on an older draft never counts. An edited
-    latest draft is never approved, so Martin approves only the text that he saw.
+    `found` holds the drafts, oldest first, so a yes emoji on an older draft never counts. An
+    edited latest draft is never approved, so Martin approves only the text that he saw.
     """
     if not found or found[-1].get("editedAt"):
         return None
     for reaction in found[-1].get("reactions") or []:
         emoji = reaction.get("emoji") or ""
-        if (reaction.get("user") or {}).get("id") == MARTIN and (emoji == "+1" or emoji.startswith(("+1_", "+1:"))):
+        tones = tuple(f"{name}{sep}" for name in YES for sep in "_:")
+        if (reaction.get("user") or {}).get("id") == MARTIN and (emoji in YES or emoji.startswith(tones)):
             return found[-1]
     return None
 
@@ -590,7 +594,7 @@ def follow(gh, lt, url, found, stage, cfg, notified, asked):
         command = DRAFT_PATTERN.search(latest["body"]).group(1)
         thread = (latest.get("parent") or latest)["id"]
         notes = []
-        # Martin's 👍 wins over a later reply, because it is the explicit signal. Without it,
+        # Martin's yes emoji wins over a later reply, because it is the explicit signal. Without it,
         # only his reply in the thread after the latest draft asks for a new draft.
         if not approved(found_drafts):
             if not guidance(comments, parse_time(latest["createdAt"]), thread) or len(asked) == ASSESS_CAP:
