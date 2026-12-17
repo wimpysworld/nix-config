@@ -43,7 +43,7 @@ Review several pull requests at once, each in its own Herdr workspace with one `
     ```
 
 11. Draft every review with `draft-code-review <pr-url> from report <run>/code-review-<lens>.md`. Pass the exact report path, because the worktree is gone and the current directory can be another repository. Show each draft to the user verbatim. This step is read-only.
-12. When the user says to post the code reviews, run `post-code-review <pr-url>` for each pull request, and give it the verdict and body of that pull request's approved draft as the comment text. Then load the `slack` skill, and reply in the thread of each Slack post that named one of them: `agent-slack message send <message-url> "<text>"`. The reply is one or two sentences: "Approved." or the number of comments and whether any comment blocks. When one post names several pull requests, give one reply that covers them all. The instruction to post the reviews covers these replies, so post them without a second confirmation.
+12. When the user says to post the code reviews, run `post-code-review <pr-url>` for each pull request from `<repo>`, the source repository of step 4, with no comment text. It then selects the report for that pull request, drafts it again, checks the head SHA, and posts each placement. Then load the `slack` skill, and reply in the thread of each Slack post that named one of them: `agent-slack message send <message-url> "<text>"`. The reply is one or two sentences: "Approved." or the number of comments and whether any comment blocks. When one post names several pull requests, give one reply that covers them all. The instruction to post the reviews covers these replies, so post them without a second confirmation.
 
 Boundaries:
 
