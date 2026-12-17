@@ -63,9 +63,9 @@ def thumbs(user=MARTIN, emoji="+1"):
     return {"emoji": emoji, "user": {"id": user}}
 
 
-def fake_linear(comments, stage, command="ask"):
+def fake_linear(comments, stage, command="ask", history=None):
     """Return a linear() stand-in that serves a history with `command`, `comments`, and an issue in `stage`."""
-    history = [{"createdAt": "2026-12-01T00:00:00Z", "addedLabelIds": [CFG["stages"][command]]}]
+    history = history or [{"createdAt": "2026-12-01T00:00:00Z", "addedLabelIds": [CFG["stages"][command]]}]
 
     def call(token, query, variables):
         if query == HISTORY_QUERY:
@@ -332,6 +332,12 @@ class CommandTest(unittest.TestCase):
         with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.send"):
             follow(gh, "token", ISSUE_URL, FOUND, "approve", CFG, mock.Mock(), [])
         self.assertEqual([c.args[0] for c in gh.request.call_args_list], ["PATCH"])
+        # After a move from `ask` straight to `decline`, the `ask` draft is not a draft of the decline.
+        history = [{"createdAt": f"2026-12-0{day}T00:00:00Z", "addedLabelIds": [CFG["stages"][name]]} for day, name in ((2, "ask"), (5, "decline"), (6, "approve"))]
+        gh, linear = fake_github(), fake_linear(comments, "approve", history=history)
+        with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.send"):
+            follow(gh, "token", ISSUE_URL, FOUND, "approve", CFG, mock.Mock(), [])
+        self.assertEqual(gh.request.call_args_list, [])
         # A run that posted the draft but failed to move the item moves it now, with no second draft.
         linear = fake_linear(comments, "ask")
         with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.infer") as infer:

@@ -466,11 +466,13 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
 
 
 def command_since(lt, issue_id, cfg):
-    """Return the latest `ask` or `decline`, and when the item entered the stage before it.
+    """Return when the item entered the stage before its latest `ask` or `decline`, that command, and when it was set.
 
-    Guidance and drafts count only after this time, so a new command ignores the old drafts.
-    Issue creation records no label, so an item that went from `assess` straight to a
-    command has no lower bound. The command is None when the history holds none.
+    Guidance counts only after the first time, because Martin writes it before he sets the
+    command. Drafts count only after the command was set, so a new command ignores the drafts
+    of an earlier one. Issue creation records no label, so an item that went from `assess`
+    straight to a command has no lower bound. The command and its time are None when the
+    history holds no command.
     """
     commands = {cfg["stages"][name]: name for name in COMMANDS if name in cfg["stages"]}
     stages = set(cfg["stages"].values())
@@ -481,13 +483,15 @@ def command_since(lt, issue_id, cfg):
         if not page["pageInfo"]["hasNextPage"]:
             break
         after = page["pageInfo"]["endCursor"]
-    command = None
+    command = commanded = None
     for entry in sorted(entries, key=lambda e: parse_time(e["createdAt"]), reverse=True):
         added = set(entry["addedLabelIds"] or [])
         if command and added & stages:
-            return parse_time(entry["createdAt"]), command
-        command = command or next((commands[i] for i in added if i in commands), None)
-    return None, command
+            return parse_time(entry["createdAt"]), command, commanded
+        if not command:
+            command = next((commands[i] for i in added if i in commands), None)
+            commanded = command and parse_time(entry["createdAt"])
+    return None, command, commanded
 
 
 def unchanged(lt, node, stage, cfg):
@@ -575,20 +579,20 @@ def publish(gh, lt, node, item, title, latest, command, thread, notes, cfg, noti
 def follow(gh, lt, url, found, stage, cfg, notified, asked):
     """Draft, redraft or publish the reply for an item in `ask`, `decline` or `approve`."""
     node = found["issue"]
-    since, command = command_since(lt, node["id"], cfg)
+    since, command, commanded = command_since(lt, node["id"], cfg)
     comments = linear(lt, COMMENTS_QUERY, {"id": node["id"]})["issue"]["comments"]["nodes"]
     latest = thread = None
     if stage in COMMANDS:
         command = stage
         # A run that posted the draft but failed to move the item finishes the move, so no second draft follows.
-        if drafts(comments, since):
+        if drafts(comments, commanded):
             if unchanged(lt, node, stage, cfg):
                 move(lt, node, stage, "approve", cfg)
                 print(f"{url} {stage} to approve, draft exists", flush=True)
             return
         notes = guidance(comments, since)
     else:
-        found_drafts = drafts(comments, since)
+        found_drafts = drafts(comments, commanded)
         if not found_drafts:
             print(f"{url} skip no draft", flush=True)
             return
