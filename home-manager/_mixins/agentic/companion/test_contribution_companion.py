@@ -4,7 +4,7 @@
 # the gate that lets the companion approve CI runs that GitHub holds on a community pull request,
 # and the blockers that send a pull request to the author, which the tombstone companion closes on.
 # For `ask` and `decline`, guards what reaches GitHub under the sith account: only Martin's comments
-# are guidance, an invalid draft writes nothing, even when approved, only Martin's 👍 on the latest
+# are guidance, an invalid draft writes nothing, even when approved, only Martin's yes emoji on the latest
 # unedited draft from a host approves, and the published marker stops a second post.
 import json
 import sys
@@ -295,6 +295,9 @@ class CommandTest(unittest.TestCase):
         cases = {
             "Martin": ([thumbs()], "new"),
             "Martin with a skin tone": ([thumbs(emoji="+1_tone2")], "new"),
+            # Linear offers no 👍 on an app user's comment, so other yes emoji approve too.
+            "Martin with 👌 in a skin tone": ([thumbs(emoji="ok_hand::skin-tone-3")], "new"),
+            "Martin with ✅": ([thumbs(emoji="white_check_mark")], "new"),
             "older draft only": ([], None),
             "another user": ([thumbs(user="someone-else")], None),
             "another emoji": ([thumbs(emoji="heart")], None),
