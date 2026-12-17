@@ -125,7 +125,7 @@ Post the record as an issue comment:
 gh issue comment <n> --repo <owner>/<repo> --body-file <file>
 ```
 
-`finish-pr` appends `<!-- pr-done-workflow:<full-head-sha> -->` to its comment and skips the post when `gh issue view <n> --json comments --jq '.comments[].body'` already contains that exact marker.
+`finish-pr` ends its comment with the line `Merged at <full-head-sha>.` It skips the post when `gh issue view <n> --json comments --jq '.comments[].body'` already contains that exact line or the legacy marker `<!-- pr-done-workflow:<full-head-sha> -->` for the same SHA.
 
 ## long research
 
