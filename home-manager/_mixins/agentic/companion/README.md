@@ -60,7 +60,7 @@ Every open Community Contributions issue carries one label from the `Stage` grou
 | `implement` | In Progress | Nobody yet, issues only | It stays parked until a companion can implement it |
 | `ask` | In Progress | Contribution companion | It drafts the question from your comments and moves the item to `approve` |
 | `decline` | In Progress | Contribution companion | It drafts the reason from your comments and moves the item to `approve` |
-| `approve` | Todo | You | You approve the draft with a yes emoji, or reply to it for a new draft |
+| `approve` | Todo | You | You approve the draft with a yes emoji, or reply to it for a new draft. With no draft, it returns to `decide` with one ✋🏻 line |
 
 A command on the wrong item type, `merge` on an issue or `implement` on a pull request, returns the item to `decide` with one ✋🏻 line.
 
@@ -160,7 +160,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 🏁 | Pull request merged, or release tag pushed |
 | 🤲🏻 | Security release issue or version bump pull request opened |
 | 🤞🏻 | Action taken to move a pull request on, named at the end of the line: `rebase requested`, `recreate requested`, `branch updated`, `held runs approved`, or `CI approved` on a community pull request. A rerun of failed jobs links the workflow run instead of the pull request, as `<run url> - <workflow> rerun for <title>`, one line per run |
-| ✋🏻 | Item held for you, including a merge that a repository rule refuses, a command on the wrong item type, or `ask` or `decline` with no guidance |
+| ✋🏻 | Item held for you, including a merge that a repository rule refuses, a command on the wrong item type, `ask` or `decline` with no guidance, or `approve` with no draft |
 | 👋🏻 | Mention by an account outside `AUTHORS`, ignored, with `👀 added` when the reaction succeeded |
 | 🫶🏻 | Repository invitation accepted |
 | 🖕🏻 | Repository invitation declined |

@@ -317,6 +317,22 @@ class CommandTest(unittest.TestCase):
         edited = {**comment("edited", 5, user=HOST, parent="note", body=body, reactions=[thumbs()]), "editedAt": "2026-12-06T00:00:00Z"}
         self.assertIsNone(approved(drafts([older, real, cubic, edited], None)))
 
+    def test_approve_with_no_draft_returns_to_decide(self):
+        # WW-921: an item set to `approve` by hand has no draft, so it went quiet instead of coming back to Martin.
+        # With no command in the history, even an approved draft must not publish, because nothing says ask or decline.
+        approved_draft = comment("draft", 4, user=HOST, parent="note", body="Could you add a reproducer?", reactions=[thumbs()])
+        no_command = [{"createdAt": "2026-12-01T00:00:00Z", "addedLabelIds": [CFG["stages"]["approve"]]}]
+        cases = {"no draft": ([comment("note", 3)], None), "no command": ([comment("note", 3), approved_draft], no_command)}
+        for name, (comments, history) in cases.items():
+            with self.subTest(name=name):
+                gh, linear = fake_github(), fake_linear(comments, "approve", history=history)
+                with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.send") as send:
+                    follow(gh, "token", ISSUE_URL, FOUND, "approve", CFG, mock.Mock(), [])
+                updates = [c.args[2]["input"] for c in linear.call_args_list if c.args[1] == ISSUE_UPDATE]
+                self.assertEqual([u["addedLabelIds"] for u in updates], [[CFG["stages"]["decide"]]])
+                self.assertTrue(send.call_args.args[0].startswith("✋🏻"))
+                self.assertEqual(gh.request.call_args_list, [])
+
     def test_published_marker_stops_a_second_post(self):
         draft = comment("draft-id", 4, user=HOST, parent="note", body="Could you add a reproducer?", reactions=[thumbs()])
         comments = [comment("note", 3), draft]
