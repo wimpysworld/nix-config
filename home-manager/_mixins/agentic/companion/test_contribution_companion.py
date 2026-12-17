@@ -301,6 +301,7 @@ class CommandTest(unittest.TestCase):
             "older draft only": ([], None),
             "another user": ([thumbs(user="someone-else")], None),
             "another emoji": ([thumbs(emoji="heart")], None),
+            "another emoji that starts with a yes name": ([thumbs(emoji="ok_woman")], None),
         }
         for name, (reactions, expected) in cases.items():
             with self.subTest(name=name):

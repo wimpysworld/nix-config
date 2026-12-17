@@ -91,6 +91,9 @@ MARTIN = "cd8ed12c-7b1c-4085-983b-608b238ef858"
 # Linear's names for the reactions that mean yes: 👍 👌 🆗 ✅ ✔️ ☑️ 💯 🚀. Linear shows its
 # Helpful button in place of 👍 on a comment from an app user, so 👍 alone cannot approve.
 YES = ("+1", "ok_hand", "ok", "white_check_mark", "heavy_check_mark", "ballot_box_with_check", "100", "rocket")
+# A yes name, with an optional skin tone suffix such as `_tone2` or `::skin-tone-3`, and nothing
+# else, so `ok_woman` is not 🆗.
+YES_PATTERN = re.compile(rf"(?:{'|'.join(map(re.escape, YES))})(?:[_:]+(?:skin-)?tone-?\d)?")
 # The Linear app user of each host. Only these users write drafts.
 COMPANION_USERS = (
     "455a6c5c-81fa-4306-b61b-a14f08fb4f10",  # Zannah
@@ -301,8 +304,7 @@ def approved(found):
         return None
     for reaction in found[-1].get("reactions") or []:
         emoji = reaction.get("emoji") or ""
-        tones = tuple(f"{name}{sep}" for name in YES for sep in "_:")
-        if (reaction.get("user") or {}).get("id") == MARTIN and (emoji in YES or emoji.startswith(tones)):
+        if (reaction.get("user") or {}).get("id") == MARTIN and YES_PATTERN.fullmatch(emoji):
             return found[-1]
     return None
 
