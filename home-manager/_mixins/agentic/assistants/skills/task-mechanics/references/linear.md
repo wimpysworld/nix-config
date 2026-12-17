@@ -88,7 +88,7 @@ When `implement-task` claims an issue, assign it to the authenticated user as th
 
 ## durable record
 
-Post the record as a Linear comment on the issue with `save_comment`. Send real newlines in the body, never literal backslash-n. `finish-pr` appends `<!-- pr-done-workflow:<full-head-sha> -->` to its comment and skips the post when that exact marker is already present.
+Post the record as a Linear comment on the issue with `save_comment`. Send real newlines in the body, never literal backslash-n. `finish-pr` ends its comment with the line `Merged at <full-head-sha>.` It skips the post when a comment already holds that exact line or the legacy marker `<!-- pr-done-workflow:<full-head-sha> -->` for the same SHA.
 
 ## long research
 
