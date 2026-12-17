@@ -182,14 +182,19 @@ def codex(prompt, checkout, schema):
     """Return Codex's JSON answer about `checkout` as Python data, or None.
 
     The session gets an allowlisted environment with no token, no user configuration, no
-    MCP server, no web search and no project instructions, in a read-only sandbox.
+    MCP server, no web search and no project instructions. Its commands can read only the
+    checkout, the Nix store, system paths and the Codex binary, so the token files stay out
+    of reach, and they cannot write or use the network.
     """
     env = {key: os.environ[key] for key in CODEX_ENV if key in os.environ}
+    readable = (":minimal", "/nix/store", os.environ["COMPANION_CODEX_BIN_DIR"], os.path.realpath(checkout))
+    profile = "permissions.verdict={filesystem={" + ",".join(f'{json.dumps(p)}="read"' for p in readable) + "},network={enabled=false}}"
     with tempfile.TemporaryDirectory() as temp:
         schema_file, output = Path(temp) / "schema.json", Path(temp) / "answer.json"
         schema_file.write_text(json.dumps(schema), encoding="utf-8")
         args = [
-            *(os.environ["COMPANION_CODEX"], "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--sandbox", "read-only"),
+            *(os.environ["COMPANION_CODEX"], "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral"),
+            *("-c", 'default_permissions="verdict"', "-c", profile),
             *("-c", "features.apps=false", "-c", "project_doc_max_bytes=0", "-c", 'web_search="disabled"'),
             *("-C", checkout, "--output-schema", str(schema_file), "-o", str(output), "-"),
         ]

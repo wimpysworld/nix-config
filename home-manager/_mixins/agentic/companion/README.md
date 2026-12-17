@@ -119,7 +119,7 @@ On approval, the companion checks the draft text again against your current guid
 
 ### Codex verdict
 
-No host sets `COMPANION_CODEX` yet, so no host runs the verdict pass, and the companion ignores items in `decide` as before.
+Skrye, Zannah and Traya set `COMPANION_CODEX`, so all three run the verdict pass. `ACTIONS` is off, so each verdict is a shadow verdict: it is recorded in Linear and changes nothing else.
 
 On a host with `COMPANION_CODEX`, each run also picks an open pull request in `decide` whose attachment metadata holds a `head` and no `verdict` for that head. It gives at most one verdict per run, after every assessment, and an item whose verdict failed goes last. The Linear companion rewrites the metadata on new commits, so a new head gets a new verdict. A closed pull request, an unrecorded head, a blocker from `blockers()`, or an unfinished workflow run skips the item with no Codex call.
 
@@ -153,7 +153,7 @@ The verdict goes into a `+++ Verdict` block at the end of the Linear description
 
 `ACTIONS` in `contribution_companion.py` is `False`, so the verdict pass runs as a shadow period: it records the verdict with `not taken in the shadow period`, changes no stage, writes nothing to GitHub, and sends no Telegram line. With `ACTIONS` set to `True`, a `merge` moves the item to `merge` with one ⚖️ line, and a `decline` posts the reply on GitHub through the sith account with a hidden marker, closes the pull request, and sends one 💬 line. The Linear companion then cancels the Linear issue. A rerun that finds the marker only closes the pull request. A verdict that the shadow period recorded is never acted on later.
 
-Codex runs with `--ignore-user-config`, `--ignore-rules`, `--ephemeral` and `--sandbox read-only`, with apps, project instructions and web search turned off, and with an environment of only `HOME`, `PATH`, `USER`, `LOGNAME`, `LANG`, `TMPDIR` and `SSL_CERT_FILE`. It gets no token and loads no MCP server. The read-only sandbox blocks writes and the network, but not reads, so the session can still read the token files under `~/.config/sops-nix/secrets/` and the Linear token cache. Each session has 540 s, below the 10 minutes between two hosts' runs. A non-zero exit, a timeout, or a missing or invalid answer counts as a malformed verdict. The companion deletes the clone after the call.
+Codex runs with `--ignore-user-config`, `--ignore-rules`, `--ephemeral` and a `verdict` permission profile, with apps, project instructions and web search turned off, and with an environment of only `HOME`, `PATH`, `USER`, `LOGNAME`, `LANG`, `TMPDIR` and `SSL_CERT_FILE`. It gets no token and loads no MCP server. The profile lets its commands read only system paths, `/nix/store`, the checkout and `COMPANION_CODEX_BIN_DIR`, because Codex starts its stable binary copy to run each command. They cannot write, use the network, or read the token files under `~/.config/sops-nix/secrets/` or the Linear token cache. Each session has 540 s, below the 10 minutes between two hosts' runs. A non-zero exit, a timeout, or a missing or invalid answer counts as a malformed verdict. The companion deletes the clone after the call.
 
 ## Tombstone companion
 
@@ -236,6 +236,8 @@ On Traya, each run writes to `~/Library/Logs/<companion>.log`.
 launchctl kickstart gui/$(id -u)/org.nix-community.home.release-companion
 tail -f ~/Library/Logs/release-companion.log
 ```
+
+A verdict logs `<url> verdict <outcome>, shadow` while `ACTIONS` is off, and adds a `+++ Verdict` block to the Linear issue.
 
 ## Tests
 

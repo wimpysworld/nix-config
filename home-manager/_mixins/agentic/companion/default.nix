@@ -198,7 +198,13 @@ let
       package = mkCompanion "contribution-companion" "contribution_companion.py";
       minutes = minutes.contribution;
       every = "every 30 minutes";
-      environment = linearEnvironment;
+      # The verdict sandbox must read the stable binary copy, because Codex starts it to run each command.
+      environment =
+        linearEnvironment
+        // lib.optionalAttrs config.programs.codex.enable {
+          COMPANION_CODEX = lib.getExe config.programs.codex.package;
+          COMPANION_CODEX_BIN_DIR = "${config.xdg.dataHome}/codex/bin";
+        };
     };
     tombstone-companion = {
       description = "Close community items whose authors went quiet";
