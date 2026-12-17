@@ -3,16 +3,25 @@
 Each run asks the local model about at most ASSESS_CAP items, oldest first. It
 rewrites the three opening lines of the Linear description (Next, Recommend and
 Answer) and moves the issue to `decide` or `waiting` in one update. A missing or
-malformed model answer writes nothing. The companion never reviews code, never
-sets `merge` or `implement`, and posts no comments. A pull request waits for CI. A pull request
+malformed model answer writes nothing. The companion never reviews code and never
+sets `merge` or `implement`. A pull request waits for CI. A pull request
 with a blocker from blockers() goes to `waiting`, because only its author can clear
 it. Otherwise gate() decides whether the companion approves runs that GitHub holds.
-request(), validate(), blockers(), gate() and describe() make no network call, so
-the unit tests cover them with plain data.
+
+For an item in `ask` or `decline`, the companion drafts a reply from Martin's Linear
+comments, posts the draft in Linear and moves the item to `approve`. A reply from Martin
+in the draft thread gets a new draft. Martin's 👍 on the latest draft publishes it on
+GitHub once, then moves `ask` to `waiting` or closes a `decline`. Only an approved
+draft reaches GitHub.
+
+request(), validate(), blockers(), gate(), describe(), guidance(), drafts(),
+approved() and validate_draft() make no network call, so the unit tests cover them
+with plain data.
 """
 
 import base64
 import json
+import re
 import sys
 from datetime import UTC, datetime, timedelta
 
@@ -26,6 +35,7 @@ from common import (
     send,
 )
 from linear_companion import (
+    HISTORY_QUERY,
     ISSUE_UPDATE,
     LINEAR_ISSUE,
     STAGE_STATUS,
@@ -74,6 +84,54 @@ SCHEMA = {
 
 ISSUE_QUERY = """
 query($id: String!) { issue(id: $id) { description state { type } labels(first: 20) { nodes { id } } } }
+"""
+
+# Martin's Linear user. Only his comments are guidance, and only his 👍 approves a draft.
+MARTIN = "cd8ed12c-7b1c-4085-983b-608b238ef858"
+# The Linear app user of each host. Only these users write drafts.
+COMPANION_USERS = (
+    "455a6c5c-81fa-4306-b61b-a14f08fb4f10",  # Zannah
+    "d2ff5097-29bb-4225-b104-7c7cbd4b02cb",  # Skrye
+    "3444802f-3bd4-43f1-bd22-5e19d957eb0e",  # Traya
+)
+COMMANDS = ("ask", "decline")
+# Linear keeps an HTML comment in a comment body, so the markers stay hidden and no host keeps state.
+DRAFT_MARKER = "<!-- companion-draft:{} -->"
+DRAFT_PATTERN = re.compile(r"<!-- companion-draft:(ask|decline) -->")
+PUBLISHED_MARKER = "<!-- companion-published:{} -->"
+REPLY_LIMIT = 1000
+# A scheme is optional, so a protocol-relative link is compared by host like any other.
+LINK = re.compile(r"(?:(?:[a-z][a-z0-9+.-]*:)?//|www\.)[^\s<>()\[\]]*[^\s<>()\[\].,;:!?]", re.IGNORECASE)
+MENTION = re.compile(r"(?<!\w)@[\w-]+(?:/[\w-]+)?")
+REFERENCE = re.compile(r"(?:[\w.-]+/[\w.-]+)?#\d+")
+# The reply is prose, so Markdown links, HTML, protocol-relative URLs and mailto links are invalid.
+MARKUP = ("<", "](", "]:", "//", "mailto:")
+
+DRAFT_INSTRUCTIONS = """You draft one GitHub comment that Martin, the maintainer, posts on a community issue or pull request.
+Write the reply that Martin's guidance below describes, addressed to the author.
+For the command "ask", the reply asks the author for what the guidance names.
+For the command "decline", the reply tells the author why Martin closes the item.
+Set "reply" to 1 to 3 sentences of prose, with no greeting and no sign-off.
+Never tag the author with @, and add no link or @ mention that the guidance does not hold.
+When "previous_draft" is set, Martin did not approve it, and his latest guidance says what to change."""
+
+DRAFT_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["reply"],
+    "properties": {"reply": {"type": "string"}},
+}
+
+COMMENTS_QUERY = """
+query($id: String!) {
+  issue(id: $id) {
+    comments(first: 250) { nodes { id body createdAt editedAt parent { id } user { id } reactions { emoji user { id } } } }
+  }
+}
+"""
+
+COMMENT_CREATE = """
+mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }
 """
 
 
@@ -197,6 +255,71 @@ def describe(old, result, login, url, head, held=False):
         if end is not None:
             rest = "\n".join(old_lines[end + 1 :]).strip()
     return "\n".join(lines) + (f"\n\n{rest}" if rest else "")
+
+
+def guidance(comments, since, thread=None):
+    """Return Martin's Linear comments after `since` in `thread`, oldest first.
+
+    With no `thread`, only top-level comments count. A `since` of None sets no lower bound.
+    """
+    found = [
+        c
+        for c in comments
+        if (c.get("user") or {}).get("id") == MARTIN
+        and (c.get("parent") or {}).get("id") == thread
+        and (since is None or parse_time(c["createdAt"]) > since)
+    ]
+    return sorted(found, key=lambda c: parse_time(c["createdAt"]))
+
+
+def drafts(comments, since):
+    """Return the draft comments after `since`, oldest first.
+
+    A draft holds the marker, comes from a host's Linear app, and was never edited, so Martin
+    approves the text that he saw.
+    """
+    found = [
+        c
+        for c in comments
+        if (c.get("user") or {}).get("id") in COMPANION_USERS
+        and not c.get("editedAt")
+        and DRAFT_PATTERN.search(c.get("body") or "")
+        and (since is None or parse_time(c["createdAt"]) > since)
+    ]
+    return sorted(found, key=lambda c: parse_time(c["createdAt"]))
+
+
+def approved(found):
+    """Return the latest draft when Martin's user reacted to it with 👍 in any skin tone, or None.
+
+    `found` holds the drafts, oldest first, so a 👍 on an older draft never counts.
+    """
+    if not found:
+        return None
+    for reaction in found[-1].get("reactions") or []:
+        emoji = reaction.get("emoji") or ""
+        if (reaction.get("user") or {}).get("id") == MARTIN and (emoji == "+1" or emoji.startswith(("+1_", "+1:"))):
+            return found[-1]
+    return None
+
+
+def validate_draft(result, guidance_text):
+    """Return the cleaned reply, or None when it breaks any rule.
+
+    Every link, @ mention, issue reference and markup token in the reply must appear in
+    Martin's guidance. A reply with an HTML comment could fake a marker, so it is invalid too.
+    """
+    if not isinstance(result, dict) or set(result) != {"reply"} or not isinstance(result["reply"], str):
+        return None
+    reply = result["reply"].strip()
+    if not 1 <= len(reply) <= REPLY_LIMIT or "<!--" in reply:
+        return None
+    if any(token in reply.lower() and token not in guidance_text.lower() for token in MARKUP):
+        return None
+    for pattern in (LINK, MENTION, REFERENCE):
+        if not set(pattern.findall(reply)) <= set(pattern.findall(guidance_text)):
+            return None
+    return reply
 
 
 # Linear and GitHub I/O.
@@ -335,12 +458,164 @@ def assess(gh, lt, url, found, stage, cfg, notified, asked):
     send(f"💭 {line}: decide" if target == "decide" else f"⏳ {line}: waiting for {facts['author']}")
 
 
+def command_since(lt, issue_id, cfg):
+    """Return when the item entered the stage before its latest `ask` or `decline`, or None.
+
+    Guidance and drafts count only after this time, so a new command ignores the old drafts.
+    Issue creation records no label, so an item that went from `assess` straight to a
+    command has no lower bound.
+    """
+    commands = {cfg["stages"][name] for name in COMMANDS if name in cfg["stages"]}
+    stages = set(cfg["stages"].values())
+    entries, after = [], None
+    while True:
+        page = linear(lt, HISTORY_QUERY, {"id": issue_id, "after": after})["issue"]["history"]
+        entries += page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            break
+        after = page["pageInfo"]["endCursor"]
+    found = False
+    for entry in sorted(entries, key=lambda e: parse_time(e["createdAt"]), reverse=True):
+        added = set(entry["addedLabelIds"] or [])
+        if found and added & stages:
+            return parse_time(entry["createdAt"])
+        found = found or bool(added & commands)
+    return None
+
+
+def unchanged(lt, node, stage, cfg):
+    """Return True when the Linear issue is open and still in `stage`."""
+    issue = linear(lt, ISSUE_QUERY, {"id": node["id"]})["issue"]
+    label_ids = {label["id"] for label in issue["labels"]["nodes"]}
+    return issue["state"]["type"] not in ("completed", "canceled") and cfg["stages"][stage] in label_ids
+
+
+def move(lt, node, stage, target, cfg):
+    data = {
+        "removedLabelIds": [cfg["stages"][stage]],
+        "addedLabelIds": [cfg["stages"][target]],
+        "stateId": cfg["states"][STAGE_STATUS[target]],
+    }
+    linear(lt, ISSUE_UPDATE, {"id": node["id"], "input": data})
+
+
+def draft(lt, url, node, title, facts, stage, command, notes, thread, previous, cfg, notified, asked):
+    """Ask the model for a reply from Martin's `notes`, and post it as a Linear draft in `thread`."""
+    text = "\n\n".join(note["body"] for note in notes)
+    # Martin's guidance is trusted, so it goes in the instructions. Contributor text stays data.
+    instructions = f'{DRAFT_INSTRUCTIONS}\n\nThe command is "{command}". Martin\'s guidance:\n\n{text}'
+    data = facts | {"previous_draft": previous}
+    asked.append(url)
+    reply = validate_draft(infer(instructions, json.dumps(data, ensure_ascii=False), DRAFT_SCHEMA, effort=EFFORT), text)
+    if reply is None:
+        print(f"{url} skip no valid draft", flush=True)
+        notified.once(f"{node['id']}:draft:{notes[-1]['id']}", f"🤷🏻 {title}: no valid draft, Linear unchanged")
+        return
+    if not unchanged(lt, node, stage, cfg):
+        print(f"{url} skip Linear changed during draft", flush=True)
+        return
+    body = f"{reply}\n\n{DRAFT_MARKER.format(command)}"
+    linear(lt, COMMENT_CREATE, {"input": {"issueId": node["id"], "parentId": thread, "body": body}})
+    if stage != "approve":
+        move(lt, node, stage, "approve", cfg)
+    notified.forget(f"{node['id']}:")
+    print(f"{url} {stage} drafted", flush=True)
+    send(f"✍🏻 {title}: {command} draft waiting for approval")
+
+
+def publish(gh, lt, node, item, title, latest, command, thread, notes, cfg, notified):
+    """Post the approved draft on GitHub once, link it in Linear, then finish the command.
+
+    The text is checked again against Martin's current guidance in `notes`, so a draft
+    that breaks a rule never reaches GitHub.
+    """
+    url = item["html_url"]
+    owner, repo, _, number = url.split("/")[3:7]
+    base = f"/repos/{owner}/{repo}"
+    if not unchanged(lt, node, "approve", cfg):
+        print(f"{url} skip Linear changed", flush=True)
+        return
+    text = validate_draft({"reply": latest["body"].replace(DRAFT_MARKER.format(command), "")}, "\n\n".join(n["body"] for n in notes))
+    if text is None:
+        print(f"{url} skip invalid draft", flush=True)
+        notified.once(f"{node['id']}:publish:{latest['id']}", f"🤷🏻 {title}: approved draft is invalid, nothing posted")
+        return
+    marker = PUBLISHED_MARKER.format(latest["id"])
+    # A rerun after a failure part way finds the marker, so GitHub gets the comment once. The
+    # comments are read just before the post, so a host that posted earlier in this run is seen.
+    posted = next(
+        (
+            c
+            for c in gh.pages(f"{base}/issues/{number}/comments")
+            if (c.get("user") or {}).get("login") in COMPANION_ACCOUNTS and marker in (c.get("body") or "")
+        ),
+        None,
+    )
+    if posted is None:
+        posted = gh.request("POST", f"{base}/issues/{number}/comments", {"body": f"{text}\n\n{marker}"})[1]
+    linear(lt, COMMENT_CREATE, {"input": {"issueId": node["id"], "parentId": thread, "body": f"Posted: {posted['html_url']}"}})
+    if command == "ask":
+        move(lt, node, "approve", "waiting", cfg)
+        done = f"asked {item['user']['login']}"
+    else:
+        # GitHub accepts a state reason only for an issue. The Linear companion then cancels the Linear issue.
+        is_pr = bool(item.get("pull_request"))
+        gh.request("PATCH", f"{base}/issues/{number}", {"state": "closed"} if is_pr else {"state": "closed", "state_reason": "not_planned"})
+        done = "declined"
+    print(f"{url} {command} published", flush=True)
+    send(f"💬 {posted['html_url']} - {item['title']} ({node['identifier']}): {done}")
+
+
+def follow(gh, lt, url, found, stage, cfg, notified, asked):
+    """Draft, redraft or publish the reply for an item in `ask`, `decline` or `approve`."""
+    node = found["issue"]
+    since = command_since(lt, node["id"], cfg)
+    comments = linear(lt, COMMENTS_QUERY, {"id": node["id"]})["issue"]["comments"]["nodes"]
+    latest = thread = None
+    if stage in COMMANDS:
+        command = stage
+        notes = guidance(comments, since)
+    else:
+        found_drafts = drafts(comments, since)
+        if not found_drafts:
+            print(f"{url} skip no draft", flush=True)
+            return
+        latest = found_drafts[-1]
+        command = DRAFT_PATTERN.search(latest["body"]).group(1)
+        thread = (latest.get("parent") or latest)["id"]
+        notes = []
+        # Martin's 👍 wins over a later reply, because it is the explicit signal. Without it,
+        # only his reply in the thread after the latest draft asks for a new draft.
+        if not approved(found_drafts):
+            if not guidance(comments, parse_time(latest["createdAt"]), thread) or len(asked) == ASSESS_CAP:
+                print(f"{url} skip waiting for approval", flush=True)
+                return
+            notes = sorted(guidance(comments, since) + guidance(comments, since, thread), key=lambda n: parse_time(n["createdAt"]))
+    item, facts, _, _ = read_item(gh, url)
+    if item["state"] != "open":
+        print(f"{url} skip closed", flush=True)
+        return
+    title = f"{LINEAR_ISSUE}{node['identifier']} - {item['title']}"
+    if stage == "approve" and not notes:
+        current = guidance(comments, since) + guidance(comments, since, thread)
+        publish(gh, lt, node, item, title, latest, command, thread, current, cfg, notified)
+        return
+    if not notes:
+        if unchanged(lt, node, stage, cfg):
+            move(lt, node, stage, "decide", cfg)
+            print(f"{url} {stage} to decide, no guidance", flush=True)
+            send(f"✋🏻 {title}: {command} needs guidance, add a comment first")
+        return
+    previous = latest and latest["body"].replace(DRAFT_MARKER.format(command), "").strip()
+    draft(lt, url, node, title, facts, stage, command, notes, thread or notes[-1]["id"], previous, cfg, notified, asked)
+
+
 def run():
     gh = github(NAME)
     lt = token()
     cfg = setup(lt)
     notified = Notified(NAME)
-    stage_names = {cfg["stages"][name]: name for name in ("assess",) if name in cfg["stages"]}
+    stage_names = {cfg["stages"][name]: name for name in ("assess", *COMMANDS, "approve") if name in cfg["stages"]}
     picked = {}
     for url, found in linear_issues(lt).items():
         node = found["issue"]
@@ -348,19 +623,24 @@ def run():
         if stages and node["state"]["type"] not in ("completed", "canceled"):
             picked.setdefault(node["id"], (url, found, stages[0]))
 
+    # An approval goes first, so no model call delays it and another host cannot post it too.
     # An item that already failed goes last, so one item that always fails never blocks the queue.
     def order(entry):
         node = entry[1]["issue"]
         failed = any(k.startswith(f"{node['id']}:") for k in notified.keys)
-        return failed, int(node["identifier"].split("-")[-1])
+        return entry[2] != "approve", failed, int(node["identifier"].split("-")[-1])
 
     # Only an item that reached the model counts towards the cap, as in create_oldest().
     failed, asked = [], []
+    # An approval needs no model, so a full cap skips the other items instead of ending the run.
     for url, found, stage in sorted(picked.values(), key=order):
-        if len(asked) == ASSESS_CAP:
-            break
+        if len(asked) == ASSESS_CAP and stage != "approve":
+            continue
         try:
-            assess(gh, lt, url, found, stage, cfg, notified, asked)
+            if stage == "assess":
+                assess(gh, lt, url, found, stage, cfg, notified, asked)
+            else:
+                follow(gh, lt, url, found, stage, cfg, notified, asked)
         except Exception as error:  # noqa: BLE001 - one item never stops the run.
             print(f"{url} error {type(error).__name__}: {error}", flush=True)
             failed.append(url)

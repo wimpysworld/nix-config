@@ -37,6 +37,9 @@ STAGE_STATUS = {
     "waiting": "In Progress",
     "implement": "In Progress",
     "merge": "In Review",
+    "ask": "In Progress",
+    "decline": "In Progress",
+    "approve": "Todo",
 }
 
 SETUP_QUERY = """

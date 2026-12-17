@@ -3,6 +3,9 @@
 # text stays data, and only decide or waiting can follow. Also guards the description against data loss,
 # the gate that lets the companion approve CI runs that GitHub holds on a community pull request,
 # and the blockers that send a pull request to the author, which the tombstone companion closes on.
+# For `ask` and `decline`, guards what reaches GitHub under the sith account: only Martin's comments
+# are guidance, an invalid draft writes nothing, even when approved, only Martin's 👍 on the latest
+# unedited draft from a host approves, and the published marker stops a second post.
 import json
 import sys
 import unittest
@@ -13,17 +16,70 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from contribution_companion import (
+    COMMENT_CREATE,
+    COMMENTS_QUERY,
+    COMPANION_USERS,
+    HISTORY_QUERY,
+    ISSUE_QUERY,
     ISSUE_UPDATE,
+    MARTIN,
+    approved,
     assess,
     blockers,
     describe,
+    drafts,
+    follow,
     gate,
+    guidance,
     request,
     validate,
 )
 
 URL = "https://github.com/wimpysworld/example/pull/7"
+ISSUE_URL = "https://github.com/wimpysworld/example/issues/8"
 HEAD = "a" * 40
+CFG = {
+    "stages": {name: f"label-{name}" for name in ("assess", "decide", "waiting", "ask", "decline", "approve")},
+    "states": {"Backlog": "backlog", "Todo": "todo", "In Progress": "in-progress"},
+}
+FOUND = {"issue": {"id": "lin-id", "identifier": "WW-1"}, "metadata": {}}
+HOST = COMPANION_USERS[0]
+ITEM = {"html_url": ISSUE_URL, "state": "open", "user": {"login": "contributor"}, "title": "Bug", "updated_at": "2026-01-01T00:00:00Z"}
+
+
+def comment(cid, day, user=MARTIN, parent=None, body="Ask for a reproducer.", reactions=()):
+    return {
+        "id": cid,
+        "body": body,
+        "createdAt": f"2026-12-{day:02d}T00:00:00Z",
+        "parent": parent and {"id": parent},
+        "user": {"id": user},
+        "reactions": list(reactions),
+    }
+
+
+def thumbs(user=MARTIN, emoji="+1"):
+    return {"emoji": emoji, "user": {"id": user}}
+
+
+def fake_linear(comments, stage):
+    """Return a linear() stand-in that serves an empty history, `comments`, and an issue in `stage`."""
+
+    def call(token, query, variables):
+        if query == HISTORY_QUERY:
+            return {"issue": {"history": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
+        if query == COMMENTS_QUERY:
+            return {"issue": {"comments": {"nodes": comments}}}
+        if query == ISSUE_QUERY:
+            return {"issue": {"description": "", "state": {"type": "started"}, "labels": {"nodes": [{"id": CFG["stages"][stage]}]}}}
+        return {}
+
+    return mock.Mock(side_effect=call)
+
+
+def fake_github(comments=()):
+    posted = {"html_url": f"{ISSUE_URL}#issuecomment-2"}
+    return mock.Mock(get=mock.Mock(return_value=ITEM), pages=mock.Mock(return_value=list(comments)), request=mock.Mock(return_value=(201, posted)))
 
 
 def result(**changes):
@@ -164,6 +220,97 @@ class AssessmentTest(unittest.TestCase):
         failed = [{**passed, "conclusion": "failure"}]
         self.assertEqual(blockers(pr, failed, [], {9: "failure"}), [])
         self.assertEqual(blockers(pr, failed, [], {9: None}), [])
+
+
+class CommandTest(unittest.TestCase):
+    def test_guidance_is_martins_top_level_comments_after_the_window(self):
+        comments = [
+            comment("later", 5),
+            comment("other", 3, user="someone-else"),
+            comment("reply", 3, parent="later"),
+            comment("before", 1),
+            comment("first", 4),
+        ]
+        since = datetime(2026, 12, 2, tzinfo=UTC)
+        self.assertEqual([c["id"] for c in guidance(comments, since)], ["first", "later"])
+        self.assertEqual([c["id"] for c in guidance(comments, None)], ["before", "first", "later"])
+
+    def test_invalid_draft_posts_nothing(self):
+        # The guidance holds a Markdown link, so only the link check can stop a protocol-relative link to another host.
+        comments = [comment("note", 3, body="Ask @maintainer whether [the fix](https://example.com/a) works.")]
+        invalid = [
+            None,
+            {"reply": "Fine.", "extra": "Fine."},
+            {"reply": "   "},
+            {"reply": "x" * 1001},
+            {"reply": "Please read https://evil.example/b first."},
+            {"reply": "Please ask @someone first."},
+            {"reply": "Please read [docs](//evil.example/x)."},
+            {"reply": "Please read [docs][1].\n\n[1]: //evil.example"},
+            {"reply": 'Please read <a href="//evil.example">docs</a>.'},
+            {"reply": "Please read HTTPS://evil.example first."},
+            {"reply": "Please write to mailto:x@evil.example first."},
+            {"reply": "Thanks.@victim"},
+            {"reply": "See owner/other#1 first."},
+        ]
+        for answer in invalid:
+            with self.subTest(answer=answer), mock.patch("contribution_companion.infer", return_value=answer):
+                gh, linear = fake_github(), fake_linear(comments, "ask")
+                with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.send"):
+                    follow(gh, "token", ISSUE_URL, FOUND, "ask", CFG, mock.Mock(), [])
+                queries = [c.args[1] for c in linear.call_args_list]
+                self.assertNotIn(COMMENT_CREATE, queries)
+                self.assertNotIn(ISSUE_UPDATE, queries)
+                self.assertNotIn("POST", [c.args[0] for c in gh.request.call_args_list])
+        # A link and a mention that the guidance holds are valid, so the cases above fail for their own reason.
+        valid = {"reply": "Does https://example.com/a fix it, @maintainer?"}
+        with mock.patch("contribution_companion.infer", return_value=valid):
+            gh, linear = fake_github(), fake_linear(comments, "ask")
+            with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.send"):
+                follow(gh, "token", ISSUE_URL, FOUND, "ask", CFG, mock.Mock(), [])
+        self.assertIn(COMMENT_CREATE, [c.args[1] for c in linear.call_args_list])
+        self.assertNotIn("POST", [c.args[0] for c in gh.request.call_args_list])
+        # An approved draft is checked again before the post, so a bad one never reaches GitHub.
+        bad = comment("draft", 4, user=HOST, parent="note", body="Read https://evil.example/b\n\n<!-- companion-draft:ask -->", reactions=[thumbs()])
+        gh, linear = fake_github(), fake_linear([*comments, bad], "approve")
+        with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.send"):
+            follow(gh, "token", ISSUE_URL, FOUND, "approve", CFG, mock.Mock(), [])
+        self.assertEqual(gh.request.call_args_list, [])
+        self.assertNotIn(ISSUE_UPDATE, [c.args[1] for c in linear.call_args_list])
+
+    def test_only_martins_thumbs_up_on_the_latest_draft_approves(self):
+        body = "Could you add a reproducer?\n\n<!-- companion-draft:ask -->"
+        # Martin's 👍 on the older draft never counts, so each case shows only the latest draft's reactions.
+        older = comment("old", 3, user=HOST, parent="note", body=body, reactions=[thumbs()])
+        latest = comment("new", 4, user=HOST, parent="note", body=body)
+        cases = {
+            "Martin": ([thumbs()], "new"),
+            "Martin with a skin tone": ([thumbs(emoji="+1_tone2")], "new"),
+            "older draft only": ([], None),
+            "another user": ([thumbs(user="someone-else")], None),
+            "another emoji": ([thumbs(emoji="heart")], None),
+        }
+        for name, (reactions, expected) in cases.items():
+            with self.subTest(name=name):
+                result = approved([older, {**latest, "reactions": reactions}])
+                self.assertEqual(result and result["id"], expected)
+        # A marked comment from another Linear user or app, or an edited draft, is not a draft, so
+        # Martin's 👍 on it approves nothing and the real latest draft still counts.
+        real = {**latest, "reactions": [thumbs()]}
+        cubic = comment("cubic", 5, user="cubic-app", parent="note", body=body.replace("ask", "decline"), reactions=[thumbs()])
+        edited = {**comment("edited", 5, user=HOST, parent="note", body=body, reactions=[thumbs()]), "editedAt": "2026-12-06T00:00:00Z"}
+        self.assertEqual(approved(drafts([older, real, cubic, edited], None))["id"], "new")
+
+    def test_published_marker_stops_a_second_post(self):
+        draft = comment("draft-id", 4, user=HOST, parent="note", body="Could you add a reproducer?\n\n<!-- companion-draft:ask -->", reactions=[thumbs()])
+        comments = [comment("note", 3), draft]
+        existing = {"user": {"login": "sith-zannah"}, "body": "Could you add a reproducer?\n\n<!-- companion-published:draft-id -->", "html_url": f"{ISSUE_URL}#issuecomment-1"}
+        gh, linear = fake_github([existing]), fake_linear(comments, "approve")
+        with mock.patch("contribution_companion.linear", linear), mock.patch("contribution_companion.send"):
+            follow(gh, "token", ISSUE_URL, FOUND, "approve", CFG, mock.Mock(), [])
+        self.assertNotIn("POST", [c.args[0] for c in gh.request.call_args_list])
+        updates = [c.args[2]["input"] for c in linear.call_args_list if c.args[1] == ISSUE_UPDATE]
+        self.assertEqual([u["addedLabelIds"] for u in updates], [[CFG["stages"]["waiting"]]])
 
 
 if __name__ == "__main__":
