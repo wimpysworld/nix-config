@@ -31,6 +31,7 @@ from contribution_companion import (
     follow,
     gate,
     guidance,
+    order,
     request,
     validate,
 )
@@ -223,6 +224,14 @@ class AssessmentTest(unittest.TestCase):
 
 
 class CommandTest(unittest.TestCase):
+    def test_command_runs_before_an_older_assessment(self):
+        def entry(number, stage):
+            return ("url", {"issue": {"id": f"id-{number}", "identifier": f"WW-{number}"}}, stage)
+
+        picked = [entry(1, "assess"), entry(9, "decline"), entry(5, "approve"), entry(3, "assess"), entry(7, "ask")]
+        ordered = sorted(picked, key=lambda e: order(e, ["id-3:draft:x"]))
+        self.assertEqual([e[1]["issue"]["identifier"] for e in ordered], ["WW-5", "WW-7", "WW-9", "WW-1", "WW-3"])
+
     def test_guidance_is_martins_top_level_comments_after_the_window(self):
         comments = [
             comment("later", 5),

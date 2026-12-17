@@ -616,6 +616,18 @@ def follow(gh, lt, url, found, stage, cfg, notified, asked):
     draft(lt, url, node, title, facts, stage, command, notes, thread or notes[-1]["id"], previous, cfg, notified, asked)
 
 
+def order(entry, failures):
+    """Return the sort key for one picked (url, found, stage) entry.
+
+    An approval goes first, so no model call delays it and another host cannot post it too.
+    A command goes before an assessment, because Martin waits for its draft. An item that
+    already failed goes last in its group, so one item that always fails never blocks the queue.
+    """
+    node = entry[1]["issue"]
+    failed = any(k.startswith(f"{node['id']}:") for k in failures)
+    return entry[2] != "approve", entry[2] == "assess", failed, int(node["identifier"].split("-")[-1])
+
+
 def run():
     gh = github(NAME)
     lt = token()
@@ -629,17 +641,10 @@ def run():
         if stages and node["state"]["type"] not in ("completed", "canceled"):
             picked.setdefault(node["id"], (url, found, stages[0]))
 
-    # An approval goes first, so no model call delays it and another host cannot post it too.
-    # An item that already failed goes last, so one item that always fails never blocks the queue.
-    def order(entry):
-        node = entry[1]["issue"]
-        failed = any(k.startswith(f"{node['id']}:") for k in notified.keys)
-        return entry[2] != "approve", failed, int(node["identifier"].split("-")[-1])
-
     # Only an item that reached the model counts towards the cap, as in create_oldest().
     failed, asked = [], []
     # An approval needs no model, so a full cap skips the other items instead of ending the run.
-    for url, found, stage in sorted(picked.values(), key=order):
+    for url, found, stage in sorted(picked.values(), key=lambda entry: order(entry, notified.keys)):
         if len(asked) == ASSESS_CAP and stage != "approve":
             continue
         try:
