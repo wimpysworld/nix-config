@@ -32,6 +32,8 @@ Review several pull requests at once, each in its own Herdr workspace with one `
    herdr agent read rev-<n> --source recent-unwrapped --lines 400 > <run>/codex-reviewer-findings.md
    ```
 
+   Save the output as findings only when the wait returns `idle` or `done`. On a timeout or `blocked`, inspect with `herdr agent get rev-<n>` and `herdr agent read`, ask the user before you answer a dialog, and treat that review as incomplete.
+
 8. Check integrity. The worktree HEAD and status must match the records from step 2. Background fetches and sync jobs move refs in the source repository, so count a ref change only when its reflog entry is later than the prompt time.
 9. Reproduce and pressure-test every finding as `review-code` requires, then write `code-review-<lens>.md` in each run directory.
 10. When step 8 found a difference for a pull request, keep its worktree and workspace for inspection, and report the difference. Tear down each other workspace. This command removes the worktree and closes the workspace, and the run directory stays:
