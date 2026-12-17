@@ -14,7 +14,7 @@ stdenv.mkDerivation rec {
 
   src = fetchurl {
     url = "https://github.com/defold/defold/releases/download/${version}/bob.jar";
-    hash = "sha256-NTftLCUW0r7n4vQoegFjd1u4X2AKygQY4Gnb82zcm1M=";
+    hash = "sha256-NgJUztSFzR7TXFYUOs78OVTuN1N0XhEGmWQ8n8nN98k=";
   };
 
   nativeBuildInputs = [ makeWrapper ];
