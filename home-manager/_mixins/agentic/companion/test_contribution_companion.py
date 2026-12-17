@@ -27,6 +27,7 @@ from contribution_companion import (
     ISSUE_QUERY,
     ISSUE_UPDATE,
     MARTIN,
+    SMALL_FIX_LINES,
     act,
     approved,
     assess,
@@ -149,16 +150,16 @@ def fake_pr_github():
 
 
 def judge(answer):
-    """Run verdict() on a pull request in `decide` with `answer` from Codex, and return the GitHub, Linear and notified stand-ins."""
-    gh, linear, notified = fake_pr_github(), fake_linear([], "decide"), mock.Mock()
+    """Run verdict() on a pull request in `decide` with `answer` from Codex, and return the GitHub, Linear, notified and send stand-ins."""
+    gh, linear, notified, send = fake_pr_github(), fake_linear([], "decide"), mock.Mock(), mock.Mock()
     with (
         mock.patch("contribution_companion.codex", return_value=answer),
         mock.patch("contribution_companion.pr_checkout"),
         mock.patch("contribution_companion.linear", linear),
-        mock.patch("contribution_companion.send"),
+        mock.patch("contribution_companion.send", send),
     ):
         verdict(gh, "token", URL, PR_FOUND, CFG, notified, [], {})
-    return gh, linear, notified
+    return gh, linear, notified, send
 
 
 class AssessmentTest(unittest.TestCase):
@@ -444,14 +445,14 @@ class VerdictTest(unittest.TestCase):
         ]
         for answer in invalid:
             with self.subTest(answer=answer):
-                gh, linear, notified = judge(answer)
+                gh, linear, notified, _ = judge(answer)
                 queries = [c.args[1] for c in linear.call_args_list]
                 self.assertNotIn(ISSUE_UPDATE, queries)
                 self.assertNotIn(ATTACHMENT_CREATE, queries)
                 self.assertEqual(gh.request.call_args_list, [])
                 self.assertTrue(notified.once.call_args.args[1].startswith("🤷🏻"))
         # A valid verdict reaches Linear, so the cases above fail for their own reason.
-        _, linear, _ = judge(ruling())
+        _, linear, _, _ = judge(ruling())
         self.assertIn(ATTACHMENT_CREATE, [c.args[1] for c in linear.call_args_list])
 
     def test_only_code_facts_allow_merge(self):
@@ -463,15 +464,18 @@ class VerdictTest(unittest.TestCase):
         for kind in ("feature", "other"):
             with self.subTest(kind=kind):
                 self.assertEqual(act(ruling(**{"class": kind}), facts), "decide")
+        self.assertEqual(act(ruling(**{"class": "fix"}), {**facts, "lines": SMALL_FIX_LINES + 1}), "decide")
+        self.assertEqual(act(ruling(**{"class": "manifest", "provenance": "official"}), facts), "decide")
 
     def test_shadow_period_changes_no_stage(self):
         for answer in (ruling(), DECLINE):
             with self.subTest(outcome=answer["outcome"]):
-                gh, linear, _ = judge(answer)
+                gh, linear, _, send = judge(answer)
                 updates = [c.args[2]["input"] for c in linear.call_args_list if c.args[1] == ISSUE_UPDATE]
                 self.assertEqual([set(u) for u in updates], [{"description"}])
                 self.assertIn(f"+++ Verdict: {answer['outcome']}", updates[0]["description"])
                 self.assertEqual(gh.request.call_args_list, [])
+                send.assert_not_called()
 
     def test_decline_reply_links_only_into_the_repository(self):
         outside = (

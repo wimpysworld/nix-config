@@ -541,7 +541,7 @@ def act(verdict, facts):
     return "decide"
 
 
-def describe_verdict(old, verdict, action, head):
+def describe_verdict(old, verdict, action, head, code):
     """Return `old` without any earlier verdict block, with the new verdict block at the end.
 
     Linear may return the `+++` fence as `>>>`, so either form ends the earlier block.
@@ -558,6 +558,8 @@ def describe_verdict(old, verdict, action, head):
         f"Action: {action}" + ("" if ACTIONS else ", not taken in the shadow period"),
         f"Class: {verdict['class']}, broken rules: {rules}, harmful: {verdict['harmful']}, "
         f"does what it claims: {verdict['does_what_it_claims']}, provenance: {verdict['provenance']}",
+        f"Facts: {code['lines']} changed lines, sensitive: {', '.join(code['sensitive']) or 'none'}, "
+        f"manifest only: {code['manifest_only']}, linked issue: {code['linked']}, rules present: {code['rules_present']}",
         f"Reason: {verdict['reason']}",
     ]
     if verdict["outcome"] == "merge-with-polish":
@@ -914,7 +916,7 @@ def verdict(gh, lt, url, found, cfg, notified, judged, tracked):
         "sensitive": sensitive(facts["files"]),
         "manifest_only": bool(facts["files"]) and all(any(fnmatch.fnmatchcase(f, p) for p in policy.get("manifest", ())) for f in facts["files"]),
         "linked": linked_state([n["url"] for n in closes["closingIssuesReferences"]["nodes"]], tracked, cfg["stages"]),
-        "rules_present": RULES_HEADING in contributing,
+        "rules_present": any(line.strip() == RULES_HEADING for line in contributing.splitlines()),
     }
     rules_url = f"https://github.com/{repository}/blob/{ref}/CONTRIBUTING.md"
     prompt = verdict_request(facts, code, policy.get("rules"), contributing, rules_url, ref, head)
@@ -940,7 +942,7 @@ def verdict(gh, lt, url, found, cfg, notified, judged, tracked):
         print(f"{url} skip Linear changed during verdict", flush=True)
         return
     action = act(result, code)
-    data = {"description": describe_verdict(issue["description"], result, action, head)}
+    data = {"description": describe_verdict(issue["description"], result, action, head, code)}
     if ACTIONS and action == "merge":
         data |= {"removedLabelIds": [cfg["stages"]["decide"]], "addedLabelIds": [cfg["stages"]["merge"]], "stateId": cfg["states"][STAGE_STATUS["merge"]]}
     if ACTIONS and action == "decline":

@@ -126,7 +126,7 @@ On a host with `COMPANION_CODEX`, each run also picks an open pull request in `d
 Before the call, code gathers the facts that the gate uses:
 
 - The changed files, and the changed lines (additions plus deletions).
-- The sensitive files: every changed file under `.github/`, `nix/`, `packaging/`, `Formula/` or `just/`, or named `LICENSE*`, `LICENCE*`, `COPYING*`, `*.lock`, `*-lock.json`, `*-lock.yaml`, `go.sum`, `flake.nix`, `package.nix`, `nfpm.yaml`, `justfile` or `.goreleaser.*`.
+- The sensitive files: every changed file under `.github/`, `nix/`, `packaging/`, `Formula/` or `just/`, or named `LICENSE*`, `LICENCE*`, `COPYING*`, `*.lock`, `*-lock.json`, `*-lock.yaml`, `go.sum`, `flake.nix`, `package.nix`, `nfpm.yaml`, `justfile`, `.justfile` or `.goreleaser.*`. Names match case-insensitively.
 - Whether every changed file is in the repository's manifest.
 - The issues that the pull request closes: `accepted` when one has a Linear issue in `implement`, `unstaged` when one has no Linear issue or no stage, `unaccepted` otherwise, and `none` when it closes no issue.
 - The base branch `CONTRIBUTING.md`, and whether it holds `## Issue and pull request rules`.
