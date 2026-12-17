@@ -18,9 +18,10 @@ Review several pull requests at once, each in its own Herdr workspace with one `
    herdr agent rename <pane-id> rev-<n>
    ```
 
-6. Send the prompt:
+6. Wait until the reviewer is idle, then send the prompt. When the wait reports `blocked`, inspect the pane and ask the user before you answer the dialog.
 
    ```bash
+   herdr agent wait rev-<n> --timeout 60000
    herdr agent prompt rev-<n> "Read <run>/review-prompt.md and follow it exactly."
    ```
 
