@@ -1,6 +1,6 @@
 # Companions
 
-The companions are six small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Four act in GitHub through the sith account. The Linear and contribution companions act in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and send one line for each transition that they make, from the host that makes it. The contribution companion is the only companion that calls the local model, through `infer()` in `common.py`.
+The companions are six small Python programs that run for `martin` on Skrye and Zannah as systemd user services, and on Traya, a Mac, as launchd agents. They read GitHub through the host's sith account, and report each action as one Telegram line. Four act in GitHub through the sith account. The Linear and contribution companions act in Linear as the host's own Linear app, through the Moltis OAuth app credentials, and send one line for each transition that they make, from the host that makes it. The contribution companion is the only companion that calls the local model, through `infer()` in `common.py`. It also posts the replies that you approve in Linear on GitHub, through the sith account.
 
 | Companion | What it does | When it runs |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ The companions are six small Python programs that run for `martin` on Skrye and 
 | `merge-companion` | Merges approved pull requests once CI allows it | Every 30 minutes |
 | `release-companion` | Releases merged security fixes in the Haberdasher sources | Every hour |
 | `linear-companion` | Tracks community issues and pull requests in the Community Contributions Linear project | Every 30 minutes |
-| `contribution-companion` | Assesses items in `assess` with the local model, and moves them to `decide` or `waiting` | Every 30 minutes |
+| `contribution-companion` | Assesses items in `assess` with the local model, and moves them to `decide` or `waiting`. Drafts your `ask` and `decline` replies, and posts each one that you approve | Every 30 minutes |
 | `tombstone-companion` | Warns, then closes, community items whose authors went quiet | Weekly at 13:37: Skrye on Monday, Traya on Wednesday, Zannah on Friday |
 
 The hosts merge 10 minutes apart, so one acts while the others wait for CI. Each host reviews five minutes before it merges, so it merges what it has just approved. A release is rare and waits six hours after a fix, so each host checks for one hourly, five minutes after one of its merge runs. A release run starts somewhere every 20 minutes. The Linear companion runs at minutes that no other companion uses, and a Linear run starts somewhere every 10 minutes. The contribution companion runs five minutes after each Linear run, so a new item is usually assessed within 15 minutes of its creation in Linear.
@@ -49,7 +49,7 @@ The recipe gets no token and an empty Git configuration, so it cannot push. It r
 
 ## Stages
 
-Every open Community Contributions issue carries one label from the `Stage` group, and each stage names whose turn it is. You act only on items in `decide`, by setting a command.
+Every open Community Contributions issue carries one label from the `Stage` group, and each stage names whose turn it is. You act on items in `decide`, by setting a command, and on items in `approve`, by approving or correcting a draft.
 
 | Stage | Status | Whose turn | What happens next |
 | --- | --- | --- | --- |
@@ -58,6 +58,9 @@ Every open Community Contributions issue carries one label from the `Stage` grou
 | `waiting` | In Progress | The author | A reply or new commits move the item to `assess`, or the tombstone companion closes it |
 | `merge` | In Review | Merge companion, pull requests only | It merges at the assessed head. New commits move the item to `assess` |
 | `implement` | In Progress | Nobody yet, issues only | It stays parked until a companion can implement it |
+| `ask` | In Progress | Contribution companion | It drafts the question from your comments and moves the item to `approve` |
+| `decline` | In Progress | Contribution companion | It drafts the reason from your comments and moves the item to `approve` |
+| `approve` | Todo | You | You approve the draft with 👍, or reply to it for a new draft |
 
 A command on the wrong item type, `merge` on an issue or `implement` on a pull request, returns the item to `decide` with one ✋🏻 line.
 
@@ -101,7 +104,17 @@ The companion writes only when nothing changed under it:
 - After the model answers, the companion reads the GitHub item again, and skips the write when its `updated_at` or head changed.
 - It also reads the Linear issue again, and skips the write when the stage changed or the issue closed. It builds the description from this fresh copy.
 
-A missing or malformed model answer writes nothing to Linear, and sends one 🤷🏻 line per item, update, and head. Invalid means a missing or extra key, `next` outside `martin` and `author`, an empty line or a line over 300 characters, a line in the detail that starts with `+++` or `>>>`, a detail over 4,000 characters, or a pull request recommendation without `review pending`. The companion never sets `merge` or `implement`, never reviews code, and posts no comments.
+A missing or malformed model answer writes nothing to Linear, and sends one 🤷🏻 line per item, update, and head. Invalid means a missing or extra key, `next` outside `martin` and `author`, an empty line or a line over 300 characters, a line in the detail that starts with `+++` or `>>>`, a detail over 4,000 characters, or a pull request recommendation without `review pending`. The companion never sets `merge` or `implement`, never reviews code, and posts only the replies that you approve.
+
+### Ask and decline
+
+Set `ask` to ask the author something, or `decline` to close the item with a reason. Before you set the command, add a top-level Linear comment that says what to write. Every top-level comment of yours since the item entered its previous stage is guidance, oldest first. The time comes from the Linear issue history. A command with no guidance returns the item to `decide` with one ✋🏻 line, and nothing is drafted.
+
+With guidance, the model drafts a reply of one to three sentences from your guidance, the GitHub item and its comments. The companion posts the draft as a Linear reply in the thread of your newest guidance comment, with a hidden marker that names the command. The item moves to `approve`, and one ✍🏻 line goes out. Nothing goes to GitHub. The reply is prose only. A draft is invalid when it is empty, is over 1,000 characters, or holds an HTML comment. It is also invalid when it holds a link, an `@` mention, an issue reference such as `#12` or `owner/repo#12`, or any of `<`, `](`, `]:`, `//` and `mailto:` that your guidance does not hold. An invalid draft or a model failure writes nothing and sends one 🤷🏻 line per guidance comment. A draft uses a slot, as an assessment does. An approval uses none, so it runs when the slots are full. Approvals run first in each run, so no model call delays them.
+
+In `approve`, react with 👍, in any skin tone, to the latest draft to approve it. A 👍 on an older draft, or from anyone else, does nothing. Only a comment from the Linear app of Skrye, Traya or Zannah is a draft. A comment that was edited after it was posted is not a draft, so an edit never changes approved text. To change the draft, reply in its thread instead, and the companion drafts again in the same thread while the item stays in `approve`. A 👍 on the latest draft wins over a later reply.
+
+On approval, the companion checks the draft text again against your current guidance. An invalid draft posts nothing, stays in `approve`, and sends one 🤷🏻 line. Otherwise the companion posts the draft text on GitHub through the sith account, with a hidden marker that holds the Linear draft ID. It reads the GitHub comments just before the post. When a sith comment with that marker already exists, it posts nothing, so a rerun never posts twice. It then replies in the draft thread with the GitHub link and sends one 💬 line. `ask` moves the item to `waiting`. `decline` closes the issue as not planned, or the pull request unmerged, and the Linear companion then cancels the Linear issue with a 🚩 line. Before each write, the companion reads the Linear issue again and skips it when the stage changed or the issue closed. Set `decide` to abandon a command. The companion ignores items in `decide`, and a later command ignores the old drafts.
 
 ## Tombstone companion
 
@@ -146,7 +159,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 🏁 | Pull request merged, or release tag pushed |
 | 🤲🏻 | Security release issue or version bump pull request opened |
 | 🤞🏻 | Action taken to move a pull request on, named at the end of the line: `rebase requested`, `recreate requested`, `branch updated`, `held runs approved`, or `CI approved` on a community pull request. A rerun of failed jobs links the workflow run instead of the pull request, as `<run url> - <workflow> rerun for <title>`, one line per run |
-| ✋🏻 | Item held for you, including a merge that a repository rule refuses, or a command on the wrong item type |
+| ✋🏻 | Item held for you, including a merge that a repository rule refuses, a command on the wrong item type, or `ask` or `decline` with no guidance |
 | 👋🏻 | Mention by an account outside `AUTHORS`, ignored, with `👀 added` when the reaction succeeded |
 | 🫶🏻 | Repository invitation accepted |
 | 🖕🏻 | Repository invitation declined |
@@ -160,7 +173,9 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 🏷️ | Repository label created in Linear for a repository that had none |
 | 💭 | Linear issue assessed and moved to `decide`, Martin acts next |
 | ⏳ | Linear issue assessed and moved to `waiting`, the author acts next |
-| 🤷🏻 | The model gave no valid assessment, Linear unchanged |
+| 🤷🏻 | The model gave no valid assessment or draft, Linear unchanged |
+| ✍🏻 | Draft reply for `ask` or `decline` waiting for your approval in Linear |
+| 💬 | Approved reply posted on GitHub, linked to the comment, ending `asked <author>` or `declined` |
 | ⏰ | Final notice posted on a community pull request, naming what its author must do |
 | 🪦 | Community item closed because its author went quiet, with the reason |
 | 👇🏻 | Companion run failing |
