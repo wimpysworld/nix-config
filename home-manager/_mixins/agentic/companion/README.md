@@ -56,7 +56,7 @@ Every open Community Contributions issue carries one label from the `Stage` grou
 | `assess` | Backlog | Contribution companion | It moves the item to `decide` or `waiting`. Set it yourself to ask for a re-assessment |
 | `decide` | Todo | You | You set a command, or cancel the Linear issue |
 | `waiting` | In Progress | The author | A reply or new commits move the item to `assess`, or the tombstone companion closes it |
-| `merge` | In Review | Merge companion, pull requests only | It merges at the assessed head. New commits move the item to `assess` |
+| `merge` | In Review | Merge companion, pull requests only | It merges at the assessed head. New commits or a change request move the item to `assess` |
 | `implement` | In Progress | Nobody yet, issues only | It stays parked until a companion can implement it |
 | `ask` | In Progress | Contribution companion | It drafts the question from your comments and moves the item to `approve` |
 | `decline` | In Progress | Contribution companion | It drafts the reason from your comments and moves the item to `approve` |
@@ -73,6 +73,7 @@ Each run compares every open issue and pull request of the owners in `OWNERS` wi
 - A new open item gets a Linear issue in Backlog with a GitHub link attachment, its repository label from the `Repository` group, and `assess` from the `Stage` group. A draft pull request gets no Linear issue until it is ready for review. An issue that already tracks a draft stays as it is.
 - An item in `waiting` moves to `assess` when its author comments after `waiting` was set. The time comes from the Linear issue history.
 - A pull request in `waiting`, `decide`, or `merge` moves to `assess` when its head commit changes. A pull request in `assess` keeps its stage.
+- A pull request in `decide` or `merge` moves to `assess` when Martin or a sith agent requests changes and has not since approved or dismissed them. The assessment then moves it to `waiting`, because the change request is a blocker.
 - An open item whose Linear issue is Done or Canceled returns to Backlog with `assess` only when GitHub shows a reopening later than the Linear closure. When you close a Linear issue while its item stays open, the issue stays closed.
 - An item in `merge` that is an issue, or in `implement` that is a pull request, returns to `decide`.
 - When the item closes, a merged pull request or a completed issue sets Done, and any other closure sets Canceled. Both remove the stage label.
@@ -164,7 +165,7 @@ GitHub holds the state: the open security release issue, the bump pull requests,
 | 🫶🏻 | Repository invitation accepted |
 | 🖕🏻 | Repository invitation declined |
 | ✨ | Community item tracked in Linear, in `assess` |
-| 🧑🏻‍⚖️ | Linear issue moved to `assess`, because the author replied or pushed new commits |
+| 🧑🏻‍⚖️ | Linear issue moved to `assess`, because the author replied or pushed new commits, or a reviewer requested changes |
 | 🪵 | Linear issue reopened in Backlog with `assess` |
 | 🏁 | Linear issue closed as Done, because the item merged or completed |
 | 🚩 | Linear issue closed as Canceled, because the item closed without a merge or completion |
