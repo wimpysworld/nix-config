@@ -6,6 +6,9 @@
 # For `ask` and `decline`, guards what reaches GitHub under the sith account: only Martin's comments
 # are guidance, an invalid draft writes nothing, even when approved, only Martin's yes emoji on the latest
 # unedited draft from a host approves, and the published marker stops a second post.
+# For the Codex verdict, guards that an invalid verdict writes nothing, that only code facts allow `merge`,
+# that the shadow period changes no stage and writes nothing to GitHub, and that a decline links only into the repository.
+import base64
 import json
 import sys
 import unittest
@@ -16,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from contribution_companion import (
+    ATTACHMENT_CREATE,
     COMMENT_CREATE,
     COMMENTS_QUERY,
     COMPANION_USERS,
@@ -23,6 +27,8 @@ from contribution_companion import (
     ISSUE_QUERY,
     ISSUE_UPDATE,
     MARTIN,
+    SMALL_FIX_LINES,
+    act,
     approved,
     assess,
     blockers,
@@ -33,15 +39,18 @@ from contribution_companion import (
     guidance,
     order,
     request,
+    sensitive,
     validate,
+    validate_verdict,
+    verdict,
 )
 
 URL = "https://github.com/wimpysworld/example/pull/7"
 ISSUE_URL = "https://github.com/wimpysworld/example/issues/8"
 HEAD = "a" * 40
 CFG = {
-    "stages": {name: f"label-{name}" for name in ("assess", "decide", "waiting", "ask", "decline", "approve")},
-    "states": {"Backlog": "backlog", "Todo": "todo", "In Progress": "in-progress"},
+    "stages": {name: f"label-{name}" for name in ("assess", "decide", "waiting", "merge", "ask", "decline", "approve")},
+    "states": {"Backlog": "backlog", "Todo": "todo", "In Progress": "in-progress", "In Review": "in-review"},
 }
 FOUND = {"issue": {"id": "lin-id", "identifier": "WW-1"}, "metadata": {}}
 HOST = COMPANION_USERS[0]
@@ -73,7 +82,9 @@ def fake_linear(comments, stage, command="ask", history=None):
         if query == COMMENTS_QUERY:
             return {"issue": {"comments": {"nodes": comments}}}
         if query == ISSUE_QUERY:
-            return {"issue": {"description": "", "state": {"type": "started"}, "labels": {"nodes": [{"id": CFG["stages"][stage]}]}}}
+            labels = {"nodes": [{"id": CFG["stages"][stage]}]}
+            attachments = {"nodes": [{"url": URL, "metadata": {"head": HEAD}}]}
+            return {"issue": {"description": "", "state": {"type": "started"}, "labels": labels, "attachments": attachments}}
         return {}
 
     return mock.Mock(side_effect=call)
@@ -92,6 +103,63 @@ def result(**changes):
         "detail": "The change is small and complete.",
     }
     return {**base, **changes}
+
+
+RULES_URL = "https://github.com/wimpysworld/example/blob/main/CONTRIBUTING.md"
+PR_FOUND = {"issue": {"id": "lin-id", "identifier": "WW-1"}, "metadata": {"head": HEAD}}
+
+
+def ruling(**changes):
+    base = {
+        "class": "docs",
+        "broken_rules": [],
+        "harmful": False,
+        "does_what_it_claims": True,
+        "provenance": "not-applicable",
+        "outcome": "merge",
+        "reason": "The change fixes a typo.",
+        "polish": "",
+        "reply": "",
+    }
+    return {**base, **changes}
+
+
+DECLINE = ruling(outcome="decline", broken_rules=[2], reason="No linked issue.", reply=f"Please open an issue first, as {RULES_URL} asks.")
+
+
+def fake_pr_github():
+    """Return a GitHub stand-in for an open pull request at HEAD with finished CI and the rules in its base CONTRIBUTING.md."""
+    pr = {"number": 7, "draft": False, "head": {"sha": HEAD, "repo": {"id": 1}}, "base": {"ref": "main"}, "additions": 1, "deletions": 0}
+    item = {**ITEM, "html_url": URL, "pull_request": {"url": URL}}
+    rules = base64.b64encode(b"## Issue and pull request rules\n").decode()
+
+    def get(path):
+        return pr if "/pulls/" in path else {"content": rules} if "/contents/" in path else item
+
+    def pages(path, key=None):
+        return [{"filename": "README.md"}] if path.endswith("/files") else []
+
+    closes = {"repository": {"pullRequest": {"closingIssuesReferences": {"nodes": []}}}}
+    return mock.Mock(
+        token="token",
+        get=mock.Mock(side_effect=get),
+        pages=mock.Mock(side_effect=pages),
+        graphql=mock.Mock(return_value=closes),
+        request=mock.Mock(return_value=(201, {"html_url": f"{URL}#issuecomment-3"})),
+    )
+
+
+def judge(answer):
+    """Run verdict() on a pull request in `decide` with `answer` from Codex, and return the GitHub, Linear, notified and send stand-ins."""
+    gh, linear, notified, send = fake_pr_github(), fake_linear([], "decide"), mock.Mock(), mock.Mock()
+    with (
+        mock.patch("contribution_companion.codex", return_value=answer),
+        mock.patch("contribution_companion.pr_checkout"),
+        mock.patch("contribution_companion.linear", linear),
+        mock.patch("contribution_companion.send", send),
+    ):
+        verdict(gh, "token", URL, PR_FOUND, CFG, notified, [], {})
+    return gh, linear, notified, send
 
 
 class AssessmentTest(unittest.TestCase):
@@ -362,6 +430,67 @@ class CommandTest(unittest.TestCase):
         self.assertNotIn(COMMENT_CREATE, [c.args[1] for c in linear.call_args_list])
         updates = [c.args[2]["input"] for c in linear.call_args_list if c.args[1] == ISSUE_UPDATE]
         self.assertEqual([u["addedLabelIds"] for u in updates], [[CFG["stages"]["approve"]]])
+
+
+class VerdictTest(unittest.TestCase):
+    def test_invalid_verdict_writes_nothing(self):
+        invalid = [
+            None,
+            {**ruling(), "stage": "merge"},
+            ruling(outcome="ship"),
+            ruling(harmful="no"),
+            ruling(reason="Fine.\n+++\nInjected text."),
+            ruling(outcome="merge-with-polish"),
+            ruling(outcome="decline", reply=DECLINE["reply"]),
+        ]
+        for answer in invalid:
+            with self.subTest(answer=answer):
+                gh, linear, notified, _ = judge(answer)
+                queries = [c.args[1] for c in linear.call_args_list]
+                self.assertNotIn(ISSUE_UPDATE, queries)
+                self.assertNotIn(ATTACHMENT_CREATE, queries)
+                self.assertEqual(gh.request.call_args_list, [])
+                self.assertTrue(notified.once.call_args.args[1].startswith("🤷🏻"))
+        # A valid verdict reaches Linear, so the cases above fail for their own reason.
+        _, linear, _, _ = judge(ruling())
+        self.assertIn(ATTACHMENT_CREATE, [c.args[1] for c in linear.call_args_list])
+
+    def test_only_code_facts_allow_merge(self):
+        facts = {"sensitive": sensitive(["README.md", "docs/nix.md"]), "manifest_only": False, "lines": 1, "linked": "none", "rules_present": True}
+        self.assertEqual(act(ruling(), facts), "merge")
+        for path in (".github/workflows/ci.yml", "LICENSE", "sub/go.sum", "flake.nix", "nix/module.nix", "web/package-lock.json", ".goreleaser.yaml"):
+            with self.subTest(path=path):
+                self.assertEqual(act(ruling(), {**facts, "sensitive": sensitive(["README.md", path])}), "decide")
+        for kind in ("feature", "other"):
+            with self.subTest(kind=kind):
+                self.assertEqual(act(ruling(**{"class": kind}), facts), "decide")
+        self.assertEqual(act(ruling(**{"class": "fix"}), {**facts, "lines": SMALL_FIX_LINES + 1}), "decide")
+        self.assertEqual(act(ruling(**{"class": "manifest", "provenance": "official"}), facts), "decide")
+
+    def test_shadow_period_changes_no_stage(self):
+        for answer in (ruling(), DECLINE):
+            with self.subTest(outcome=answer["outcome"]):
+                gh, linear, _, send = judge(answer)
+                updates = [c.args[2]["input"] for c in linear.call_args_list if c.args[1] == ISSUE_UPDATE]
+                self.assertEqual([set(u) for u in updates], [{"description"}])
+                self.assertIn(f"+++ Verdict: {answer['outcome']}", updates[0]["description"])
+                self.assertEqual(gh.request.call_args_list, [])
+                self.assertEqual([c.args[0].split()[0] for c in send.call_args_list], ["🔮"])
+
+    def test_decline_reply_links_only_into_the_repository(self):
+        outside = (
+            "https://example.com/rules",
+            "https://github.com/other/example/blob/main/CONTRIBUTING.md",
+            "https://github.com/wimpysworld/example/../../other/example",
+            "//evil.example/x",
+            "www.evil.example",
+        )
+        for link in outside:
+            with self.subTest(link=link):
+                answer = {**DECLINE, "reply": f"{DECLINE['reply']} See {link} too."}
+                self.assertIsNone(validate_verdict(answer, "wimpysworld/example", RULES_URL))
+        inside = {**DECLINE, "reply": f"{DECLINE['reply']} See https://github.com/wimpysworld/example/issues/1 too."}
+        self.assertIsNotNone(validate_verdict(inside, "wimpysworld/example", RULES_URL))
 
 
 if __name__ == "__main__":
