@@ -421,12 +421,12 @@ def validate_draft(result, guidance_text):
 
 
 def sensitive(files):
-    """Return the changed files that match SENSITIVE. Base names match case-insensitively, so Justfile and license count."""
+    """Return the changed files that match SENSITIVE, case-insensitively, so Justfile, license and NIX/ count."""
     return [
         path
         for path in files
         if any(
-            path.startswith(p) if p.endswith("/") else fnmatch.fnmatchcase(path.rsplit("/", 1)[-1].lower(), p.lower())
+            path.lower().startswith(p.lower()) if p.endswith("/") else fnmatch.fnmatchcase(path.rsplit("/", 1)[-1].lower(), p.lower())
             for p in SENSITIVE
         )
     ]
@@ -558,7 +558,7 @@ def describe_verdict(old, verdict, action, head, code):
         f"Action: {action}" + ("" if ACTIONS else ", not taken in the shadow period"),
         f"Class: {verdict['class']}, broken rules: {rules}, harmful: {verdict['harmful']}, "
         f"does what it claims: {verdict['does_what_it_claims']}, provenance: {verdict['provenance']}",
-        f"Facts: {code['lines']} changed lines, sensitive: {', '.join(code['sensitive']) or 'none'}, "
+        f"Facts: {code['lines']} changed lines, sensitive: {json.dumps(code['sensitive'], ensure_ascii=False) if code['sensitive'] else 'none'}, "
         f"manifest only: {code['manifest_only']}, linked issue: {code['linked']}, rules present: {code['rules_present']}",
         f"Reason: {verdict['reason']}",
     ]
