@@ -13,8 +13,6 @@ pkgs: {
   herdr-ctx-bar = pkgs.callPackage ./herdr-ctx-bar { };
   herdr-disp-model = pkgs.callPackage ./herdr-disp-model { };
   herdr-integrations = pkgs.callPackage ./herdr-integrations { };
-  herdr-home-layout = pkgs.callPackage ./herdr-layout { };
-  herdr-work-layout = pkgs.callPackage ./herdr-layout { work = true; };
   kuna-bin = pkgs.callPackage ./kuna-bin { };
   manuscript = pkgs.callPackage ./manuscript { };
   modern-web-guidance = pkgs.callPackage ./modern-web-guidance { };
