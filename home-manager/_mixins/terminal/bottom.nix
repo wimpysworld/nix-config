@@ -7,8 +7,8 @@
 let
   inherit (config.noughty) host;
   shellAliases = {
-    htop = "${pkgs.bottom}/bin/btm --basic --tree --hide_table_gap --dot_marker";
-    top = "${pkgs.bottom}/bin/btm --basic --tree --hide_table_gap --dot_marker";
+    htop = "${pkgs.bottom}/bin/btm --basic --tree --dot_marker";
+    top = "${pkgs.bottom}/bin/btm --basic --tree --dot_marker";
   };
 in
 {
@@ -18,7 +18,7 @@ in
     bottom = {
       enable = true;
       settings = {
-        disk_filter = {
+        disk.name_filter = {
           is_list_ignored = true;
           list = [ "/dev/loop" ];
           regex = true;
@@ -27,11 +27,11 @@ in
         };
         flags = {
           dot_marker = false;
-          enable_gpu_memory = true;
-          group_processes = true;
-          hide_table_gap = true;
-          mem_as_value = true;
-          tree = true;
+          table_gap = "none";
+        };
+        processes = {
+          default_memory_value = true;
+          default_tree = true;
         };
       };
     };
