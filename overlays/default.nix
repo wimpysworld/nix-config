@@ -187,10 +187,9 @@ in
         '';
       });
 
-      # ConnectionTests::testConnection fails in the nixos-26.11 build sandbox
-      # ("Unable to load certificate used by Syncthing"), even with a 20 second
-      # timeout. nixpkgs has no cached build, so skip the tests until it does.
-      syncthingtray = prev.syncthingtray.overrideAttrs { doCheck = false; };
+      # Remove once the qtutilities hash fix reaches nixos-26.11.
+      # https://github.com/NixOS/nixpkgs/pull/604084
+      inherit (final.unstable) syncthingtray;
 
       # nh clean also deletes the GC roots that nix-direnv keeps in each
       # project's .direnv, so the next garbage collection removes every dev
