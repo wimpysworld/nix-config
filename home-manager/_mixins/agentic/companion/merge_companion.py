@@ -6,7 +6,7 @@ release companion opens and the community pull requests that Martin set to the
 `merge` stage in Linear. decide() holds every merge decision and makes no
 network call, so the unit tests cover it with plain dictionaries. The review
 companion shares decide() and approves; this companion merges only a head
-that an account other than its author approved.
+that Martin or a companion account other than its author approved.
 """
 
 import re
@@ -45,14 +45,16 @@ SEARCH_CLASSES = (
 # Merges per run. One per repository lets the others update before their
 # turn, and the total bounds the damage that a gate defect can do in one run.
 MAX_MERGES_PER_RUN = 5
+# quickget changes run about 105 checks, so the rollup is read in pages of 100, up to this many pages.
+MAX_CHECK_PAGES = 10
 # GitHub refuses reruns 30 days after a run starts; one day of margin avoids the boundary.
 RERUN_MAX_AGE = timedelta(days=29)
 OK_CONCLUSIONS = ("SUCCESS", "SKIPPED", "NEUTRAL")
 VENDOR_HASH_LINE = re.compile(r'\s*vendorHash\s*=\s*"sha256-[A-Za-z0-9+/]{43}=";\s*')
 
 CONTEXTS = """
-contexts(first: 100) {
-  pageInfo { hasNextPage }
+contexts(first: 100, after: $after) {
+  pageInfo { hasNextPage endCursor }
   nodes {
     __typename
     ... on CheckRun { name status conclusion checkSuite { workflowRun { workflow { name } } } }
@@ -63,7 +65,7 @@ contexts(first: 100) {
 
 BASE_QUERY = (
     """
-query($owner: String!, $repo: String!, $oid: GitObjectID!) {
+query($owner: String!, $repo: String!, $oid: GitObjectID!, $after: String) {
   repository(owner: $owner, name: $repo) {
     object(oid: $oid) { ... on Commit { statusCheckRollup { """
     + CONTEXTS
@@ -75,7 +77,7 @@ query($owner: String!, $repo: String!, $oid: GitObjectID!) {
 
 PR_QUERY = (
     """
-query($owner: String!, $repo: String!, $number: Int!) {
+query($owner: String!, $repo: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
     isArchived deleteBranchOnMerge
     pullRequest(number: $number) {
@@ -195,9 +197,12 @@ def is_held(run):
 
 
 def approved_on_head(pr):
-    """Return whether an account other than the author approved the head commit."""
+    """Return whether Martin or a companion account other than the author approved the head commit.
+
+    The code reviewer's approval does not count, so a companion still approves after it.
+    """
     return any(
-        r["state"] == "APPROVED" and r["commit"] == pr["headRefOid"] and r["author"] != pr["author"]
+        r["state"] == "APPROVED" and r["commit"] == pr["headRefOid"] and r["author"] in AUTHORS and r["author"] != pr["author"]
         for r in pr["latestReviews"]
     )
 
@@ -282,7 +287,7 @@ def decide(pr, runs, base_checks, viewer):
     if unfinished:
         return "wait", "pull_request runs held, queued, or in progress"
     if pr["rollupTruncated"]:
-        return "wait", "more than 100 checks"
+        return "wait", f"more than {MAX_CHECK_PAGES * 100} checks"
     if any(check_pending(c) for c in rollup):
         return "wait", "checks pending"
     if not rollup and (pr_runs or pr_class in ("freshener", "release", "author", "community")):
@@ -379,6 +384,7 @@ def fetch_pr(gh, owner, repo, number):
         "commitOid": commit.get("oid") or "",
         "statusCheckRollup": rollup,
         "rollupTruncated": bool((contexts.get("pageInfo") or {}).get("hasNextPage")),
+        "rollupCursor": (contexts.get("pageInfo") or {}).get("endCursor"),
         "rebaseRequested": False,
         "extraCommits": 0,
         "foreignAuthor": "",
@@ -411,10 +417,22 @@ def extra_commits(gh, pr):
     return len(extra), ""
 
 
+def checks_after(gh, owner, repo, oid, after):
+    """Return the checks on commit `oid` after the cursor `after`, and whether more remain after MAX_CHECK_PAGES."""
+    nodes = []
+    for _ in range(MAX_CHECK_PAGES):
+        data = gh.graphql(BASE_QUERY, {"owner": owner, "repo": repo, "oid": oid, "after": after})
+        contexts = (((data["repository"]["object"] or {}).get("statusCheckRollup")) or {}).get("contexts") or {}
+        nodes += contexts.get("nodes") or []
+        page = contexts.get("pageInfo") or {}
+        if not page.get("hasNextPage"):
+            return nodes, False
+        after = page.get("endCursor")
+    return nodes, True
+
+
 def base_checks(gh, pr):
-    data = gh.graphql(BASE_QUERY, {"owner": pr["owner"], "repo": pr["repo"], "oid": pr["baseOid"]})
-    commit = data["repository"]["object"] or {}
-    return ((commit.get("statusCheckRollup") or {}).get("contexts") or {}).get("nodes") or []
+    return checks_after(gh, pr["owner"], pr["repo"], pr["baseOid"], None)[0]
 
 
 def verify_vendor_hash(gh, pr, runs):
@@ -572,6 +590,9 @@ def gather(gh, viewer, owner, repo, number, merging):
     """Return a pull request, the workflow runs on its head, and the base checks that decide() needs."""
     pr = fetch_pr(gh, owner, repo, number)
     pr["mergeHead"] = merging.get((owner.lower(), repo.lower(), number))
+    if pr["rollupTruncated"] and pr["commitOid"]:
+        rest, pr["rollupTruncated"] = checks_after(gh, owner, repo, pr["commitOid"], pr["rollupCursor"])
+        pr["statusCheckRollup"] = pr["statusCheckRollup"] + rest
     path = f"/repos/{owner}/{repo}"
     if is_dependabot(pr) and (pr["mergeable"] == "CONFLICTING" or pr["mergeStateStatus"] == "BEHIND"):
         pr["rebaseRequested"] = rebase_requested(gh, pr)

@@ -1,6 +1,7 @@
 # Run by checks.<system>.merge-companion.
 # Each case guards one failure mode of the merge gate in decide(), and
 # MergeTest guards the branch deletion after a merge.
+# GatherTest guards reading every page of checks on the head.
 # ModelTest guards the local model route, infer() in common.py.
 import http.server
 import json
@@ -16,7 +17,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from common import health_transition, infer  # noqa: E402
-from merge_companion import decide, merge  # noqa: E402
+from merge_companion import decide, gather, merge  # noqa: E402
 
 HEAD = "a" * 40
 
@@ -168,6 +169,8 @@ class DecideTest(unittest.TestCase):
             return decide(own, [run()], [check("build", "FAILURE")], VIEWER)
 
         self.assertEqual(mine(), ("approve", None))
+        # Cubic's approval is its review, not the companion approval, so a companion still approves.
+        self.assertEqual(mine(latestReviews=[{"author": "cubic-dev-ai", "state": "APPROVED", "commit": HEAD}]), ("approve", None))
         self.assertEqual(mine(latestReviews=[{"author": "cubic-dev-ai", "state": "COMMENTED", "commit": "b" * 40}])[0], "wait")
         failing = mine(statusCheckRollup=[check("build", "FAILURE")])
         self.assertEqual(failing[0], "skip-notice")
@@ -204,6 +207,20 @@ class DecideTest(unittest.TestCase):
         for field, value in (("mergeStateStatus", "BEHIND"), ("mergeable", "CONFLICTING")):
             with self.subTest(field=field):
                 self.assertEqual(self.community(**{field: value})[0], "skip-notice")
+
+
+class GatherTest(unittest.TestCase):
+    def test_checks_past_the_first_page_are_judged(self):
+        first = pr([check(f"os-{i}", "SUCCESS") for i in range(100)])
+        first.update(rollupTruncated=True, rollupCursor="c1", baseOid="")
+        contexts = {"pageInfo": {"hasNextPage": False, "endCursor": "c2"}, "nodes": [check("os-100", "FAILURE")]}
+        gh = mock.Mock()
+        gh.graphql.return_value = {"repository": {"object": {"statusCheckRollup": {"contexts": contexts}}}}
+        gh.pages.return_value = []
+        with mock.patch("merge_companion.fetch_pr", return_value=first):
+            got, runs, base = gather(gh, VIEWER, "wimpysworld", "tailor", 1, {})
+        self.assertEqual(gh.graphql.call_args.args[1]["after"], "c1")
+        self.assertEqual(decide(got, runs, base, VIEWER)[0], "skip-notice")
 
 
 class MergeTest(unittest.TestCase):
