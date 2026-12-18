@@ -95,7 +95,15 @@ lib.mkIf (noughtyLib.isUser [ "martin" ]) {
       includes = [
         "${config.home.homeDirectory}/.ssh/local_config"
       ];
-      settings."*".AddKeysToAgent = "yes";
+      settings = {
+        "*".AddKeysToAgent = "yes";
+        # gpg-agent shows pinentry-curses on the terminal of the last shell
+        # that started. With several Herdr panes, that is often another pane,
+        # so the passphrase prompt fails and the agent refuses to sign. This
+        # points pinentry at the terminal that runs ssh. The Match exec runs
+        # whenever ssh reads its configuration.
+        gpgAgentTty.header = "Match host * exec \"${lib.getExe' config.programs.gpg.package "gpg-connect-agent"} --quiet UPDATESTARTUPTTY /bye\"";
+      };
       package = pkgs.openssh;
     };
   };
