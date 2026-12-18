@@ -89,9 +89,7 @@ in
         patches = (oldAttrs.patches or [ ]) ++ [ ./patches/cage/teardown-order.patch ];
       });
 
-      fresh = prev.fresh-editor.overrideAttrs (oldAttrs: {
-        buildInputs = (oldAttrs.buildInputs or [ ]) ++ [ prev.oniguruma ];
-      });
+      fresh = prev.fresh-editor;
 
       herdr = inputs.llm-agents.packages.${final.stdenv.hostPlatform.system}.herdr;
       herdr-app = inputs.llm-agents.packages.${final.stdenv.hostPlatform.system}.herdr-app;
