@@ -7,8 +7,10 @@
   ...
 }:
 let
-  inherit (config.noughty) host;
+  inherit (config.noughty) host user;
   inherit (config.home) homeDirectory profileDirectory;
+  # The Claude Code module also installs claude-fenced for Martin on revan.
+  enabledOnRevan = host.name == "revan" && user.name == "martin";
   fencePackage = import ./package.nix { inherit inputs pkgs; };
   studioWorkstation = host.is.nixos && host.is.workstation && noughtyLib.hostHasTag "studio";
   userPluginPaths = map (name: "${homeDirectory}/.${name}") [
@@ -811,7 +813,11 @@ let
 in
 {
   config =
-    lib.mkIf ((!host.is.server || noughtyLib.hostHasTag "moltis") && noughtyLib.userHasTag "developer")
+    lib.mkIf
+      (
+        (!host.is.server || noughtyLib.hostHasTag "moltis" || enabledOnRevan)
+        && noughtyLib.userHasTag "developer"
+      )
       {
         home = {
           packages = [

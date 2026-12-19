@@ -7,9 +7,10 @@
   ...
 }:
 let
-  inherit (config.noughty) host;
+  inherit (config.noughty) host user;
   inherit (pkgs.stdenv.hostPlatform) system;
-  fencedEnabled = !host.is.server;
+  enabledOnRevan = host.name == "revan" && user.name == "martin";
+  fencedEnabled = !host.is.server || enabledOnRevan;
   reaMcpEnabled = config.agentic.rea.enable;
   reaCommand = lib.getExe config.agentic.rea.package;
   # The output style Claude Code is pinned to. The `house-style` value is the
@@ -917,7 +918,7 @@ in
     description = "LSP server configurations contributed by language modules, merged into .lsp.json";
   };
 
-  config = lib.mkIf host.is.workstation {
+  config = lib.mkIf (host.is.workstation || enabledOnRevan) {
     # Report whether Claude Code carries the house style in its system prompt.
     # The pinned output style below is the carriage, so the flag is derived from
     # it: point it at any other style and the Communication Rules tripwire falls

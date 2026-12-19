@@ -7,10 +7,11 @@
   ...
 }:
 let
-  inherit (config.noughty) host;
+  inherit (config.noughty) host user;
   inherit (pkgs.stdenv.hostPlatform) system;
   isDeveloper = noughtyLib.userHasTag "developer";
-  fencedEnabled = !host.is.server;
+  enabledOnRevan = host.name == "revan" && user.name == "martin";
+  fencedEnabled = !host.is.server || enabledOnRevan;
   reaMcpEnabled = config.agentic.rea.enable;
   reaCommand = lib.getExe config.agentic.rea.package;
 
@@ -858,7 +859,7 @@ lib.mkMerge [
         )
       ];
   })
-  (lib.mkIf (isDeveloper && !host.is.server) {
+  (lib.mkIf (isDeveloper && fencedEnabled) {
     # Record whether developer instructions carry the initial house style.
     # Advisory hooks add compact context separately from this guidance.
     agentic.houseStyle.inSystemPrompt.codex =
@@ -869,11 +870,11 @@ lib.mkMerge [
     home = {
       packages = [
         codexAcpPackage
-        codexPruneRolloutsPackage
+        codexFencedPackage
       ]
+      ++ lib.optional (!host.is.server) codexPruneRolloutsPackage
       ++ lib.optional communicationRules.enable codexTripwireAdapter.hookPackage
-      ++ lib.optional fencedEnabled codexFencedPackage
-      ++ lib.optional (fencedEnabled && reaMcpEnabled) codexFencedReaPackage;
+      ++ lib.optional reaMcpEnabled codexFencedReaPackage;
       # config.toml is written as a real mutable file (not a symlink) so that
       # codex can edit it in-place at runtime. See codexConfigActivationScript.
       activation.codexConfig = lib.hm.dag.entryAfter [
@@ -885,9 +886,9 @@ lib.mkMerge [
       };
     };
 
-    # Enforce the rollout retention window on a daily schedule. macOS gets the
+    # Schedule rollout pruning on non-server Linux hosts only. macOS gets the
     # `codex-prune-rollouts` command but no timer.
-    systemd.user.services.codex-prune-rollouts = lib.mkIf host.is.linux {
+    systemd.user.services.codex-prune-rollouts = lib.mkIf (host.is.linux && !host.is.server) {
       Unit.Description = "Prune Codex session rollouts older than ${toString rolloutRetentionDays} days";
 
       Service = {
@@ -896,7 +897,7 @@ lib.mkMerge [
       };
     };
 
-    systemd.user.timers.codex-prune-rollouts = lib.mkIf host.is.linux {
+    systemd.user.timers.codex-prune-rollouts = lib.mkIf (host.is.linux && !host.is.server) {
       Unit.Description = "Prune Codex session rollouts on a schedule";
 
       Timer = {
