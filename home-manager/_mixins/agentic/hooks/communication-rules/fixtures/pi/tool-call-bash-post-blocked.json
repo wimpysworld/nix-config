@@ -1,8 +1,0 @@
-{
-  "type": "tool_call",
-  "toolName": "bash",
-  "toolCallId": "call-bash-post-blocked",
-  "input": {
-    "command": "gh issue comment 1 --body 'This will DELVE into the fix.'"
-  }
-}

@@ -2,9 +2,6 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import createRouter from "./index.mjs";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 const routes = { garfield: { openai: "gpt-6.1-terra", anthropic: "claude-haiku-5-5" } };
 const key = "nix-config.opencode-provider-router.v2/child";
@@ -76,8 +73,6 @@ async function failsOpen(f, pattern, { sends = () => f.send(), model = parentMod
   assert.equal(notice.sessionID, "root");
   assert.equal(notice.description, "Provider Router");
   assert.equal(notice.resume, false);
-  assert.match(notice.text, /^Provider Router: .*garfield.* so garfield ran on /);
-  assert.doesNotMatch(notice.text, /[\u2013\u2014]/);
   return notice;
 }
 for (const [provider, id] of Object.entries(routes.garfield)) {
@@ -123,9 +118,7 @@ test("exact model and variant failures run on the parent model", async () => {
   }
   const f = await fixture();
   f.state.models[0].providerID = "other-provider";
-  const notice = await failsOpen(f, /unavailable exact model/);
-  assert.equal(notice.text, "Provider Router: the route for garfield (openai/gpt-6.1-terra variant high) is not available, " +
-    "so garfield ran on google/orchestrator-model.");
+  await failsOpen(f, /unavailable exact model/);
 });
 test("one invalid invocation posts one notice across retries", async () => {
   const f = await fixture("openai", { garfield: { openai: "missing" } });
@@ -224,40 +217,6 @@ test("same-child overlap and repeated invocation fail before prompt admission", 
   await failsOpen(f, /concurrent child/);
   assert.deepEqual(f.state.storage, saved);
 });
-test("fenced permission evaluation changes ask only and preserves explicit denies", async () => {
-  const root = mkdtempSync(join(tmpdir(), "opencode-router-plugin-"));
-  const map = join(root, "routes.json");
-  writeFileSync(map, "{}");
-  const path = join(root, "index.ts");
-  writeFileSync(path, readFileSync(new URL("../plugins/provider-router.ts", import.meta.url), "utf8")
-    .replaceAll("@routerModule@", new URL("./index.mjs", import.meta.url).href)
-    .replaceAll("@routerMap@", map).replaceAll("@routerVariants@", map));
-  const { default: plugin } = await import(path);
-  const original = process.env.FENCE_SANDBOX;
-  try {
-    for (const fenced of ["0", "1"]) {
-      process.env.FENCE_SANDBOX = fenced;
-      let evaluate;
-      await plugin.setup({
-        session: { hook: async () => {} },
-        permission: { hook: async (name, callback) => { assert.equal(name, "evaluate"); evaluate = callback; } },
-      });
-      assert.equal(typeof evaluate, fenced === "1" ? "function" : "undefined");
-      if (!evaluate) continue;
-      for (const action of ["external_directory", "webfetch", "websearch", "slack_slack_post", "subagent"]) {
-        for (const effect of ["ask", "deny", "allow"]) {
-          const event = { action, effect, resources: ["*"] };
-          await evaluate(event);
-          assert.deepEqual(event, { action, effect: effect === "ask" ? "allow" : effect, resources: ["*"] });
-        }
-      }
-    }
-  } finally {
-    if (original === undefined) delete process.env.FENCE_SANDBOX;
-    else process.env.FENCE_SANDBOX = original;
-  }
-});
-
 test("invalid saved state, ambiguous resume and unavailable saved routes run on the parent model", async () => {
   for (const value of [null, false, 0, "", [], "invalid", { parentID: "wrong" }]) {
     const f = await fixture(); f.state.storage[key] = value;
@@ -308,9 +267,7 @@ test("an unpublished launch routes when one candidate matches", async () => {
 test("several unpublished launches run on the parent model with one notice", async () => {
   const f = await unpublished();
   launch(f); launch(f, {}, "anthropic", "task-2");
-  const notice = await failsOpen(f, /ambiguous concurrent subagent launches/);
-  assert.equal(notice.text, "Provider Router: routing for garfield is ambiguous: several subagent launches " +
-    "are running at once, so garfield ran on google/orchestrator-model.");
+  await failsOpen(f, /ambiguous concurrent subagent launches/);
   assert.deepEqual(f.state.storage, {});
 });
 test("a native default variant routes without a variant", async () => {

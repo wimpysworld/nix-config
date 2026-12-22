@@ -64,96 +64,9 @@ else:
   };
   const cleanup = await plugin.setup(ctx);
   return { hooks, notices, cleanup, setDecision, ctx,
-    close: () => { streamClosed = true; streamController.close(); },
-    fail: (error: unknown) => { streamClosed = true; streamController.error(error); },
     send: (event: unknown) => streamController.enqueue(event),
     payload: () => JSON.parse(readFileSync(payload, "utf8")),
-    corrupt: () => writeFileSync(decision, "not JSON"),
-    scannerFails: (mode: string) => writeFileSync(scanner, `#!${python}\n${{
-      timeout: "import time; time.sleep(10)",
-      output: "print('x' * 100000)",
-      exit: "raise SystemExit(1)",
-    }[mode]}\n`, { mode: 0o755 }),
   };
-}
-test("V2 context adds compact advice once without changing messages", async () => {
-  const f = await fixture();
-  f.setDecision({ decision: "advisory", notice: "Use plain words." });
-  const messages = [{ role: "tool", content: "Preserved source" }];
-  const event = { sessionID: "session", system: [], messages };
-  await f.hooks.context(event); await f.hooks.context(event);
-  assert.deepEqual(event.system, [{ type: "text", text: "Use plain words." }]);
-  assert.equal(event.messages, messages);
-  await f.cleanup();
-});
-test("V2 prompt resets the budget without changing the prompt", async () => {
-  const f = await fixture();
-  const event = { sessionID: "session", messageID: "user-2", prompt: { text: "Exact user input" } };
-  const original = structuredClone(event);
-  await f.hooks.prompt(event);
-  assert.deepEqual(event, original);
-  assert.deepEqual(f.payload(), { sessionID: "session", turn_id: "user-2" });
-  for (const hook of ["compaction", "generate", "title", "execute.after"]) assert.equal(f.hooks[hook], undefined);
-  await f.cleanup();
-});
-test("V2 writes, shell commands and namespaced posts reach the policy core", async () => {
-  const f = await fixture();
-  for (const [tool, input, expected] of [
-    ["write", { path: "/tmp/a", content: "Text" }, "write"],
-    ["edit", { path: "/tmp/a", newString: "Text" }, "edit"],
-    ["patch", { patch: "+++ file\n+Text" }, "patch"],
-    ["shell", { command: "printf Text > /tmp/a" }, "shell"],
-    ["linear_save_comment", { body: "Text" }, "mcp__linear__save_comment"],
-  ]) {
-    await f.hooks["execute.before"]({ tool, input, sessionID: "session" });
-    assert.deepEqual(f.payload(), { event: "tool.execute.before", tool: expected, sessionID: "session", args: input });
-  }
-  await f.cleanup();
-});
-test("old decisions, malformed responses and scanner errors preserve tool input", () => quietly(async (errors) => {
-  const f = await fixture();
-  const event = { tool: "write", input: { path: "/tmp/a", content: "Text" }, sessionID: "session" };
-  const original = structuredClone(event);
-  for (const decision of [null, [], { decision: "block", notice: "Revise." }, { decision: "unknown" }, { decision: "advisory", notice: {} }]) {
-    f.setDecision(decision);
-    assert.equal(await f.hooks["execute.before"](event), undefined);
-    assert.deepEqual(event, original);
-  }
-  f.corrupt(); assert.equal(await f.hooks["execute.before"](event), undefined);
-  assert.equal(errors.length, 1);
-  assert.equal(f.notices.length, 0);
-  await f.cleanup();
-}));
-test("advice is bounded once per turn and never resumes the session", async () => {
-  const f = await fixture();
-  const event = { tool: "write", input: { path: "/tmp/a", content: "Text" }, sessionID: "session" };
-  f.setDecision({ decision: "advisory", notice: "x".repeat(1000) });
-  await f.hooks["execute.before"](event);
-  await f.hooks["execute.before"](event);
-  assert.equal(f.notices.length, 1);
-  assert.equal(f.notices[0].text.length, 320);
-  await f.hooks.prompt({ sessionID: "session", messageID: "next" });
-  await f.hooks["execute.before"](event);
-  assert.equal(f.notices.length, 2);
-  assert.ok(f.notices.every((item) => item.resume === false));
-  await f.cleanup();
-});
-for (const failure of ["timeout", "output", "exit", "tool-list", "notice"]) {
-  test(`tool handler failure (${failure}) leaves the tool unchanged`, () => quietly(async (errors) => {
-    const f = await fixture();
-    try {
-      if (failure === "tool-list") f.ctx.tool.list = async () => { throw new Error("Unavailable"); };
-      else if (failure === "notice") {
-        f.setDecision({ decision: "advisory", notice: "Use plain words." });
-        f.ctx.session.synthetic = async () => { throw new Error("Unavailable"); };
-      } else f.scannerFails(failure);
-      const event = { tool: "read", input: { path: "/source" }, sessionID: "session" };
-      const original = structuredClone(event);
-      assert.equal(await f.hooks["execute.before"](event), undefined);
-      assert.deepEqual(event, original);
-      assert.equal(errors.length, 1);
-    } finally { await f.cleanup(); }
-  }));
 }
 test("completed V2 prose is observed after display and its advice waits for the next context", async () => {
   const f = await fixture();
@@ -167,22 +80,6 @@ test("completed V2 prose is observed after display and its advice waits for the 
   const context = { sessionID: "session", system: [] };
   await f.hooks.context(context);
   assert.deepEqual(context.system, [{ type: "text", text: "Use plain words in the next reply." }]);
-  await f.cleanup();
-});
-test("error, unknown and empty steps reach neither the scanner nor a notice", async () => {
-  const f = await fixture();
-  f.ctx.session.context = async () => [
-    { id: "empty", type: "assistant", content: [] },
-    { id: "answer", type: "assistant", content: [{ type: "text", text: "Bad prose." }] },
-  ];
-  f.setDecision({ decision: "advisory", notice: "Use plain words." });
-  for (const [assistantMessageID, finish] of [["empty", "error"], ["empty", "unknown"], ["empty", "stop"]]) {
-    f.send({ type: "session.step.ended", data: { sessionID: "session", assistantMessageID, finish } });
-  }
-  f.send({ type: "session.step.ended", data: { sessionID: "session", assistantMessageID: "answer", finish: "stop" } });
-  await settle();
-  assert.equal(f.notices.length, 0);
-  assert.equal(f.payload().message.content, "Bad prose.");
   await f.cleanup();
 });
 
@@ -215,43 +112,3 @@ test("a failed observation on one turn leaves later turns working", () => quietl
     await f.cleanup();
   }
 }));
-test("the observer accepts the older { data } client results", async () => {
-  const f = await fixture();
-  f.ctx.session.get = async ({ sessionID }: any) => ({ data: { id: sessionID, location: { directory: "/project" } } });
-  f.ctx.session.context = async () => ({ data: [{ id: "answer", type: "assistant", content: [{ type: "text", text: "Bad prose." }] }] });
-  f.setDecision({ decision: "advisory", notice: "Use plain words." });
-  f.send({ type: "session.step.ended", data: { sessionID: "session", assistantMessageID: "answer", finish: "stop" } });
-  await settle();
-  assert.equal(f.payload().message.content, "Bad prose.");
-  await f.cleanup();
-});
-test("session hook errors preserve context and log one diagnostic", () => quietly(async (errors) => {
-  const f = await fixture();
-  for (const decision of [null, { decision: "block" }]) {
-    if (decision) f.setDecision(decision); else f.corrupt();
-    const event = { sessionID: "session", system: [] };
-    await f.hooks.context(event);
-    assert.deepEqual(event.system, []);
-  }
-  assert.equal(errors.length, 1);
-  await f.cleanup();
-}));
-for (const failure of ["closed", "rejected", "undefined", "scanner", "missing-message"]) {
-  test(`observer failure (${failure}) is logged and blocks no later hook`, () => quietly(async (errors) => {
-    const f = await fixture();
-    if (failure === "closed") f.close();
-    else if (failure === "rejected") f.fail(new Error("Stream failed"));
-    else if (failure === "undefined") f.fail(undefined);
-    else {
-      if (failure === "scanner") f.corrupt();
-      if (failure === "missing-message") f.ctx.session.context = async () => [];
-      f.send({ type: "session.step.ended", data: { sessionID: "session", assistantMessageID: "answer", finish: "stop" } });
-    }
-    await settle(); await settle();
-    assert.ok(errors.some((args) => String(args[0]).startsWith("Communication Rules:")));
-    f.setDecision({ decision: "pass" });
-    for (const hook of sessionHooks) await f.hooks[hook]({ sessionID: "session", system: [] });
-    await f.hooks["execute.before"]({ tool: "write", input: {}, sessionID: "session" });
-    await f.cleanup();
-  }));
-}

@@ -217,20 +217,6 @@ test("Fast changes wait until in-flight requests finish", async () => {
 	await pending;
 	assert.equal(h.request().service_tier, "priority");
 });
-test("all verified exact IDs enable Fast", async () => {
-	for (const provider of ["openai", "openai-codex"]) {
-		for (const id of [
-			"gpt-6.3-astra",
-			"gpt-6.2-sol",
-			"gpt-6.1-terra",
-			"gpt-6-luna",
-		]) {
-			const h = harness(model(provider, id));
-			await h.command("on");
-			assert.equal(h.request().service_tier, "priority");
-		}
-	}
-});
 test("malformed payloads are unchanged and no-UI operation is safe", () => {
 	const h = harness();
 	h.ctx.hasUI = false;

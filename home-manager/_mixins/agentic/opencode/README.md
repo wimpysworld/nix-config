@@ -12,7 +12,7 @@ Server settings use native V2 fields in `opencode.json`. Terminal settings use `
 
 No local model allowlist filters the catalogue. The default model is `opencode/deepseek-v4.1-flash`, served through the pay-as-you-go OpenCode Zen provider. The configuration gives the built-in OpenCode Go provider no API key.
 
-The launcher test expects OpenCode's built-in catalogue to resolve `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna` with Responses transport and zero-cost subscription accounting. Under OpenAI OAuth, Astra, Sol, and Terra use 500,000 input tokens, 128,000 output tokens, and 628,000 context tokens. Luna uses 272,000 input tokens, 128,000 output tokens, and 400,000 context tokens. Automatic compaction uses V2's resolved input limit and default reserve.
+The launcher test expects OpenCode's built-in catalogue to resolve every model and variant that a configured agent names. OpenAI OAuth resolves `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, and `gpt-6-luna` with Responses transport and zero-cost subscription accounting. Under OpenAI OAuth, Astra, Sol, and Terra use 500,000 input tokens, 128,000 output tokens, and 628,000 context tokens. Luna uses 272,000 input tokens, 128,000 output tokens, and 400,000 context tokens. Automatic compaction uses V2's resolved input limit and default reserve.
 
 Both `chatgpt-browser` and `chatgpt-token-sharing` subscription logins rely on the built-in catalogue. The configuration sets no `providers.openai` override. OpenCode routes stay on Astra 6.2 because the pinned catalogue does not include Astra 6.3.
 
