@@ -97,6 +97,20 @@ let
       export MINT_GH_UNCHECKED_STATUS=${toString githubCredentialSync.uncheckedExitStatus}
       exec bash "${./mint-tokens.sh}" "$@"
     '';
+    derivationArgs = {
+      # The interrupt case starts mint-tokens in its own session with setsid.
+      nativeBuildInputs = [
+        pkgs.jq
+        pkgs.util-linux
+      ];
+      postCheck =
+        lib.optionalString pkgs.shellcheck-minimal.compiler.bootstrapAvailable ''
+          ${lib.getExe pkgs.shellcheck-minimal} ${./tests/mint-tokens-tests.sh}
+        ''
+        + ''
+          ${lib.getExe pkgs.bash} ${./tests/mint-tokens-tests.sh} ${./mint-tokens.sh} ${./login-browser.sh}
+        '';
+    };
   };
 
   productionRefresh = pkgs.writeShellApplication {

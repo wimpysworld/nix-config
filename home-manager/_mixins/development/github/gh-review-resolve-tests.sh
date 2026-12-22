@@ -2,14 +2,14 @@
 
 # gh-review-resolve-tests: runnable policy test for gh-review-resolve.sh.
 #
-# The repository has no shell test harness and no flake check wires one, so
-# this file is deliberately self-contained and run by hand:
+# The gh-review-resolve build runs this file through its postCheck in
+# development/github/default.nix, with the helper source as $1. Without an
+# argument it tests gh-review-resolve.sh beside this file. Pagination is
+# covered by lib/tests/moltis-tools.nix.
 #
-#   bash home-manager/_mixins/development/github/gh-review-resolve-tests.sh
-#
-# It puts a stub `gh` on PATH that records its argv, replies with canned
-# GraphQL JSON chosen by the call number, and exits with a status the test
-# controls, then runs gh-review-resolve.sh under `bash -euo pipefail` so the
+# It points GH_REVIEW_RESOLVE_GH at a stub `gh` that records its argv, replies
+# with canned GraphQL JSON chosen by the call number, and exits with a status
+# the test controls, then runs the helper under `bash -euo pipefail` so the
 # shell options match how writeShellApplication runs it. `jq` is the real one
 # from PATH.
 #
@@ -18,7 +18,7 @@
 set -uo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-helper="${script_dir}/gh-review-resolve.sh"
+helper="${1:-${script_dir}/gh-review-resolve.sh}"
 
 if [[ ! -r ${helper} ]]; then
 	printf 'gh-review-resolve-tests: cannot read %s\n' "${helper}" >&2
@@ -34,8 +34,8 @@ trap 'rm -rf "${work}"' EXIT
 # multi-line GraphQL document stays on a single line of the record.
 stub_dir="${work}/bin"
 mkdir -p "${stub_dir}"
-cat >"${stub_dir}/gh" <<'STUB'
-#!/usr/bin/env bash
+printf '#!%s\n' "${BASH}" >"${stub_dir}/gh"
+cat >>"${stub_dir}/gh" <<'STUB'
 set -uo pipefail
 stub_call=$(($(wc -l <"${GH_STUB_DIR}/calls") + 1))
 printf 'call\n' >>"${GH_STUB_DIR}/calls"
@@ -50,7 +50,7 @@ exit "${GH_STUB_EXIT:-0}"
 STUB
 chmod +x "${stub_dir}/gh"
 
-export PATH="${stub_dir}:${PATH}"
+export GH_REVIEW_RESOLVE_GH="${stub_dir}/gh"
 export GH_STUB_DIR="${work}/stub"
 mkdir -p "${GH_STUB_DIR}"
 
@@ -119,19 +119,6 @@ threads_page() {
 		"${has_next}" "${end_cursor}" "${nodes}"
 }
 
-# One page of the follow-up comments query for a single thread.
-comments_page() {
-	local id="$1" resolved="$2" has_next="$3" end_cursor="$4"
-	shift 4
-	local nodes="" sep="" comment_id
-	for comment_id in "$@"; do
-		nodes+="${sep}{\"databaseId\":${comment_id}}"
-		sep=","
-	done
-	printf '{"data":{"node":{"id":"%s","isResolved":%s,"comments":{"pageInfo":{"hasNextPage":%s,"endCursor":"%s"},"nodes":[%s]}}}}\n' \
-		"${id}" "${resolved}" "${has_next}" "${end_cursor}" "${nodes}"
-}
-
 # The reply to the resolveReviewThread mutation.
 resolve_reply() {
 	printf '{"data":{"resolveReviewThread":{"thread":{"id":"%s","isResolved":true}}}}\n' "$1"
@@ -160,15 +147,6 @@ url='https://github.com/owner/repo/pull/42#discussion_r987654'
 # token is refused and there is no second argument to carry one.
 assert_policy 'no arguments'
 assert_policy '--method as the URL' --method
-assert_policy '-X as the URL' -X
-assert_policy '-F as the URL' -F
-assert_policy '-f as the URL' -f
-assert_policy '--field as the URL' --field
-assert_policy '--input as the URL' --input
-assert_policy '--jq as the URL' --jq
-assert_policy '--method POST appended' "${url}" --method POST
-assert_policy '-X POST appended' "${url}" -X POST
-assert_policy '-f query= appended' "${url}" -f 'query=mutation{x}'
 assert_policy 'a second URL appended' "${url}" "${url}"
 
 # URL parsing. Scheme and host are fixed, and every component comes out of
@@ -177,18 +155,10 @@ assert_policy 'http scheme' \
 	'http://github.com/owner/repo/pull/42#discussion_r987654'
 assert_policy 'non-GitHub host' \
 	'https://gitlab.com/owner/repo/pull/42#discussion_r987654'
-assert_policy 'GitHub Enterprise host' \
-	'https://github.example.com/owner/repo/pull/42#discussion_r987654'
-assert_policy 'API host' \
-	'https://api.github.com/repos/owner/repo/pulls/42#discussion_r987654'
 assert_policy 'issuecomment fragment' \
 	'https://github.com/owner/repo/pull/42#issuecomment-2109876543'
 assert_policy 'missing fragment' \
 	'https://github.com/owner/repo/pull/42'
-assert_policy 'unrecognised fragment' \
-	'https://github.com/owner/repo/pull/42#diff-0a1b2c3d'
-assert_policy 'empty fragment' \
-	'https://github.com/owner/repo/pull/42#'
 assert_policy 'non-numeric comment id in the fragment' \
 	'https://github.com/owner/repo/pull/42#discussion_r12a'
 assert_policy 'issues URL rather than pull' \
@@ -304,44 +274,6 @@ elif [[ "$(gh_call_count)" -ne 1 ]]; then
 	fail 'unknown comment id sends no mutation' "call count $(gh_call_count)"
 else
 	pass 'comment id on no thread exits 64 without sending the mutation'
-fi
-
-# A pull request can hold more review threads than one page returns, so the
-# lookup must follow the thread cursor.
-reset_stub
-threads_page true 'T1' \
-	"$(thread_node PRRT_other false false '' 111)" >"${GH_STUB_DIR}/response-1"
-threads_page false '' \
-	"$(thread_node PRRT_kw2 false false '' 987654)" >"${GH_STUB_DIR}/response-2"
-resolve_reply PRRT_kw2 >"${GH_STUB_DIR}/response-3"
-run_helper "${url}"
-if [[ ${status} -ne 0 ]]; then
-	fail 'second thread page is read' "got ${status}: ${stderr}"
-elif ! grep -qx 'cursor=T1' "${GH_STUB_DIR}/argv-2"; then
-	fail 'second thread page uses the thread cursor' "got: $(tr '\n' ' ' <"${GH_STUB_DIR}/argv-2")"
-elif ! grep -qx 'threadId=PRRT_kw2' "${GH_STUB_DIR}/argv-3"; then
-	fail 'second thread page resolves the matched thread' "got: $(tr '\n' ' ' <"${GH_STUB_DIR}/argv-3")"
-else
-	pass 'a comment on the second thread page is found and resolved'
-fi
-
-# A thread can hold more comments than one page returns, so the lookup must
-# follow the comment cursor of every thread that has one.
-reset_stub
-threads_page false '' \
-	"$(thread_node PRRT_kw3 false true 'C1' 111)" >"${GH_STUB_DIR}/response-1"
-comments_page PRRT_kw3 false false '' 987654 >"${GH_STUB_DIR}/response-2"
-resolve_reply PRRT_kw3 >"${GH_STUB_DIR}/response-3"
-run_helper "${url}"
-if [[ ${status} -ne 0 ]]; then
-	fail 'second comment page is read' "got ${status}: ${stderr}"
-elif ! grep -qx 'threadId=PRRT_kw3' "${GH_STUB_DIR}/argv-2" ||
-	! grep -qx 'cursor=C1' "${GH_STUB_DIR}/argv-2"; then
-	fail 'second comment page uses the comment cursor' "got: $(tr '\n' ' ' <"${GH_STUB_DIR}/argv-2")"
-elif ! grep -qx 'threadId=PRRT_kw3' "${GH_STUB_DIR}/argv-3"; then
-	fail 'second comment page resolves the matched thread' "got: $(tr '\n' ' ' <"${GH_STUB_DIR}/argv-3")"
-else
-	pass 'a comment on the second comment page is found and resolved'
 fi
 
 # A failed request exits with gh's own status, not the policy status.

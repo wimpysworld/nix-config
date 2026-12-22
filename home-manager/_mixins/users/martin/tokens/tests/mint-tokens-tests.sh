@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
+# The mint-tokens build runs this file through its postCheck in
+# tokens/default.nix, with mint-tokens.sh as $1 and login-browser.sh as $2.
 set -euo pipefail
+# A BASH_ENV hook could rewrite PATH in each child bash and reach the real tools.
+unset BASH_ENV ENV
 
 script=${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/mint-tokens.sh}
+login_browser=${2:-${script%/*}/login-browser.sh}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/home/.docker"
@@ -143,6 +148,8 @@ printf 'session-env %s\n' "$*" >>"$TEST_LOG"
 [[ -z "${SESSION_ENV_DISPLAY:-}" ]] || printf "export WAYLAND_DISPLAY='%s'\n" "$SESSION_ENV_DISPLAY"
 EOF
 chmod +x "$tmp/bin/"*
+# The Nix build sandbox has no /usr/bin/env.
+sed -i "1s|.*|#!$BASH|" "$tmp/bin/"*
 
 export PATH="$tmp/bin:$PATH"
 export HOME="$tmp/home"
@@ -539,7 +546,6 @@ run_success env WAYLAND_DISPLAY=wayland-1 bash "$script" >"$tmp/session-output" 
 assert_no_log 'session-env '
 ! grep -Fq "$no_session_warning" "$tmp/session-output" || fail 'a run with a display warned'
 
-login_browser="${script%/*}/login-browser.sh"
 for case in \
     'https://accounts.example/auth?a=1|https://accounts.example/auth?a=1&login_hint=me%2Bx%40example.com' \
     'https://accounts.example/auth|https://accounts.example/auth?login_hint=me%2Bx%40example.com'; do

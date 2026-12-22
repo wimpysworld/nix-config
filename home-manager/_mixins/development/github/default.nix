@@ -59,6 +59,16 @@ let
   gh-workflow-approve = pkgs.callPackage ./gh-workflow-approve { gh = ghBackendPackage; };
   gh-release-notes-edit = pkgs.callPackage ./gh-release-notes-edit { gh = ghBackendPackage; };
   gh-review-inline = pkgs.callPackage ./gh-review-inline { gh = ghBackendPackage; };
+  # The postCheck of each policy helper below runs its tests against the
+  # helper source, with a stub backend in place of gh.
+  policyTests =
+    tests: helper:
+    lib.optionalString pkgs.shellcheck-minimal.compiler.bootstrapAvailable ''
+      ${lib.getExe pkgs.shellcheck-minimal} ${tests}
+    ''
+    + ''
+      HOME="$(mktemp -d)" ${lib.getExe pkgs.bash} ${tests} ${helper}
+    '';
   ghDashPackage = pkgs.symlinkJoin rec {
     pname = "gh-dash";
     version = pkgs.gh-dash.version;
@@ -83,6 +93,7 @@ let
       readonly GH_API_SAFE_GH=${lib.escapeShellArg "${gh-api-safe-gh}/bin/gh-api-safe-gh"}
     ''
     + builtins.readFile ./gh-api-safe.sh;
+    derivationArgs.postCheck = policyTests ./gh-api-safe-tests.sh ./gh-api-safe.sh;
   };
   gh-pr-watch = pkgs.callPackage ./gh-pr-watch { inherit gh-api-safe; };
 
@@ -97,6 +108,11 @@ let
       readonly GH_DISPATCH_API_SAFE=${lib.escapeShellArg "${gh-api-safe}/bin/gh-api-safe"}
     ''
     + builtins.readFile ./gh-dispatch.sh;
+    derivationArgs = {
+      # The shell alias case writes a real alias with gh.
+      nativeBuildInputs = [ pkgs.gh ];
+      postCheck = policyTests ./gh-dispatch-tests.sh ./gh-dispatch.sh;
+    };
   };
   ghPackage = pkgs.symlinkJoin {
     pname = "gh";
@@ -123,6 +139,10 @@ let
       readonly GH_REVIEW_REPLY_GH=${lib.escapeShellArg "${gh-review-reply-gh}/bin/gh-review-reply-gh"}
     ''
     + builtins.readFile ./gh-review-reply.sh;
+    derivationArgs = {
+      nativeBuildInputs = [ pkgs.jq ];
+      postCheck = policyTests ./gh-review-reply-tests.sh ./gh-review-reply.sh;
+    };
   };
 
   # Fence-friendly helper for marking a pull request review thread as
@@ -139,6 +159,10 @@ let
       readonly GH_REVIEW_RESOLVE_GH=${lib.escapeShellArg "${gh-review-resolve-gh}/bin/gh-review-resolve-gh"}
     ''
     + builtins.readFile ./gh-review-resolve.sh;
+    derivationArgs = {
+      nativeBuildInputs = [ pkgs.jq ];
+      postCheck = policyTests ./gh-review-resolve-tests.sh ./gh-review-resolve.sh;
+    };
   };
 
   # Fence-friendly helper for marking a pull request review thread as
