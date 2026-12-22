@@ -8,13 +8,13 @@
 
 buildGoModule (finalAttrs: {
   pname = "yam";
-  version = "0.2.75";
+  version = "0.2.76";
 
   src = fetchFromGitHub {
     owner = "chainguard-dev";
     repo = "yam";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-jmLsBg/WCBbkpQ1tbjtsRsmOQL7bUBvQTOhZJ4P1XdY=";
+    hash = "sha256-H+RreocRSescPXLuSC86vfOb5pgdKFel7IwBgwstqdI=";
   };
 
   vendorHash = "sha256-hh6vsOjIo4Ph6awTMUlBdDlv5e8kAPRL3Eyb6U9Agl0=";
