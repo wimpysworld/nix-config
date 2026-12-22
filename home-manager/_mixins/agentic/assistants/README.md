@@ -526,10 +526,10 @@ Use light by default and dark only on explicit request. The paired modes use Lat
 No automatic theme detection or persistent mode setting is added. The terminal variant keeps its separate palette and typography.
 
 The skill requires replacements in generated CSS, SVG attributes, arrowheads, cards, and masks, not only CSS variables.
-Upstream templates remain unchanged. Run the focused checks without activation:
+Upstream templates remain unchanged. Run the profile selection tests, which CI also runs:
 
 ```sh
-python3 -m unittest discover -s home-manager/_mixins/agentic/assistants/tests -p test_diagram_profiles.py
+nix build --no-link .#checks.x86_64-linux.diagram-profiles
 ```
 
 #### Refresh
@@ -544,9 +544,9 @@ python3 -m unittest discover -s home-manager/_mixins/agentic/assistants/tests -p
 7. Preserve slug and marker validation, overwrite consent, external profile storage, the read-only default, and optional browser requirements.
    Preserve `scripts/resolve_profile.py`, user preference precedence, safe writes, explicit modes, and generated colour replacement rules.
    Keep `diagram-profiles/catppuccin-blue.md` and its Home Manager deployment outside the upstream replacement.
-   Recheck both flavours against the official palette when palette data changes, then run `test_diagram_profiles.py`.
+   Recheck both flavours against the official palette when palette data changes, and check that the generated profile has no `@latte.` or `@mocha.` placeholder.
 8. Normalise imported CRLF files to LF and remove trailing whitespace, preserving Markdown hard breaks as backslashes.
    Check every relative reference and compare unchanged files byte-for-byte against the selected archive after this whitespace normalisation.
-9. Run the bundled self-check on a safe HTML fixture, the assistant tests, and `just eval` before activation.
+9. Run the bundled self-check on a safe HTML fixture, the `diagram-profiles` check, and `just eval` before activation.
 
 Description checks: an architecture diagram request loads this skill. A plain-text diagram request does not. A general UI design request uses another capability.

@@ -40,15 +40,8 @@ Authentication, API enablement, and Pub/Sub setup remain explicit user actions. 
 7. Reapply the documented local authentication and no-install changes. Review upstream changes before you keep or change those edits.
 8. Convert CRLF to LF. Remove trailing whitespace, but convert Markdown hard breaks to backslashes before removal.
 9. Check every relative skill link. Add newly required dependencies only after scope approval.
-10. Update the selection, revision, and tests together.
+10. Update the selection and revision together.
 
-Run the focused tests from the repository root:
-
-```bash
-python3 -m unittest discover -s home-manager/_mixins/agentic/assistants/tests -p 'test_gws.py'
-```
-
-The tests check all tag combinations, four client headers, Pi routes, Codex selection, package dependencies, licences, and relative skill dependencies.
 Trigger checks: an unread Gmail summary loads `gws-gmail-triage`. An unrelated local Git task does not load Workspace skills.
 A request to configure Gmail watch stops for approval before Pub/Sub changes.
 Inspect the generated client directories before you apply the configuration. Use a complete path source when new files remain untracked.
