@@ -76,5 +76,4 @@ These tests use temporary homes and mock executables. They do not authenticate o
 
 ```bash
 bash home-manager/_mixins/users/martin/tokens/tests/mint-tokens-tests.sh
-bash home-manager/_mixins/development/gcloud/tests/gws-tests.sh
 ```

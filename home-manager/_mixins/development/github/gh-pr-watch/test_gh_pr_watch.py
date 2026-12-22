@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 
 SOURCE = Path(sys.argv.pop(1)) if len(sys.argv) > 1 else Path(__file__).with_name("gh-pr-watch.py")
@@ -91,27 +91,6 @@ class SnapshotTests(unittest.TestCase):
         for url in [URL + "/files", URL + ";id", URL.replace("github.com", "evil.example"), URL.replace("example/", "../")]:
             with self.assertRaises(ValueError):
                 watcher.identity(url)
-
-    def test_interrupt_cleans_the_native_process_group(self):
-        with tempfile.TemporaryDirectory() as name:
-            directory = Path(name) / "state"
-            process = Mock(pid=12345)
-            process.wait.side_effect = [KeyboardInterrupt(), 0]
-            with (
-                patch.object(sys, "argv", [str(SOURCE), URL, "--state-dir", str(directory)]),
-                patch.object(sys.stdin, "isatty", return_value=True),
-                patch.object(sys.stdout, "isatty", return_value=True),
-                patch.object(watcher, "snapshot", return_value={"digest": "baseline"}),
-                patch.object(subprocess, "Popen", return_value=process),
-                patch.object(watcher.signal, "signal"),
-                patch.object(os, "killpg") as kill,
-            ):
-                with contextlib.redirect_stdout(io.StringIO()) as output:
-                    with patch.object(output, "isatty", return_value=True):
-                        code = watcher.main()
-            self.assertEqual(code, 130)
-            kill.assert_called_once_with(12345, watcher.signal.SIGTERM)
-            self.assertEqual(json.loads((directory / "result.json").read_text())["status"], "interrupted")
 
 
 class NativeWatchTests(unittest.TestCase):

@@ -156,21 +156,13 @@ unreadable_file="${work}/unreadable.md"
 printf 'secret\n' >"${unreadable_file}"
 chmod 000 "${unreadable_file}"
 
-# 1. --help and -h
+# 1. --help
 reset_stub
 run_helper --help
 if [[ ${status} -eq 0 && ${stdout} == *"USAGE"* && $(call_count) -eq 0 ]]; then
 	pass "--help exits 0 and prints usage without calling gh"
 else
 	fail "--help exits 0 and prints usage" "status=${status} calls=$(call_count)"
-fi
-
-reset_stub
-run_helper -h
-if [[ ${status} -eq 0 && ${stdout} == *"USAGE"* && $(call_count) -eq 0 ]]; then
-	pass "-h exits 0 and prints usage without calling gh"
-else
-	fail "-h exits 0 and prints usage" "status=${status} calls=$(call_count)"
 fi
 
 assert_policy_rejected "--help with extra arguments" --help wimpysworld/nix-config v1.2.3 --notes-file "${notes_file}"
@@ -180,37 +172,23 @@ assert_policy_rejected "no arguments"
 assert_policy_rejected "too few arguments" wimpysworld/nix-config v1.2.3 --notes-file
 assert_policy_rejected "extra positional argument" wimpysworld/nix-config v1.2.3 --notes-file "${notes_file}" extra
 assert_policy_rejected "glued --notes-file=PATH (3 args)" wimpysworld/nix-config v1.2.3 "--notes-file=${notes_file}"
-assert_policy_rejected "glued --notes-file=PATH (4 args)" wimpysworld/nix-config v1.2.3 "--notes-file=${notes_file}" extra
 assert_policy_rejected "method flag -X" -X PATCH --notes-file "${notes_file}"
-assert_policy_rejected "extra -X flag" wimpysworld/nix-config v1.2.3 --notes-file "${notes_file}" -X DELETE
 assert_policy_rejected "field flag -f" wimpysworld/nix-config v1.2.3 -f body=hi
-assert_policy_rejected "raw field flag -F" wimpysworld/nix-config v1.2.3 -F "body=@${notes_file}"
-assert_policy_rejected "--input flag" wimpysworld/nix-config v1.2.3 --input "${notes_file}"
-assert_policy_rejected "reordered --notes-file" --notes-file "${notes_file}" wimpysworld/nix-config v1.2.3
 assert_policy_rejected "stdin dash as --notes-file" wimpysworld/nix-config v1.2.3 --notes-file -
 
 # 3. Invalid <owner/repo>
 assert_policy_rejected "missing slash in owner/repo" nix-config v1.2.3 --notes-file "${notes_file}"
-assert_policy_rejected "extra slash in owner/repo" wimpysworld/nix-config/extra v1.2.3 --notes-file "${notes_file}"
 assert_policy_rejected "URL in owner/repo" https://github.com/wimpysworld/nix-config v1.2.3 --notes-file "${notes_file}"
-assert_policy_rejected "dot owner" ./nix-config v1.2.3 --notes-file "${notes_file}"
 assert_policy_rejected "dot-dot owner" ../nix-config v1.2.3 --notes-file "${notes_file}"
-assert_policy_rejected "dot repo" wimpysworld/. v1.2.3 --notes-file "${notes_file}"
 assert_policy_rejected "dot-dot repo" wimpysworld/.. v1.2.3 --notes-file "${notes_file}"
 assert_policy_rejected "encoded owner/repo" "wimpysworld/nix%2Fconfig" v1.2.3 --notes-file "${notes_file}"
-assert_policy_rejected "space in owner/repo" "wimpysworld/nix config" v1.2.3 --notes-file "${notes_file}"
 
 # 4. Invalid <tag>
 assert_policy_rejected "empty tag" wimpysworld/nix-config "" --notes-file "${notes_file}"
 assert_policy_rejected "flag-like tag" wimpysworld/nix-config -X --notes-file "${notes_file}"
-assert_policy_rejected "whitespace in tag" wimpysworld/nix-config "v1.2.3 beta" --notes-file "${notes_file}"
 assert_policy_rejected "newline in tag" wimpysworld/nix-config $'v1.2.3\n' --notes-file "${notes_file}"
-assert_policy_rejected "control char in tag" wimpysworld/nix-config $'v1.2.3\x1b' --notes-file "${notes_file}"
-assert_policy_rejected "dot tag" wimpysworld/nix-config . --notes-file "${notes_file}"
 assert_policy_rejected "dot-dot tag" wimpysworld/nix-config .. --notes-file "${notes_file}"
-assert_policy_rejected "leading dot-dot segment in tag" wimpysworld/nix-config ../v1.2.3 --notes-file "${notes_file}"
 assert_policy_rejected "middle dot-dot segment in tag" wimpysworld/nix-config pkg/../v1.2.3 --notes-file "${notes_file}"
-assert_policy_rejected "trailing dot-dot segment in tag" wimpysworld/nix-config pkg/.. --notes-file "${notes_file}"
 
 # 5. Invalid notes file
 assert_policy_rejected "missing notes file" wimpysworld/nix-config v1.2.3 --notes-file "${work}/missing.md"

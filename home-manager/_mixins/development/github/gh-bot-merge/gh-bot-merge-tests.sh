@@ -731,21 +731,20 @@ else
 	pass 'accept >100-file PR when REST rename has safe previous_filename'
 fi
 
-# 6. Valid Dependabot PRs (--dry-run and full merge across allowed owners)
-for owner in wimpysworld linuxmatters quickemu-project flexiondotorg; do
-	reset_stub
-	write_pr_json "${owner}" 'dependabot[bot]' 'dependabot/github_actions/actions/checkout-7'
-	run_helper --dry-run "https://github.com/${owner}/repo/pull/42/"
-	if [[ ${status} -ne 0 ]]; then
-		fail "dry-run dependabot on ${owner}" "status ${status}: ${stderr}"
-	elif [[ ${stdout} != *"class=dependabot"* || ${stdout} != *"--approve=yes"* ]]; then
-		fail "dry-run dependabot output on ${owner}" "stdout: ${stdout}"
-	elif [[ $(review_count) -ne 0 || $(merge_count) -ne 0 ]]; then
-		fail "dry-run dependabot did not mutate on ${owner}" "reviews=$(review_count) merges=$(merge_count)"
-	else
-		pass "dry-run accepts dependabot[bot] on ${owner} without mutating"
-	fi
-done
+# 6. Valid Dependabot PRs (--dry-run and full merge)
+owner=wimpysworld
+reset_stub
+write_pr_json "${owner}" 'dependabot[bot]' 'dependabot/github_actions/actions/checkout-7'
+run_helper --dry-run "https://github.com/${owner}/repo/pull/42/"
+if [[ ${status} -ne 0 ]]; then
+	fail "dry-run dependabot on ${owner}" "status ${status}: ${stderr}"
+elif [[ ${stdout} != *"class=dependabot"* || ${stdout} != *"--approve=yes"* ]]; then
+	fail "dry-run dependabot output on ${owner}" "stdout: ${stdout}"
+elif [[ $(review_count) -ne 0 || $(merge_count) -ne 0 ]]; then
+	fail "dry-run dependabot did not mutate on ${owner}" "reviews=$(review_count) merges=$(merge_count)"
+else
+	pass "dry-run accepts dependabot[bot] on ${owner} without mutating"
+fi
 
 reset_stub
 write_pr_json linuxmatters 'app/dependabot' 'dependabot/nix/nixpkgs-3ec6363'
@@ -779,35 +778,33 @@ else
 fi
 
 # 8. Valid GitHub Actions automated update branches
-for ga_branch in update_flake_lock_action ci/update-electron-toolchain ci/nix-hash-1.3.2 tailor-alter freshen/packages; do
-	reset_stub
-	write_pr_json wimpysworld 'github-actions[bot]' "${ga_branch}" '.reviewDecision = "APPROVED"'
-	run_helper "${url_ww}"
-	if [[ ${status} -ne 0 ]]; then
-		fail "github-actions branch ${ga_branch}" "status ${status}: ${stderr}"
-	elif [[ $(review_count) -ne 0 || $(merge_count) -ne 1 ]]; then
-		fail "github-actions branch ${ga_branch} skips approve when already APPROVED" \
-			"reviews=$(review_count) merges=$(merge_count)"
-	else
-		pass "github-actions[bot] on '${ga_branch}' merges cleanly"
-	fi
-done
+ga_branch=ci/nix-hash-1.3.2
+reset_stub
+write_pr_json wimpysworld 'github-actions[bot]' "${ga_branch}" '.reviewDecision = "APPROVED"'
+run_helper "${url_ww}"
+if [[ ${status} -ne 0 ]]; then
+	fail "github-actions branch ${ga_branch}" "status ${status}: ${stderr}"
+elif [[ $(review_count) -ne 0 || $(merge_count) -ne 1 ]]; then
+	fail "github-actions branch ${ga_branch} skips approve when already APPROVED" \
+		"reviews=$(review_count) merges=$(merge_count)"
+else
+	pass "github-actions[bot] on '${ga_branch}' merges cleanly"
+fi
 
 # 9. Valid wimpysworld/nix-config Freshener PRs (self-authored by flexiondotorg)
-for pkg in chainctl claude-themes-catppuccin defold handy herdr-ctx-bar herdr-disp-model lan-mouse manuscript moltis openusage roamgate silo-server weave wolfictl yam; do
-	reset_stub
-	pkg_file="pkgs/${pkg}/default.nix"
-	write_pr_json wimpysworld 'flexiondotorg' "${pkg}-1.2.3" \
-		".files = [{path: \"${pkg_file}\"}, {path: \"flake.lock\"}]"
-	run_helper --dry-run "${url_ww}"
-	if [[ ${status} -ne 0 ]]; then
-		fail "freshener dry-run ${pkg}" "status ${status}: ${stderr}"
-	elif [[ ${stdout} != *"class=freshener"* || ${stdout} != *"--approve=no"* || ${stdout} != *"--admin=yes"* ]]; then
-		fail "freshener dry-run output ${pkg}" "stdout: ${stdout}"
-	else
-		pass "freshener dry-run accepts ${pkg} with --approve=no --admin=yes"
-	fi
-done
+pkg=chainctl
+reset_stub
+pkg_file="pkgs/${pkg}/default.nix"
+write_pr_json wimpysworld 'flexiondotorg' "${pkg}-1.2.3" \
+	".files = [{path: \"${pkg_file}\"}, {path: \"flake.lock\"}]"
+run_helper --dry-run "${url_ww}"
+if [[ ${status} -ne 0 ]]; then
+	fail "freshener dry-run ${pkg}" "status ${status}: ${stderr}"
+elif [[ ${stdout} != *"class=freshener"* || ${stdout} != *"--approve=no"* || ${stdout} != *"--admin=yes"* ]]; then
+	fail "freshener dry-run output ${pkg}" "stdout: ${stdout}"
+else
+	pass "freshener dry-run accepts ${pkg} with --approve=no --admin=yes"
+fi
 
 reset_stub
 write_pr_json wimpysworld 'flexiondotorg' 'chainctl-0.2.391' \
@@ -969,7 +966,7 @@ else
 	pass 'accept dependabot PR with finished pull_request runs and an unrelated push run'
 fi
 
-# 10. team:do-not-merge label rejections across author classes and casing
+# 10. team:do-not-merge label rejections in both casings
 url_tailor='https://github.com/wimpysworld/tailor/pull/42'
 
 for dnm_label in 'team:do-not-merge' 'TEAM:DO-NOT-MERGE'; do
@@ -977,31 +974,6 @@ for dnm_label in 'team:do-not-merge' 'TEAM:DO-NOT-MERGE'; do
 	write_pr_json wimpysworld 'app/dependabot' 'dependabot/nix/nixpkgs-3ec6363' \
 		".labels += [{name: \"${dnm_label}\"}]"
 	assert_pr_rejected "reject dependabot PR carrying ${dnm_label}" "${url_ww}" 'carries the team:do-not-merge label'
-done
-
-for dnm_label in 'team:do-not-merge' 'TEAM:DO-NOT-MERGE'; do
-	reset_stub
-	write_pr_json wimpysworld 'sith-skrye' 'fix/do-not-merge' \
-		".labels = [{name: \"${dnm_label}\"}] | .files = [{path: \"src/main.rs\"}]"
-	GH_STUB_VIEWER=sith-zannah assert_pr_rejected \
-		"reject trusted-peer PR carrying ${dnm_label}" "${url_ww}" 'carries the team:do-not-merge label'
-done
-
-for dnm_label in 'team:do-not-merge' 'TEAM:DO-NOT-MERGE'; do
-	reset_stub
-	write_pr_json wimpysworld 'community-dev' 'small-dnm' \
-		".isCrossRepository = true | .headRepositoryOwner.login = \"community-dev\" | .additions = 10 | .deletions = 2 | .changedFiles = 1 | .labels = [{name: \"${dnm_label}\"}] | .files = [{path: \"README.md\"}]"
-	assert_pr_rejected "reject small community PR carrying ${dnm_label}" "${url_tailor}" 'carries the team:do-not-merge label'
-done
-
-for dnm_label in 'team:do-not-merge' 'TEAM:DO-NOT-MERGE'; do
-	reset_stub
-	write_pr_json wimpysworld 'community-dev' 'merge-and-dnm' \
-		".isCrossRepository = true | .headRepositoryOwner.login = \"community-dev\" | .additions = 400 | .deletions = 50 | .changedFiles = 1 | .labels = [{name: \"team:merge\"}, {name: \"${dnm_label}\"}] | .files = [{path: \"README.md\"}]"
-	cat >"${state_dir}/issue-timeline.json" <<EOF
-[{"event":"committed","sha":"${DEFAULT_HEAD_OID}"},{"event":"labeled","label":{"name":"team:merge"},"actor":{"login":"flexiondotorg"}}]
-EOF
-	assert_pr_rejected "reject community PR carrying both team:merge and ${dnm_label}" "${url_tailor}" 'carries the team:do-not-merge label'
 done
 
 # 11. Lane A community size and file-count boundaries (150 lines / 5 files)

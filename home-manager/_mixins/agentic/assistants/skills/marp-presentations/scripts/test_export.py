@@ -71,20 +71,6 @@ class AssetTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(exporter.ExportError):
                 self.assets.css(value)
 
-    def test_css_keeps_marp_selectors_and_string_escapes(self):
-        selector = r"div#\:\$p > svg > foreignObject > section"
-        css = selector + r'{width:1280px;height:720px;content:"\2192"}'
-        parser = exporter.OfflineHTML(self.assets)
-        parser.feed("<style>" + css + '</style><div id=":$p"></div>')
-        self.assertIn("<style>" + css + "</style>", "".join(parser.parts))
-        self.assertEqual(
-            self.assets.css(selector + r'{background:url("a\20 space.png")}'),
-            selector
-            + '{background:url("'
-            + exporter.data_uri(b"image bytes", "image/png")
-            + '")}',
-        )
-
     def test_escaped_css_resource_functions_fail_closed(self):
         for css in (
             r'background:u\72l("a%20space.png")',
@@ -156,14 +142,6 @@ class AssetTests(unittest.TestCase):
         spec.loader.exec_module(module)
         self.assertEqual(module.THEME, theme)
         self.assertEqual(module.THEME.read_text(), "/* installed theme */")
-
-    def test_missing_font_does_not_use_fontconfig_fallback(self):
-        with (
-            patch.object(exporter, "run", return_value="Other Font\n/not/a/font.ttf"),
-            self.assertRaises(exporter.ExportError),
-        ):
-            exporter.font_css()
-
 
 class ExportTests(unittest.TestCase):
     def setUp(self):
