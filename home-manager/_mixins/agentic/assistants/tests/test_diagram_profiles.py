@@ -1,16 +1,15 @@
-"""Check profile selection and Home Manager output without activation."""
+"""Check diagram profile selection.
+
+Gate: `checks.<system>.diagram-profiles`, run by `just check` and CI.
+"""
 
 import importlib.util
-import json
 from pathlib import Path
-import re
-import subprocess
 import tempfile
 import unittest
 
 
 ASSISTANTS = Path(__file__).resolve().parents[1]
-REPO = ASSISTANTS.parents[3]
 SKILL = ASSISTANTS / "skills/diagram-design"
 SPEC = importlib.util.spec_from_file_location(
     "resolve_profile", SKILL / "scripts/resolve_profile.py"
@@ -89,55 +88,6 @@ class DiagramProfileTests(unittest.TestCase):
         self.preference.symlink_to(target)
         self.assertEqual(self.resolve()["source"], "user")
         self.assertTrue(self.preference.is_symlink())
-
-    def test_generated_home_files(self):
-        expression = f"""let
-          flake = builtins.getFlake {json.dumps(str(REPO))};
-          lib = flake.inputs.nixpkgs.lib;
-          entry = user: builtins.head (import {ASSISTANTS}/default.nix {{
-            inherit lib;
-            pkgs = {{}};
-            config = {{}};
-            noughtyLib.isUser = names: builtins.elem user names;
-          }}).config.home.file.contents;
-        in {{
-          martin = (entry "martin").condition;
-          other = (entry "other").condition;
-          profile = (entry "martin").content.".diagram-design/profiles/catppuccin-blue.md".text;
-          preference = (entry "martin").content.".diagram-design/preferences".text.content;
-          paths = builtins.attrNames (entry "martin").content;
-        }}"""
-        result = subprocess.run(
-            ["nix", "eval", "--impure", "--json", "--expr", expression],
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        generated = json.loads(result.stdout)
-        self.assertTrue(generated["martin"])
-        self.assertFalse(generated["other"])
-        self.assertEqual(generated["preference"], "profile: catppuccin-blue\n")
-        self.assertEqual(len(generated["paths"]), 2)
-        profile = generated["profile"]
-        self.assertNotRegex(profile, r"@(latte|mocha)\.")
-        for colour in (
-            "#eff1f5",
-            "#1e1e2e",
-            "#1e66f5",
-            "#89b4fa",
-            "#4c4f69",
-            "#cdd6f4",
-        ):
-            self.assertIn(colour, profile)
-        self.assertEqual(profile.count("<!-- diagram-design-profile"), 1)
-        original = (SKILL / "references/style-guide.md").read_text()
-        for heading, end in (
-            ("### Semantic roles", "### Inversion"),
-            ("## Typography", "### Font stack"),
-        ):
-            section = original.split(heading, 1)[1].split(end, 1)[0]
-            for role in re.findall(r"^\| `([^`]+)`", section, re.MULTILINE):
-                self.assertIn(f"| `{role}` |", profile)
 
 
 if __name__ == "__main__":

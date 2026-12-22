@@ -235,6 +235,10 @@
             PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/companion}/test_review_companion.py
             touch "$out"
           '';
+          diagram-profiles = pkgs.runCommand "diagram-profiles" { } ''
+            PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/assistants}/tests/test_diagram_profiles.py
+            touch "$out"
+          '';
           linear-companion = pkgs.runCommand "linear-companion" { } ''
             PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${./home-manager/_mixins/agentic/companion}/test_linear_companion.py
             touch "$out"
