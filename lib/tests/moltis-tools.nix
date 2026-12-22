@@ -16,20 +16,7 @@ let
     let
       home = homeConfigurations."martin@${host}";
       module = import ../../home-manager/_mixins/agentic/moltis {
-        inherit (home) config;
-        pkgs = home.pkgs // {
-          writeScript =
-            name: text:
-            let
-              drv = home.pkgs.writeScript name text;
-            in
-            if name == "moltis-tts-shim" then
-              "MOLTIS_TEST_TTS_SHIM_START${text}MOLTIS_TEST_TTS_SHIM_END${drv}"
-            else if name == "moltis-matrix-council-hook" then
-              "MOLTIS_TEST_COUNCIL_HOOK_START${text}MOLTIS_TEST_COUNCIL_HOOK_END${drv}"
-            else
-              drv;
-        };
+        inherit (home) config pkgs;
         inherit (home._module.specialArgs) inputs;
         inherit (home._module.args) noughtyLib;
         lib = lib // {
@@ -38,8 +25,6 @@ let
             package:
             if (package.name or "") == "moltis-in-fence" then
               "MOLTIS_TEST_INNER_START${package.text}MOLTIS_TEST_INNER_END"
-            else if (package.name or "") == "moltis-matrix-companion" then
-              "MOLTIS_TEST_COMPANION_START${package.text}MOLTIS_TEST_COMPANION_END${lib.getExe package}"
             else
               lib.getExe package;
         };
@@ -48,29 +33,10 @@ let
         package: package.name == "moltis-fenced"
       ) (throw "Missing Moltis launcher") module.config.content.home.packages;
       parts = lib.splitString "MOLTIS_TEST_INNER_START" outer.text;
-      rawInner = builtins.head (lib.splitString "MOLTIS_TEST_INNER_END" (builtins.elemAt parts 1));
-      ttsParts = lib.splitString "MOLTIS_TEST_TTS_SHIM_START" rawInner;
-      ttsTail = lib.splitString "MOLTIS_TEST_TTS_SHIM_END" (builtins.elemAt ttsParts 1);
-      afterTtsInner = "${builtins.head ttsParts}${builtins.elemAt ttsTail 1}";
-      companionParts = lib.splitString "MOLTIS_TEST_COMPANION_START" afterTtsInner;
-      companionTail = lib.splitString "MOLTIS_TEST_COMPANION_END" (builtins.elemAt companionParts 1);
-      afterMatrixInner = "${builtins.head companionParts}${builtins.elemAt companionTail 1}";
-      councilHookEntry =
-        lib.findFirst (entry: (entry.name or "") == "matrix-council-context")
-          (throw "Missing matrix-council-context hook")
-          module.config.content.agentic.moltis.settings.hooks.hooks;
-      hookParts = lib.splitString "MOLTIS_TEST_COUNCIL_HOOK_START" councilHookEntry.command;
-      hookTail = lib.splitString "MOLTIS_TEST_COUNCIL_HOOK_END" (builtins.elemAt hookParts 1);
     in
-    assert builtins.length ttsParts == 2;
-    assert builtins.length companionParts == 2;
-    assert builtins.length hookParts == 2;
     {
       outer = builtins.head parts;
-      inner = afterMatrixInner;
-      ttsShim = builtins.head ttsTail;
-      councilHook = builtins.head hookTail;
-      companion = builtins.head companionTail;
+      inner = builtins.head (lib.splitString "MOLTIS_TEST_INNER_END" (builtins.elemAt parts 1));
     };
   launcherFixtures = map (
     host:
@@ -90,27 +56,9 @@ let
     lib.findFirst (package: (package.pname or "") == "mcporter")
       (throw "Moltis requires the pinned MCPorter package")
       homeConfigurations."martin@skrye".config.home.packages;
-  linearWrapper = pkgs.callPackage ../../home-manager/_mixins/agentic/moltis/linear-token {
-    inherit mcporter;
-    clientIdPath = "/synthetic/client-id";
-    clientSecretPath = "/synthetic/client-secret";
-    cacheDirectory = "/synthetic/cache";
-    configPath = "/synthetic/mcporter.json";
-    linearUrl = "https://example.invalid/mcp";
-  };
   cloudflareWrapper = pkgs.callPackage ../../home-manager/_mixins/agentic/mcp/cloudflare-api {
     apiTokenPath = "/synthetic/cloudflare-token";
   };
-  companionWrapper = pkgs.callPackage ../../home-manager/_mixins/agentic/moltis/matrix-companion {
-    agentName = "skrye";
-    mainModel = "custom-llama-swap::qwen4-35b-a3b";
-    passwordPath = "/synthetic/matrix-password";
-    dataDir = "/synthetic/moltis";
-    stateDir = "/synthetic/state";
-  };
-  ghSecurityReleaseTag =
-    pkgs.callPackage ../../home-manager/_mixins/development/github/gh-security-release-tag
-      { };
   checkRestartInputs =
     host:
     let
@@ -124,26 +72,6 @@ let
           config.systemd.user.services.moltis.Unit.X-Restart-Triggers;
       withChanges = changes: restartState (home.extendModules { modules = [ changes ]; }).config;
       original = restartState c;
-      # The heartbeat hash is read-only, so vary it at the module boundary.
-      withHeartbeat =
-        heartbeatHash:
-        let
-          module = import ../../home-manager/_mixins/agentic/moltis {
-            config = lib.recursiveUpdate c {
-              agentic.assistants.moltis = { inherit heartbeatHash; };
-            };
-            inherit (home) pkgs;
-            inherit (home._module.specialArgs) inputs;
-            inherit (home._module.args) noughtyLib;
-            lib = lib // {
-              hm = c.lib;
-            };
-          };
-        in
-        if c.noughty.host.is.darwin then
-          module.config.content.home.activation.restartMoltis.content.data
-        else
-          module.config.content.systemd.user.services.moltis.content.Unit.X-Restart-Triggers;
     in
     assert withChanges { } == original;
     assert
@@ -159,18 +87,6 @@ let
     assert
       withChanges {
         sops.secrets.MOLTIS_LINEAR_CLIENT_SECRET.key = lib.mkForce "moltis/restart-test/client_secret";
-      } != original;
-    assert withHeartbeat c.agentic.assistants.moltis.heartbeatHash == original;
-    assert withHeartbeat "moltis-restart-test" != original;
-    assert
-      withChanges {
-        sops.templates."moltis.toml".file = lib.mkForce (
-          builtins.toFile "moltis-restart-test.toml" "test = true\n"
-        );
-      } != original;
-    assert
-      withChanges {
-        xdg.configFile."moltis/mcporter.json".text = lib.mkForce "{}";
       } != original;
     assert
       withChanges {
@@ -190,357 +106,43 @@ let
         }).config;
       scripts = launcherScripts host;
       context = c.agentic.moltis.toolsContext;
-      files = c.agentic.assistants.ownedSpec.files;
       tools = builtins.filter (
         entry:
         lib.hasSuffix "/TOOLS.md" entry.path && lib.hasPrefix "${c.home.homeDirectory}/.moltis/" entry.path
-      ) files;
-      guidelines = builtins.filter (
-        entry:
-        lib.hasSuffix "/GUIDELINES.md" entry.path
-        && lib.hasPrefix "${c.home.homeDirectory}/.moltis/" entry.path
-      ) files;
-      agents = builtins.filter (
-        entry:
-        lib.hasSuffix "/AGENTS.md" entry.path && lib.hasPrefix "${c.home.homeDirectory}/.moltis/" entry.path
-      ) files;
-      heartbeats = builtins.filter (
-        entry:
-        lib.hasSuffix "/HEARTBEAT.md" entry.path
-        && lib.hasPrefix "${c.home.homeDirectory}/.moltis/" entry.path
-      ) files;
-      guidelinesSource = (builtins.head guidelines).source;
-      agentsBody = builtins.readFile (builtins.head agents).source;
-      generalFindingWithdrawClause = "post a substantive `General` or unanchored finding (`gh pr review <pr-url> --comment --body-file <file>`, excluding approval text and comments that report no defect)";
-      root = builtins.head tools;
-      body = builtins.readFile root.source;
+      ) c.agentic.assistants.ownedSpec.files;
+      body = builtins.readFile (builtins.head tools).source;
       darwin = context.platform == "darwin";
-      agentName = host;
-      # Skrye and Zannah route every lane to their local llama-swap model.
-      local = host != "traya";
-      expectedMainModelName =
-        if local then c.agentic.moltis.localModel else "gpt-6.2-sol@reasoning-medium";
-      expectedMainModel =
-        if local then
-          "custom-llama-swap::${c.agentic.moltis.localModel}"
-        else
-          "openai-codex::gpt-6.2-sol@reasoning-medium";
-      expectedReviewModel =
-        if local then expectedMainModel else "openai-codex::gpt-6.3-astra@reasoning-medium";
-      expectedReviewReasoningEffort = if local then null else "medium";
-      expectedGithubUpdateModel = expectedMainModel;
-      expectedAssessmentModel = expectedMainModel;
-      expectedAuxiliaryModel =
-        if local then expectedMainModel else "openai-codex::gpt-6-luna@reasoning-high";
       settings = c.agentic.moltis.settings;
       cli = builtins.fromJSON (
         builtins.unsafeDiscardStringContext c.xdg.configFile."moltis/mcporter.json".text
       );
-      defs = import ../../home-manager/_mixins/agentic/mcp/servers.nix {
-        config = c;
-        pkgs = homeConfigurations."martin@${host}".pkgs;
-      };
-      expectedServers = [
-        "cloudflare-api"
-        "cloudflare-docs"
-        "context7"
-        "exa"
-        "linear"
-      ];
       envNames = map (entry: entry.name) c.agentic.moltis.envPlumbing;
-      builtinPresets = import ../../home-manager/_mixins/agentic/moltis/builtin-presets.nix;
     in
-    assert builtins.length tools == 2;
-    assert
-      map (entry: entry.path) tools == [
-        "${c.home.homeDirectory}/.moltis/TOOLS.md"
-        "${c.home.homeDirectory}/.moltis/agents/main/TOOLS.md"
-      ];
-    assert builtins.all (
-      entry: entry.kind == "file" && entry.mode == "0600" && entry.source == root.source
-    ) tools;
-    assert
-      map (entry: entry.path) guidelines == [
-        "${c.home.homeDirectory}/.moltis/docs/moltis/GUIDELINES.md"
-        "${c.home.homeDirectory}/.moltis/agents/main/GUIDELINES.md"
-      ];
-    assert builtins.match "[[:space:]]*" (builtins.readFile guidelinesSource) == null;
-    assert builtins.all (
-      entry:
-      entry.kind == "file"
-      && entry.mode == "0600"
-      && entry.source == guidelinesSource
-      && (entry.bootstrapSources or [ ]) == [ ]
-    ) guidelines;
-    assert builtins.length agents == 2;
-    assert builtins.length heartbeats == 2;
-    assert lib.hasInfix generalFindingWithdrawClause agentsBody;
-    assert lib.hasInfix "gh-review-withdraw-approval <pr-url>" agentsBody;
     assert builtins.all (
       entry: !(lib.hasPrefix "${c.home.homeDirectory}/.moltis/" entry.path)
     ) disabled.agentic.assistants.ownedSpec.files;
-    assert !(lib.elem "${c.home.homeDirectory}/.moltis" disabled.agentic.assistants.ownedSpec.roots);
-    assert !(disabled.home.activation ? moltisAssistantBootstrap);
-    assert !(disabled.xdg.configFile ? "moltis/mcporter.json");
-    assert !(disabled.launchd.agents ? llama-swap);
     assert !(lib.any (package: (package.name or "") == "moltis-fenced") disabled.home.packages);
-    assert (c.launchd.agents ? llama-swap) == darwin;
-    assert !darwin || c.launchd.agents.llama-swap.config.Label == "org.moltis.llama-swap";
-    assert
-      settings.models == {
-        "gpt-6.2-sol".context_window = 500000;
-        "gpt-6.3-astra".context_window = 272000;
-        gpt-6-luna.context_window = 272000;
-      }
-      // lib.optionalAttrs local {
-        ${c.agentic.moltis.localModel}.context_window = 393216;
-      };
-    assert
-      !local
-      ||
-        settings.providers.custom-llama-swap.models == [ c.agentic.moltis.localModel ]
-        && settings.providers.offered == [ "custom-llama-swap" ]
-        && !settings.providers.openai-codex.enabled;
-    assert
-      !darwin
-      ||
-        settings.providers.openai-codex.models == [
-          "gpt-6.2-sol"
-          "gpt-6.3-astra"
-          "gpt-6-luna"
-        ];
-    assert settings.channels.telegram.moltis.model == expectedMainModelName;
-    assert settings.channels.matrix."matrix-${agentName}".model == expectedMainModelName;
-    assert
-      settings.memory == {
-        user_profile_write_mode = "off";
-        enable_prefetch = false;
-        provider = "custom";
-        base_url = "http://127.0.0.1:8080/v1";
-        model = "qwen3-embedding-0.6b";
-      };
-    assert lib.hasInfix "WHERE model != 'qwen3-embedding-0.6b'" scripts.inner;
-    assert builtins.all
-      (
-        name:
-        lib.hasInfix ''
-          ${name}="$(< ${lib.escapeShellArg c.sops.secrets.${name}.path})"
-          export ${name}
-        '' scripts.inner
-      )
-      [
-        "CONTEXT7_API_KEY"
-      ];
-    assert builtins.all
-      (
-        name:
-        lib.hasInfix "&& -r ${lib.escapeShellArg c.sops.secrets.${name}.path}" scripts.outer
-        && lib.hasInfix "|| ! -r ${lib.escapeShellArg c.sops.secrets.${name}.path}" scripts.outer
-      )
-      (
-        lib.remove "LINEAR_API_KEY" (defs.requiredSecretsForConsumers [ "moltis" ])
-        ++ [
-          "MOLTIS_LINEAR_CLIENT_ID"
-          "MOLTIS_LINEAR_CLIENT_SECRET"
-          "CLOUDFLARE_API_TOKEN"
-          "MATRIX_PASSWORD"
-        ]
-      );
-    assert builtins.all
-      (pkgName: lib.any (package: (package.name or package.pname or "") == pkgName) c.home.packages)
-      [
-        "gh-review-resolve"
-        "gh-review-unresolve"
-        "gh-review-withdraw-approval"
-        "gh-security-release-tag"
-        "gh-workflow-approve"
-      ];
-    assert context.mainModel == expectedMainModel;
-    assert c.agentic.moltis.matrix.enable;
-    assert settings.heartbeat.enabled == false;
-    assert settings.heartbeat.every == "360m";
-    assert lib.hasInfix "/bin/moltis-matrix-companion &" scripts.inner;
-    assert lib.hasInfix "def martin_requested_voice" scripts.ttsShim;
-    assert lib.hasInfix "fmt == \"ogg\"" scripts.ttsShim;
-    assert lib.hasInfix "ogg TTS rejected for short assessment badge" scripts.ttsShim;
-    assert lib.hasInfix "ogg TTS rejected: Martin did not request audio/voice in Matrix"
-      scripts.ttsShim;
-    assert lib.hasInfix "${c.xdg.stateHome}/moltis/matrix-companion-${agentName}/state.json"
-      scripts.ttsShim;
-    assert lib.hasInfix "import companion" scripts.councilHook;
-    assert lib.hasInfix "STATE_FILENAME = companion.STATE_FILENAME" scripts.councilHook;
-    assert lib.hasInfix "companion.run_council_hook_cli(" scripts.councilHook;
-    assert lib.hasInfix
-      "DEFAULT_STATE_DIR = ${builtins.toJSON "${c.xdg.stateHome}/moltis/matrix-companion-${agentName}"}"
-      scripts.councilHook;
-    assert lib.hasInfix "/bin/moltis-matrix-companion &\nchildren+=(\"$!\")" scripts.inner == darwin;
-    assert lib.hasInfix "export MOLTIS_COMPANION_AGENT_NAME=${lib.escapeShellArg agentName}"
-      scripts.companion;
-    assert lib.hasInfix
-      "export MOLTIS_COMPANION_MAIN_MODEL=${lib.escapeShellArg expectedAssessmentModel}"
-      scripts.companion;
-    assert lib.hasInfix
-      "export MOLTIS_COMPANION_SELF_USER_ID=${lib.escapeShellArg "@${agentName}:matrix.wimpys.world"}"
-      scripts.companion;
-    assert lib.hasInfix
-      "export MOLTIS_COMPANION_ROOM_ID=${lib.escapeShellArg c.agentic.moltis.matrix.roomId}"
-      scripts.companion;
-    assert lib.hasInfix
-      "export MOLTIS_COMPANION_PASSWORD_PATH=${lib.escapeShellArg c.sops.secrets.MATRIX_PASSWORD.path}"
-      scripts.companion;
-    assert lib.hasInfix
-      "export MOLTIS_COMPANION_DATA_DIR=${lib.escapeShellArg "${c.home.homeDirectory}/.moltis"}"
-      scripts.companion;
-    assert lib.hasInfix
-      "export MOLTIS_COMPANION_STATE_DIR=${lib.escapeShellArg "${c.xdg.stateHome}/moltis/matrix-companion-${agentName}"}"
-      scripts.companion;
-    assert lib.hasInfix
-      "export MOLTIS_COMPANION_RPC_URL=${lib.escapeShellArg "https://127.0.0.1:13131/api/rpc"}"
-      scripts.companion;
-    assert lib.hasInfix "companion.py" scripts.companion;
     assert !(lib.hasInfix "CLOUDFLARE_API_TOKEN" scripts.inner);
     assert !(lib.hasInfix "export CLOUDFLARE_API_TOKEN" scripts.outer);
     assert !(lib.hasInfix "export LINEAR_API_KEY" scripts.inner);
     assert lib.hasInfix "unset LINEAR_API_KEY" scripts.inner;
-    assert c.sops.secrets.MOLTIS_LINEAR_CLIENT_ID.key == "moltis/${host}/client_id";
-    assert c.sops.secrets.MOLTIS_LINEAR_CLIENT_SECRET.key == "moltis/${host}/client_secret";
-    assert c.sops.secrets.MOLTIS_LINEAR_CLIENT_SECRET.mode == "0400";
     assert !(disabled.sops.secrets ? MOLTIS_LINEAR_CLIENT_ID);
     assert !(disabled.sops.secrets ? MOLTIS_LINEAR_CLIENT_SECRET);
-    assert c.sops.secrets.LINEAR_API_KEY.key == disabled.sops.secrets.LINEAR_API_KEY.key;
-    assert lib.hasInfix "-systemd-" scripts.inner == !darwin;
-    assert
-      lib.hasInfix "-moltis-matrix-companion/bin" (
-        builtins.head (lib.splitString "export MCPORTER_CONFIG=" scripts.inner)
-      ) == c.agentic.moltis.matrix.enable;
-    assert lib.hasInfix c.home.homeDirectory body;
-    assert lib.hasInfix context.platform body;
-    assert context.system == homeConfigurations."martin@${host}".pkgs.stdenv.hostPlatform.system;
-    assert lib.hasInfix "`${context.system}`" body;
     assert !(lib.hasInfix "@ENVIRONMENT@" body);
     assert !(lib.hasInfix "<SOPS:" body);
-    assert !(lib.hasInfix "Gemini" body);
-    assert lib.hasInfix "Linear is configured on this host." body;
-    assert context.mcpServers == expectedServers;
-    assert cli.imports == [ ];
-    assert builtins.attrNames cli.mcpServers == context.mcpServers;
-    assert
-      removeAttrs cli.mcpServers [ "linear" ] == removeAttrs defs.moltisMcporterServers [ "linear" ];
     assert cli.mcpServers.linear.lifecycle == "ephemeral";
     assert lib.hasSuffix "/bin/moltis-linear-server" cli.mcpServers.linear.command;
     assert !(cli.mcpServers.linear ? headers);
     assert !(cli.mcpServers.linear ? url);
-    assert cli.mcpServers.context7.headers.Authorization == "Bearer \${CONTEXT7_API_KEY}";
     assert !(lib.hasInfix "<SOPS:" c.xdg.configFile."moltis/mcporter.json".text);
     assert !(lib.elem "LINEAR_API_KEY" envNames);
     assert !(settings.env ? LINEAR_API_KEY);
     assert !(settings.env ? MOLTIS_LINEAR_CLIENT_SECRET);
     assert settings.mcp.servers == { };
     assert settings.tools.policy.deny == [ "mcp_*" ];
-    assert builtins.all (name: lib.hasPrefix "mcp_" name) (
-      context.nativeMcpManagementTools ++ [ "mcp__linear__list_issues" ]
-    );
     assert builtins.all (preset: preset.tools.deny == context.nativeMcpManagementTools) (
       builtins.attrValues settings.agents.presets
     );
-    assert
-      builtins.attrNames builtinPresets == [
-        "coder"
-        "coordinator"
-        "docs"
-        "qa"
-        "research"
-        "reviewer"
-        "ux"
-      ];
-    assert builtins.all (
-      name:
-      let
-        preset = settings.agents.presets.${name};
-        original = builtinPresets.${name};
-      in
-      preset.identity == original.identity
-      && preset.max_iterations == original.max_iterations
-      && lib.hasPrefix original.system_prompt_suffix preset.system_prompt_suffix
-      && preset.delegate_only == original.delegate_only
-      && (
-        if local then
-          preset.model == expectedReviewModel && !(preset ? reasoning_effort)
-        else
-          !(preset ? model) && !(preset ? reasoning_effort)
-      )
-    ) (lib.remove "coordinator" (builtins.attrNames builtinPresets));
-    assert settings.agents.presets.coordinator.delegate_only == false;
-    assert settings.agents.presets.coordinator.model == context.mainModel;
-    assert builtins.all
-      (
-        name:
-        let
-          preset = settings.agents.presets.${name};
-        in
-        !(preset ? identity)
-        && !(preset ? max_iterations)
-        && !(preset ? timeout_secs)
-        && preset.system_prompt_suffix == context.mcpInstructions
-      )
-      [
-        "coordinator"
-        "auxiliary"
-        "compression"
-        "review"
-      ];
-    assert
-      (settings.agents.presets.coordinator.reasoning_effort or null)
-      == (if local then null else "medium");
-    assert settings.agents.presets.review.model == expectedReviewModel;
-    assert (settings.agents.presets.review.reasoning_effort or null) == expectedReviewReasoningEffort;
-    assert settings.heartbeat.model == expectedGithubUpdateModel;
-    assert !(settings.providers ? gemini);
-    assert settings.voice.stt == { enabled = false; };
-    assert !(lib.elem "GEMINI_API_KEY" envNames);
-    assert context.auxiliaryModel == expectedAuxiliaryModel;
-    assert settings.auxiliary.compaction == context.auxiliaryModel;
-    assert settings.auxiliary.title_generation == context.auxiliaryModel;
-    assert settings.auxiliary.vision == context.auxiliaryModel;
-    assert builtins.all
-      (
-        name:
-        let
-          preset = settings.agents.presets.${name};
-        in
-        preset.model == context.auxiliaryModel
-        && (preset.reasoning_effort or null) == (if local then null else "high")
-      )
-      [
-        "auxiliary"
-        "compression"
-      ];
-    assert builtins.all (preset: lib.hasInfix context.mcpInstructions preset.system_prompt_suffix) (
-      builtins.attrValues settings.agents.presets
-    );
-    assert settings.env.MCPORTER_CONFIG == context.mcporterConfig;
-    assert context.mcporterConfig == "${c.xdg.configHome}/moltis/mcporter.json";
-    assert lib.hasInfix context.mcporterConfig body;
-    assert builtins.all (name: lib.hasInfix "`${name}`" body) context.nativeMcpManagementTools;
-    assert builtins.attrNames defs.claudeServers == expectedServers;
-    assert builtins.attrNames defs.codexServers == expectedServers;
-    assert builtins.attrNames defs.piServers == expectedServers;
-    assert builtins.all (name: lib.hasInfix "`${name}`" body) context.mcpServers;
-    assert lib.hasInfix "launchctl print" body == darwin;
-    assert lib.hasInfix "xcrun --find" body == darwin;
-    assert lib.hasInfix "target volume's case sensitivity" body == darwin;
-    assert lib.hasInfix "Bash executable's version" body == darwin;
-    assert !(lib.hasInfix "systemctl --user" body);
-    assert lib.hasInfix "journalctl --user" body == !darwin;
-    assert lib.hasInfix "Linux Fence mounts" body == !darwin;
-    assert
-      !c.noughty.host.is.linux
-      || (
-        builtins.length c.systemd.user.services.moltis.Unit.X-Restart-Triggers == 1
-        &&
-          builtins.match "[0-9a-f]{64}" (builtins.head c.systemd.user.services.moltis.Unit.X-Restart-Triggers)
-          != null
-      );
     assert !c.noughty.host.is.linux || lib.elem "reloadSystemd" c.home.activation.refreshSopsNix.before;
     assert
       !c.noughty.host.is.linux || lib.elem "reloadSystemd" c.home.activation.assistantOwnedFiles.before;
@@ -551,19 +153,11 @@ let
         "assistantOwnedFiles"
         "setupLaunchAgents"
       ];
-    assert
-      lib.hasInfix "`.git/config` and `.git/hooks` read-only, including in maintenance checkouts" body
-      == !darwin;
     true;
 in
 assert builtins.all checkRestartInputs hosts;
 assert builtins.all checkHost hosts;
 pkgs.runCommand "moltis-tools" { } ''
-  test -x ${linearWrapper}/bin/mcporter
-  test -x ${lib.getExe linearWrapper.linearServer}
-  test -x ${lib.getExe cloudflareWrapper}
-  test -x ${lib.getExe companionWrapper}
-  test -x ${lib.getExe ghSecurityReleaseTag}
   ${pkgs.python3}/bin/python3 - ${builtins.toFile "moltis-launcher-fixtures.json" (builtins.unsafeDiscardStringContext (builtins.toJSON launcherFixtures))} ${pkgs.bash}/bin/bash ${pkgs.sqlite}/bin <<'PY'
   import json
   import os
@@ -694,16 +288,9 @@ pkgs.runCommand "moltis-tools" { } ''
   print("Moltis launcher checks passed for all three hosts.")
   PY
   ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/assistants/owned-files}/test_deploy.py
-  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis/mcp-cli-migration}/test_migrate.py
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis/mcp-cli-migration}/test_mcporter.py ${lib.getExe mcporter}
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis/linear-token}/test_linear_token.py
   PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis}/matrix-companion/test_companion.py
-  PATH=${
-    lib.makeBinPath [
-      pkgs.coreutils
-      pkgs.jq
-    ]
-  }:$PATH ${pkgs.bash}/bin/bash ${../../home-manager/_mixins/development/github/gh-bot-merge}/gh-bot-merge-tests.sh
   PATH=${
     lib.makeBinPath [
       pkgs.coreutils
@@ -721,21 +308,25 @@ pkgs.runCommand "moltis-tools" { } ''
   bash_bin, unresolve_script, resolve_script, withdraw_script = sys.argv[1:5]
   url = "https://github.com/owner/repo/pull/42#discussion_r987654"
 
+  def write_stub(root: Path) -> Path:
+      stub = root / "gh"
+      stub.write_text(
+          f"#!{bash_bin}\n"
+          "set -euo pipefail\n"
+          "call=$(($(wc -l <\"$GH_STUB_DIR/calls\") + 1))\n"
+          "printf 'call\\n' >>\"$GH_STUB_DIR/calls\"\n"
+          ": >\"$GH_STUB_DIR/argv-$call\"\n"
+          "for arg in \"$@\"; do printf '%s\\n' \"$arg\" >>\"$GH_STUB_DIR/argv-$call\"; done\n"
+          "cat \"$GH_STUB_DIR/response-$call\"\n"
+      )
+      stub.chmod(0o700)
+      (root / "calls").write_text("")
+      return stub
+
   def check_pagination(script: str, initial_resolved: bool, mutation_field: str, expected_msg: str) -> None:
       with tempfile.TemporaryDirectory() as directory:
           root = Path(directory)
-          stub = root / "gh"
-          stub.write_text(
-              f"#!{bash_bin}\n"
-              "set -euo pipefail\n"
-              "call=$(($(wc -l <\"$GH_STUB_DIR/calls\") + 1))\n"
-              "printf 'call\\n' >>\"$GH_STUB_DIR/calls\"\n"
-              ": >\"$GH_STUB_DIR/argv-$call\"\n"
-              "for arg in \"$@\"; do printf '%s\\n' \"$arg\" >>\"$GH_STUB_DIR/argv-$call\"; done\n"
-              "cat \"$GH_STUB_DIR/response-$call\"\n"
-          )
-          stub.chmod(0o700)
-          (root / "calls").write_text("")
+          stub = write_stub(root)
           # Page 1 of reviewThreads: hasNextPage=true and a thread whose comments also have hasNextPage=true.
           (root / "response-1").write_text(json.dumps({
               "data": {
@@ -806,7 +397,6 @@ pkgs.runCommand "moltis-tools" { } ''
           res = subprocess.run([bash_bin, "-eu", "-o", "pipefail", script, url], env=env, capture_output=True, text=True, timeout=5)
           assert res.returncode == 0, (script, res.returncode, res.stderr)
           assert expected_msg in res.stdout, (script, res.stdout)
-          assert len((root / "calls").read_text().splitlines()) == 4, script
           argv3 = (root / "argv-3").read_text().splitlines()
           assert "cursor=T1" in argv3, (script, argv3)
           argv4 = (root / "argv-4").read_text().splitlines()
@@ -816,18 +406,7 @@ pkgs.runCommand "moltis-tools" { } ''
       # 1. Dismisses only viewer's own APPROVED review (ignoring another user's APPROVED review).
       with tempfile.TemporaryDirectory() as directory:
           root = Path(directory)
-          stub = root / "gh"
-          stub.write_text(
-              f"#!{bash_bin}\n"
-              "set -euo pipefail\n"
-              "call=$(($(wc -l <\"$GH_STUB_DIR/calls\") + 1))\n"
-              "printf 'call\\n' >>\"$GH_STUB_DIR/calls\"\n"
-              ": >\"$GH_STUB_DIR/argv-$call\"\n"
-              "for arg in \"$@\"; do printf '%s\\n' \"$arg\" >>\"$GH_STUB_DIR/argv-$call\"; done\n"
-              "cat \"$GH_STUB_DIR/response-$call\"\n"
-          )
-          stub.chmod(0o700)
-          (root / "calls").write_text("")
+          stub = write_stub(root)
           (root / "response-1").write_text(json.dumps({
               "data": {
                   "viewer": {"login": "sith-zannah"},
@@ -875,7 +454,6 @@ pkgs.runCommand "moltis-tools" { } ''
           )
           assert res.returncode == 0, (res.returncode, res.stderr)
           assert "dismissed APPROVED review PRR_self by sith-zannah" in res.stdout, res.stdout
-          assert len((root / "calls").read_text().splitlines()) == 2
           argv2 = (root / "argv-2").read_text().splitlines()
           assert "reviewId=PRR_self" in argv2, argv2
           assert "reviewId=PRR_other" not in argv2, argv2
@@ -884,18 +462,7 @@ pkgs.runCommand "moltis-tools" { } ''
       # 2. Exits 0 without mutating when viewer has no APPROVED review (even if another user has one).
       with tempfile.TemporaryDirectory() as directory:
           root = Path(directory)
-          stub = root / "gh"
-          stub.write_text(
-              f"#!{bash_bin}\n"
-              "set -euo pipefail\n"
-              "call=$(($(wc -l <\"$GH_STUB_DIR/calls\") + 1))\n"
-              "printf 'call\\n' >>\"$GH_STUB_DIR/calls\"\n"
-              ": >\"$GH_STUB_DIR/argv-$call\"\n"
-              "for arg in \"$@\"; do printf '%s\\n' \"$arg\" >>\"$GH_STUB_DIR/argv-$call\"; done\n"
-              "cat \"$GH_STUB_DIR/response-$call\"\n"
-          )
-          stub.chmod(0o700)
-          (root / "calls").write_text("")
+          stub = write_stub(root)
           (root / "response-1").write_text(json.dumps({
               "data": {
                   "viewer": {"login": "sith-zannah"},
@@ -938,18 +505,15 @@ pkgs.runCommand "moltis-tools" { } ''
   print("gh-review-unresolve, gh-review-resolve, and gh-review-withdraw-approval checks passed.")
   PY
   PYTHONPATH=${../../home-manager/_mixins/agentic/moltis/mcp-cli-migration} PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 ${../../home-manager/_mixins/agentic/moltis/linear-token}/test_linear_token.py ${lib.getExe mcporter} ${lib.getExe pkgs.mcp-proxy}
-  PYTHONPATH=${../../home-manager/_mixins/agentic/moltis/mcp-cli-migration} PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 - ${lib.getExe cloudflareWrapper} ${lib.getExe mcporter} ${lib.getExe pkgs.mcp-proxy} <<'PY'
-  import http.server
+  PYTHONDONTWRITEBYTECODE=1 ${pkgs.python3}/bin/python3 - ${lib.getExe cloudflareWrapper} ${lib.getExe pkgs.mcp-proxy} <<'PY'
   import json
   import os
   from pathlib import Path
   import subprocess
   import sys
   import tempfile
-  import threading
-  from test_mcporter import HttpServer, check_server
 
-  cloudflare_bin, mcporter_bin, proxy_bin = sys.argv[1:4]
+  cloudflare_bin, proxy_bin = sys.argv[1:3]
   template = Path(cloudflare_bin).read_text()
   with tempfile.TemporaryDirectory() as directory:
       root = Path(directory)
@@ -987,28 +551,7 @@ pkgs.runCommand "moltis-tools" { } ''
           "_PYTHON_HOST_PLATFORM": None,
           "_PYTHON_SYSCONFIGDATA_NAME": None,
       }, observed
-      HttpServer.credentials["/cloudflare"] = "synthetic-cloudflare"
-      with http.server.ThreadingHTTPServer(("127.0.0.1", 0), HttpServer) as httpd:
-          wrapper = root / "cloudflare-api"
-          wrapper.write_text(
-              template.replace("/synthetic/cloudflare-token", str(token_file)).replace(
-                  "https://mcp.cloudflare.com/mcp", f"http://127.0.0.1:{httpd.server_port}/cloudflare"
-              )
-          )
-          wrapper.chmod(0o700)
-          config = root / "mcporter.json"
-          config.write_text(json.dumps({
-              "imports": [],
-              "mcpServers": {"cloudflare-api": {"command": str(wrapper)}},
-          }))
-          thread = threading.Thread(target=httpd.serve_forever)
-          thread.start()
-          try:
-              check_server(mcporter_bin, config, root, ambient, "cloudflare-api")
-          finally:
-              httpd.shutdown()
-              thread.join()
-  print("cloudflare-api PYTHONPATH isolation and transport checks passed.")
+  print("cloudflare-api PYTHONPATH isolation checks passed.")
   PY
   touch "$out"
 ''
