@@ -82,7 +82,6 @@ let
     configPath = mcporterConfig;
     linearUrl = mcpServerDefs.moltisMcporterServers.linear.url;
   };
-  mcpCliMigration = pkgs.callPackage ./mcp-cli-migration { };
   nativeMcpManagementTools = [
     "mcp_list"
     "mcp_add"
@@ -965,7 +964,6 @@ let
         export ${name}
       '') mcpExportedSecrets}
       export MOLTIS_DATA_DIR=${lib.escapeShellArg "${homeDir}/.moltis"}
-      ${lib.getExe mcpCliMigration} "$MOLTIS_DATA_DIR"
 
       export GH_TOKEN
       GH_TOKEN="$(< "${ghTokenPath}")"
