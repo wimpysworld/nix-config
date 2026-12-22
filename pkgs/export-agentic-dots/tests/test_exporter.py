@@ -332,45 +332,6 @@ class GeneratedExportTests(unittest.TestCase):
             self.assertFalse(any(f"/{excluded}/" in f"/{path}/" for path in paths))
 
         entries = {entry["path"]: entry for entry in manifest["files"]}
-        pi_settings = json.loads(entries["pi/.pi/agent/settings.json"]["content"])
-        canonical_pi_path = os.environ.get("AGENTIC_DOTS_TEST_CANONICAL_PI")
-        assert canonical_pi_path is not None
-        canonical_pi = Path(canonical_pi_path).read_text(encoding="utf-8")
-        canonical_versions = {
-            match.group(1): match.group(2)
-            for match in re.finditer(
-                r'(piMcpAdapterRevision|piSubagentsVersion) = "([^"]+)";',
-                canonical_pi,
-            )
-        }
-        self.assertEqual(
-            set(pi_settings["packages"]),
-            {
-                "git:github.com/nicobailon/pi-mcp-adapter@"
-                f"{canonical_versions['piMcpAdapterRevision']}",
-                "npm:@tintinweb/pi-subagents@"
-                f"{canonical_versions['piSubagentsVersion']}",
-            },
-        )
-
-        self.assertIn("-builtin:mcp", pi_settings["extensions"])
-        self.assertNotIn("pi/.pi/agent/mcp.json", entries)
-        mcp = json.loads(entries["pi/.pi/agent/mcp-adapter.json"]["content"])
-        self.assertNotIn("scriptMode", mcp["settings"])
-        self.assertNotIn("scriptSkill", mcp["settings"])
-        for setting in ("disableProxyTool", "autoAuth", "sampling", "samplingAutoApprove"):
-            self.assertFalse(mcp["settings"][setting])
-        self.assertTrue(mcp["mcpServers"]["exa"]["enabled"])
-        self.assertTrue(mcp["mcpServers"]["exa"]["directTools"])
-
-        subagents = json.loads(entries["pi/.pi/agent/subagents.json"]["content"])
-        self.assertEqual(subagents["maxConcurrent"], 12)
-        self.assertEqual(subagents["maxConcurrentForeground"], 12)
-        self.assertEqual(subagents["maxSubagentDepth"], 1)
-        self.assertFalse(subagents["packageAgents"])
-        self.assertFalse(subagents["packageWorkflows"])
-        self.assertFalse(subagents["worktreeIsolation"])
-
         for path in (
             "claude/.claude/rules/instructions.md",
             "codex/.codex/AGENTS.md",

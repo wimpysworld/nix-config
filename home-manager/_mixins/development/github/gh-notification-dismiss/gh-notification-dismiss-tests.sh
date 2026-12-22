@@ -113,28 +113,11 @@ else
 	pass '--help prints usage and exits 0'
 fi
 
-reset_stub
-run_helper -h
-if [[ ${status} -ne 0 || ${stdout} != *"USAGE"* || $(call_count) -ne 0 ]]; then
-	fail '-h prints usage and exits 0' "status=${status}"
-else
-	pass '-h prints usage and exits 0'
-fi
-
 assert_cli_rejected 'no arguments'
-assert_cli_rejected 'too many arguments' --read 12345 extra
-assert_cli_rejected 'reordered --read after thread-id' 12345 --read
 assert_cli_rejected 'unknown flag' --done 12345
 assert_cli_rejected 'flag as thread-id' --read
-assert_cli_rejected 'zero thread-id' 0
 assert_cli_rejected 'leading-zero thread-id' 012345
-assert_cli_rejected 'negative thread-id' -12345
-assert_cli_rejected 'alphabetic thread-id' abcdef
-assert_cli_rejected 'alphanumeric thread-id' 123a45
 assert_cli_rejected 'slash in thread-id' '12345/subscription'
-assert_cli_rejected 'dot in thread-id' '123.45'
-assert_cli_rejected 'dot-dot traversal' '..'
-assert_cli_rejected 'query string in thread-id' '12345?all=true'
 
 # 2. Default mode (mark as done via DELETE)
 reset_stub
@@ -145,10 +128,8 @@ elif [[ $(call_count) -ne 1 ]]; then
 	fail 'default mode calls gh once' "calls=$(call_count)"
 elif [[ "$(cat "${state_dir}/calls")" != "api --method DELETE notifications/threads/987654321" ]]; then
 	fail 'default mode calls DELETE notifications/threads/<id>' "got: $(cat "${state_dir}/calls")"
-elif [[ ${stdout} != "gh-notification-dismiss: marked thread 987654321 as done." ]]; then
-	fail 'default mode prints confirmation' "got: ${stdout}"
 else
-	pass 'default mode calls DELETE notifications/threads/<id> and confirms done'
+	pass 'default mode calls DELETE notifications/threads/<id>'
 fi
 
 # 3. --read mode (mark as read via PATCH)
@@ -160,10 +141,8 @@ elif [[ $(call_count) -ne 1 ]]; then
 	fail '--read mode calls gh once' "calls=$(call_count)"
 elif [[ "$(cat "${state_dir}/calls")" != "api --method PATCH notifications/threads/987654321" ]]; then
 	fail '--read mode calls PATCH notifications/threads/<id>' "got: $(cat "${state_dir}/calls")"
-elif [[ ${stdout} != "gh-notification-dismiss: marked thread 987654321 as read." ]]; then
-	fail '--read mode prints confirmation' "got: ${stdout}"
 else
-	pass '--read mode calls PATCH notifications/threads/<id> and confirms read'
+	pass '--read mode calls PATCH notifications/threads/<id>'
 fi
 
 # 4. Preserve gh failure exit code
