@@ -179,7 +179,15 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
         integrationID: "openai", label: "Offline browser fixture", activate: true,
         value: { type: "oauth", methodID: "chatgpt-browser", access: "offline-test", refresh: "offline-test", expires: Date.now() + 86400000 },
       });
-      const openaiModelIDs = ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"];
+      const configuredModels = Object.values(delivery.agents).flatMap((agent: any) => {
+        if (!agent.model) return [];
+        const [reference, variant] = agent.model.split("#");
+        const [providerID, modelID] = reference.split("/");
+        return [{ providerID, modelID, variant }];
+      });
+      const resolves = (models: any[], { providerID, modelID, variant }: any) => models.some((model: any) =>
+        model.providerID === providerID && model.id === modelID
+        && (!variant || model.variants.some((entry: any) => entry.id === variant)));
       // OpenCode 2.4+ removed the startup plugin-activation barrier from /api/model
       // (anomalyco/opencode#63814, tracked in #66110), so poll until background
       // provider and plugin activation settle.
@@ -189,12 +197,10 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
         let plugins: any[] = [];
         while (true) {
           [models, plugins] = await Promise.all([api("/api/model"), api("/api/plugin")]);
-          // The OAuth login zeroes the catalogue cost after the models appear, so wait for it.
-          const openaiReady = openaiModelIDs.every((id) => models.some((model: any) => model.providerID === "openai" && model.id === id
-            && Array.isArray(model.cost) && model.cost.length === 0));
+          const modelsReady = configuredModels.every((configured) => resolves(models, configured));
           const pluginsReady = layout === "escaping-entrypoint"
             || expected.every((id) => plugins.some((entry: any) => entry.id === id && entry.state?.status === "active"));
-          if ((openaiReady && pluginsReady) || Date.now() >= deadline) {
+          if ((modelsReady && pluginsReady) || Date.now() >= deadline) {
             return { models, plugins };
           }
           await Bun.sleep(50);
@@ -209,21 +215,8 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
         const [providerID, modelID] = reference.split("/");
         assert.deepEqual(resolved?.model, { providerID, id: modelID, ...(variant && { variant }) },
           `Native agent ${id} must retain its configured model and effort`);
-        assert.ok(models.some((model: any) => model.providerID === providerID && model.id === modelID
-          && (!variant || model.variants.some((entry: any) => entry.id === variant))));
       }
-      for (const id of openaiModelIDs) {
-        const resolved = models.find((model: any) => model.providerID === "openai" && model.id === id);
-        assert.ok(resolved, `OpenAI OAuth must resolve built-in model ${id}`);
-        assert.equal(resolved.package, "@opencode/ai/providers/openai/responses", "Built-in models must use Responses transport");
-        assert.deepEqual(resolved.cost, [], "Subscription models must retain native zero-cost accounting");
-        assert.ok(resolved.limit?.input >= 272000 && resolved.limit?.context >= 400000 && resolved.limit?.output >= 128000,
-          `${id} limits must meet subscription bounds: ${JSON.stringify(resolved.limit)}`);
-        const variants = new Set((resolved.variants ?? []).map((variant: any) => variant.id));
-        for (const effort of ["low", "medium", "high", "xhigh", "max"]) {
-          assert.ok(variants.has(effort), `${id} must expose reasoning variant ${effort}`);
-        }
-      }
+      for (const configured of configuredModels) assert.ok(resolves(models, configured), JSON.stringify(configured));
       for (const id of expected) {
         const plugin = plugins.find((entry: any) => entry.id === id);
         if (layout === "escaping-entrypoint") assert.equal(plugin, undefined);

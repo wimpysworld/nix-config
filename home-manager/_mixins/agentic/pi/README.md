@@ -224,12 +224,6 @@ hidden custom message path because streaming input does not run
 `before_agent_start`. SDK prompt commands pass through because
 their source paths can be virtual.
 
-Run the focused tests with:
-
-```console
-node --experimental-loader ./home-manager/_mixins/agentic/pi/extensions/prompt-template-display/test-loader.mjs --test home-manager/_mixins/agentic/pi/extensions/prompt-template-display/index.test.ts
-```
-
 `communication-rules` lives at `~/.pi/agent/extensions/communication-rules/`.
 It receives the complete body of the `communication-rules` skill without
 frontmatter. Pi also installs the skill under `~/.pi/agent/skills/`, while

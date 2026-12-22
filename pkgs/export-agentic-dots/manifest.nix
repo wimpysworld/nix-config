@@ -294,7 +294,6 @@ let
     "hooks/communication-rules/core/state.py"
     "hooks/communication-rules/core/types.py"
     "pi/extensions/hardware-cursor/index.ts"
-    "pi/extensions/prompt-template-display/index.test.ts"
     "pi/extensions/prompt-template-display/index.ts"
     "pi/extensions/prompt-template-display/test-loader.mjs"
     "pi/extensions/prompt-template-display/types.d.ts"

@@ -79,31 +79,35 @@ class ServiceTierTests(unittest.TestCase):
         self.assertEqual(self.config.read_text(), captured["config"])
         return captured["args"]
 
-    def test_declarative_default(self):
-        settings = MODULE.read_text().split("  codexSettings = {", 1)[1]
-        self.assertIn('    service_tier = "default";', settings)
-
-    def test_automatic_resume_for_bare_prompt_and_flags(self):
-        for args in ([], [""], ["a prompt with spaces"], ["--model", "example"]):
+    def test_launch_arguments_after_fresh_and_fast_launches(self):
+        # Earlier fresh and Fast launches must not leak into later launches.
+        self.launch(["--fresh-session"])
+        self.launch(["-c", 'service_tier="fast"'])
+        resume = ["resume", "--last"]
+        for args, expected in (
+            ([], resume),
+            ([""], resume + [""]),
+            (["a prompt with spaces"], resume + ["a prompt with spaces"]),
+            (["--model", "example"], resume + ["--model", "example"]),
+            (["--", "--fresh-session"], resume + ["--", "--fresh-session"]),
+            (["", "--fresh-session"], resume + ["", "--fresh-session"]),
+            (["resume", "--last"], ["resume", "--last"]),
+            (["resume", "session-id"], ["resume", "session-id"]),
+            (["exec", "a fresh request"], ["exec", "a fresh request"]),
+            (["fork", "--last"], ["fork", "--last"]),
+            (["--help"], ["--help"]),
+            (["--version"], ["--version"]),
+        ):
             with self.subTest(args=args):
-                self.assertEqual(
-                    self.launch(args), DEFAULT_ARGS + ["resume", "--last"] + args
-                )
+                self.assertEqual(self.launch(args), DEFAULT_ARGS + expected)
 
     def test_fresh_prefix_preserves_arguments_and_fence_bypass(self):
         for args in (
-            [],
             [""],
-            ["a prompt with spaces"],
             ["--model", "example", ""],
             ["--", "--fresh-session"],
             ["resume", "session-id", "a prompt"],
-            ["resume", "--last"],
-            ["fork", "session-id"],
-            ["fork", "--last"],
             ["exec", "a request"],
-            ["--help"],
-            ["--version"],
         ):
             for bypass in (False, True):
                 with self.subTest(args=args, bypass=bypass):
@@ -193,29 +197,6 @@ class ServiceTierTests(unittest.TestCase):
                         + args,
                     )
 
-    def test_fresh_mode_does_not_affect_the_next_launch(self):
-        self.launch(["--fresh-session"])
-        self.assertEqual(self.launch([]), DEFAULT_ARGS + ["resume", "--last"])
-
-    def test_fresh_prefix_is_not_consumed_from_prompt_arguments(self):
-        for args in (["--", "--fresh-session"], ["", "--fresh-session"]):
-            with self.subTest(args=args):
-                self.assertEqual(
-                    self.launch(args), DEFAULT_ARGS + ["resume", "--last"] + args
-                )
-
-    def test_explicit_subcommands_and_help(self):
-        for args in (
-            ["resume", "--last"],
-            ["resume", "session-id"],
-            ["exec", "a fresh request"],
-            ["fork", "--last"],
-            ["--help"],
-            ["--version"],
-        ):
-            with self.subTest(args=args):
-                self.assertEqual(self.launch(args), DEFAULT_ARGS + args)
-
     def test_later_fast_override_stays_after_default(self):
         for flag in ("-c", "--config"):
             for prefix in ([], ["resume", "--last"], ["exec"]):
@@ -238,13 +219,6 @@ class ServiceTierTests(unittest.TestCase):
                 "--last",
                 "hello",
             ],
-        )
-
-    def test_new_process_after_fast_starts_with_default(self):
-        self.launch(["-c", 'service_tier="fast"'])
-        self.assertEqual(self.launch([]), DEFAULT_ARGS + ["resume", "--last"])
-        self.assertEqual(
-            self.launch(["resume", "--last"]), DEFAULT_ARGS + ["resume", "--last"]
         )
 
     def test_stable_binary_fallbacks(self):

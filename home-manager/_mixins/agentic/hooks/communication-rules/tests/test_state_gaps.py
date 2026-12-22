@@ -35,135 +35,73 @@ from core.types import ExtractorRecord
 
 
 class ReadIsolation(AdvisoryCase):
-    def test_read_method_overrides_a_publication_tool_name(self):
-        for agent in AGENTS:
-            payload = publication(agent)
-            tool_call_obj = payload.get("toolCall")
-            nested_args = (
-                tool_call_obj.get("args") if isinstance(tool_call_obj, dict) else None
-            )
-            arguments = payload.get(
-                "tool_input",
-                payload.get("input", payload.get("args", nested_args)),
-            )
-            assert isinstance(arguments, dict)
-            arguments["method"] = "get"
-            with patch.object(dispatcher, "_run_scan") as scanner:
-                assert_record(self, invoke(agent, TOOL_EVENTS[agent], payload), "pass")
-                scanner.assert_not_called()
-
-    def test_read_search_comment_review_and_identifier_fields_never_reach_scanner(self):
-        names = (
+    def test_read_input_never_reaches_scanner(self):
+        read_tools = (
             "mcp__github__get_pull_request_review",
             "mcp__github__list_review_comments",
             "mcp__github__read_comment",
             "mcp__github__search_issues",
             "mcp__linear__get_issue",
         )
-        for agent in AGENTS:
-            for name in names:
-                with self.subTest(agent=agent, tool=name):
-                    payload = tool_payload(
-                        agent,
-                        name,
-                        {"id": "review-42", "text": BREACH, "filter": BREACH},
-                    )
-                    with patch.object(dispatcher, "_run_scan") as scanner:
-                        assert_record(
-                            self, invoke(agent, TOOL_EVENTS[agent], payload), "pass"
-                        )
-                        scanner.assert_not_called()
-
-    def test_observed_shell_reads_never_reach_scanner(self):
-        commands = (
+        shell_reads = (
             "gh pr view 42 -t '{{.body}}'",
             "gh pr view 42 --template '{{.body}}'",
             "gh-api-safe graphql -f query='query { search(query: \"mutation createIssue\", type: ISSUE) { issueCount } }'",
             "rg '" + "del" + "ve" + "' README.md",
             "python -c 'print(\"read comment\")'",
         )
+        shell_tools = {"antigravity": ("run_command", "CommandLine")}
+        shell_tools.update(dict.fromkeys(("claude-code", "codex"), ("Bash", "command")))
+        shell_tools.update(dict.fromkeys(("pi", "opencode"), ("bash", "command")))
+        cases = []
         for agent in AGENTS:
-            for command in commands:
-                with self.subTest(agent=agent, command=command):
-                    if agent == "antigravity":
-                        tool_name = "run_command"
-                        tool_args = {"CommandLine": command}
-                    elif agent in ("claude-code", "codex"):
-                        tool_name = "Bash"
-                        tool_args = {"command": command}
-                    else:
-                        tool_name = "bash"
-                        tool_args = {"command": command}
-                    payload = tool_payload(agent, tool_name, tool_args)
-                    with patch.object(dispatcher, "_run_scan") as scanner:
-                        assert_record(
-                            self, invoke(agent, TOOL_EVENTS[agent], payload), "pass"
-                        )
-                        scanner.assert_not_called()
-
-    def test_codex_nested_code_mode_read_calls_never_reach_scanner(self):
-        sources = (
+            tool = TOOL_EVENTS[agent]
+            payload = publication(agent)
+            arguments = payload.get(
+                "tool_input",
+                payload.get("input", payload.get("args", payload.get("toolCall", {}).get("args"))),
+            )
+            arguments["method"] = "get"
+            cases.append((agent, tool, payload))
+            for name in read_tools:
+                arguments = {"id": "review-42", "text": BREACH, "filter": BREACH}
+                cases.append((agent, tool, tool_payload(agent, name, arguments)))
+            shell, key = shell_tools[agent]
+            for command in shell_reads:
+                cases.append((agent, tool, tool_payload(agent, shell, {key: command})))
+            for filename in ("notes.md", "LICENSE", "source.py", "template.md"):
+                patch_text = f"*** Begin Patch\n*** Add File: {filename}\n+{BREACH}\n*** End Patch"
+                for name, arguments in (
+                    ("Write", {"file_path": filename, "content": BREACH}),
+                    ("Edit", {"file_path": filename, "new_string": BREACH}),
+                    ("apply_patch", {"patch": patch_text}),
+                ):
+                    if agent in ("pi", "opencode"):
+                        name = name.lower()
+                    cases.append((agent, tool, tool_payload(agent, name, arguments)))
+            for event in ("PostToolUse", "tool_result", "subagent.final"):
+                payload = tool_payload(agent, "Agent", {"text": BREACH})
+                payload.update(content=[{"type": "text", "text": BREACH}], toolName="Agent")
+                cases.append((agent, event, payload))
+        for source in (
             "text(await tools.mcp__github__get_pull_request_review({id: 'review-42'}));",
             "text(await tools.mcp__github__list_review_comments({id: 'review-42', filter: '"
             + BREACH
             + "'}));",
             "text(await tools.exec_command({cmd: \"gh pr view 42 -t '{{.body}}'\"}));",
-        )
-        for source in sources:
-            with self.subTest(source=source):
-                payload = tool_payload("codex", "functions.exec", source)
-                with patch.object(dispatcher, "_run_scan") as scanner:
-                    assert_record(self, invoke("codex", "PreToolUse", payload), "pass")
-                    scanner.assert_not_called()
-
-    def test_unknown_local_files_and_imported_assets_never_reach_scanner(self):
-        for agent in AGENTS:
-            for filename in ("notes.md", "LICENSE", "source.py", "template.md"):
-                for name, arguments in (
-                    ("Write", {"file_path": filename, "content": BREACH}),
-                    ("Edit", {"file_path": filename, "new_string": BREACH}),
-                    (
-                        "apply_patch",
-                        {
-                            "patch": "*** Begin Patch\n*** Add File: "
-                            + filename
-                            + "\n+"
-                            + BREACH
-                            + "\n*** End Patch"
-                        },
-                    ),
-                ):
-                    with self.subTest(agent=agent, file=filename, tool=name):
-                        if agent in ("pi", "opencode"):
-                            name = name.lower()
-                        payload = tool_payload(agent, name, arguments)
-                        with patch.object(dispatcher, "_run_scan") as scanner:
-                            assert_record(
-                                self, invoke(agent, TOOL_EVENTS[agent], payload), "pass"
-                            )
-                            scanner.assert_not_called()
-
-    def test_incoming_tool_results_and_non_assistant_messages_are_not_scanned(self):
-        for agent in AGENTS:
-            events = ("PostToolUse", "tool_result", "subagent.final")
-            for event in events:
-                payload = tool_payload(agent, "Agent", {"text": BREACH})
-                payload.update(
-                    content=[{"type": "text", "text": BREACH}], toolName="Agent"
-                )
-                with self.subTest(agent=agent, event=event):
-                    with patch.object(dispatcher, "_run_scan") as scanner:
-                        assert_record(self, invoke(agent, event, payload), "pass")
-                        scanner.assert_not_called()
+        ):
+            cases.append(("codex", "PreToolUse", tool_payload("codex", "functions.exec", source)))
         for agent in ("pi", "opencode"):
             for role in ("user", "tool", "system"):
                 payload = final_payload(agent)
                 payload["message"]["role"] = role
-                with patch.object(dispatcher, "_run_scan") as scanner:
-                    assert_record(
-                        self, invoke(agent, FINAL_EVENTS[agent], payload), "pass"
-                    )
-                    scanner.assert_not_called()
+                cases.append((agent, FINAL_EVENTS[agent], payload))
+        # Several reads carry no banned prose, so only the spy proves that no scan ran.
+        with patch.object(dispatcher, "_run_scan") as scanner:
+            for index, (agent, event, payload) in enumerate(cases):
+                with self.subTest(case=index, agent=agent, event=event):
+                    assert_record(self, invoke(agent, event, payload), "pass")
+            scanner.assert_not_called()
 
 
 class PreservedContent(AdvisoryCase):

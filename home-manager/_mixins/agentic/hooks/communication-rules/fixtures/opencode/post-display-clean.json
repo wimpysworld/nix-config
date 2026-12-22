@@ -1,7 +1,0 @@
-{
-  "event": "message.final",
-  "surface": "final",
-  "message": {
-    "content": "Done."
-  }
-}

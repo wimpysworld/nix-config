@@ -105,13 +105,12 @@ maps, use `/reload` or start a fresh session. No live session is needed for test
 
 ## Verification
 
-Run the runtime and display tests with Node.js 24 or later:
+Run the runtime tests with Node.js 24 or later:
 
 ```sh
 node --experimental-loader ./home-manager/_mixins/agentic/pi/extensions/provider-router/test-loader.mjs \
   --experimental-loader ./home-manager/_mixins/agentic/pi/extensions/prompt-template-display/test-loader.mjs \
-  --test home-manager/_mixins/agentic/pi/extensions/provider-router/*.test.mjs \
-  home-manager/_mixins/agentic/pi/extensions/prompt-template-display/index.test.ts
+  --test home-manager/_mixins/agentic/pi/extensions/provider-router/*.test.mjs
 ```
 
 Workflow tests use the installed `@tintinweb/pi-subagents` validator and VM with mock child launches.
