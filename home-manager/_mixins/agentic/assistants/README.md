@@ -529,7 +529,8 @@ The skill requires replacements in generated CSS, SVG attributes, arrowheads, ca
 Upstream templates remain unchanged. Run the profile selection tests, which CI also runs:
 
 ```sh
-nix build --no-link .#checks.x86_64-linux.diagram-profiles
+system=$(nix eval --impure --raw --expr builtins.currentSystem)
+nix build --no-link ".#checks.${system}.diagram-profiles"
 ```
 
 #### Refresh
