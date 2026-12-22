@@ -141,8 +141,8 @@ compliance.
 
 ### 3.3 No hedging, no filler, no aggressive caps
 
-"IMPORTANT" and "YOU MUST" worked on older Claude models, but Opus 5.5 and
-Sonnet 5.5 can still over-trigger on aggressive language. Default to plain
+"IMPORTANT" and "YOU MUST" worked on older Claude models, but newer Claude
+models can still over-trigger on aggressive language. Default to plain
 imperatives.
 Cut "the fact that", "in order to", "it should be noted that", and the LLM
 tells listed in `writing-well` (pivotal, crucial, seamless,
