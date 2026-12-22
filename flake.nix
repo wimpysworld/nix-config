@@ -21,7 +21,7 @@
     # Gufo serves the chat models on Strix Halo hosts. It keeps its own nixpkgs
     # fork for ROCm, so do not make it follow nixpkgs: gufo.cachix.org only has
     # binaries built against that fork. The freshener selects published stable tags.
-    gufo.url = "github:gufo-org/gufo/v0.42.0";
+    gufo.url = "github:gufo-org/gufo/v0.44.0";
     sidra.url = "github:wimpysworld/sidra/latest";
     jive-vocals.url = "github:linuxmatters/jive-vocals/latest";
     jive-encoder.url = "github:linuxmatters/jive-encoder/latest";
