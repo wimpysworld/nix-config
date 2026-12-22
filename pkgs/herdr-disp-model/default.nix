@@ -21,7 +21,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   };
 
   # Upstream replaces Herdr's `agent` sidebar name with a label such as
-  # `claude - claude-opus-5-5 - high`. This drops `--display-agent` and
+  # `claude - claude-opus-5-6 - high`. This drops `--display-agent` and
   # `--clear-display-agent` from the hook script and the Pi adapter, so `agent`
   # keeps the plain name and the sidebar rows place the `$model` and `$effort`
   # tokens instead. `--agent` stays, because Herdr uses it only as a guard and

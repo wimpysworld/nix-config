@@ -41,7 +41,7 @@ let
     ui.agent_panel_sort = "spaces";
     # Herdr 0.9.3 defaults to 26 columns, and the Agents rows lose 5 columns
     # to the margins. The first Agents row ends with the agent name, and the
-    # second row shows the model and effort, such as `claude-opus-5-5 · high`.
+    # second row shows the model and effort, such as `claude-opus-5-6 · high`.
     # They need 36 columns. 36 is also
     # the default `ui.sidebar_max_width`, so a wider value needs that too.
     ui.sidebar_width = 36;

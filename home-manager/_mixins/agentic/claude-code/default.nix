@@ -545,7 +545,7 @@ let
   };
 
   # Launch defaults shared by the plain and fenced `claude` wrappers. Builds a
-  # `claude_defaults` bash array holding Opus 5.5, high effort, and, when
+  # `claude_defaults` bash array holding Opus 5.6, high effort, and, when
   # a prior session exists for the current directory, a resume of the newest
   # transcript. The defaults are dropped for subcommands (e.g. `claude mcp
   # list`) and headless `-p` runs, where resume flags would break the command or
@@ -659,7 +659,7 @@ let
       shift
     fi
 
-    claude_defaults=(--model claude-opus-5-5 --effort high)
+    claude_defaults=(--model claude-opus-5-6 --effort high)
     case "''${1:-}" in
       -h | --help | -v | --version | -p | --print | agents | attach | auth | auto-mode | doctor | gateway | import | install | kill | logs | mcp | plugin | plugins | purge | respawn | rm | setup-token | stop | ultrareview | update | upgrade)
         claude_defaults=()
