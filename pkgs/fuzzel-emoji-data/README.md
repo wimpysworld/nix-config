@@ -91,7 +91,7 @@ The generator normalises whitespace without a duplicate catalogue.
 ## Validation
 
 The package runs Python standard-library boundary tests in `checkPhase`.
-The tests check qualification, exact metadata, ordering, complete coverage, source keyword merges, presentation cleanup, explicit tone mappings, and rejection of invalid inputs.
+The tests check qualification, exact metadata, ordering, complete coverage, explicit tone mappings, and rejection of invalid inputs.
 The picker build runs its non-graphical tests through `emoji.nix` `postCheck`, including field consumption and cache invalidation.
 No desktop process runs during generation or testing.
 

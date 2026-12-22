@@ -14,7 +14,6 @@ let
   fakeCommands = pkgs.symlinkJoin {
     name = "wayland-session-fake-commands";
     paths = map fakeCommand [
-      "bluetoothctl"
       "dbus-update-activation-environment"
       "fake-launcher"
       "hostname"

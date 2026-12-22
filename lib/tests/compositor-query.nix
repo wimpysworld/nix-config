@@ -1,7 +1,7 @@
 # Runs compositor-query, wleave-session, xwayland-dpi and the fuzzel-capture
 # output mapping against fake Mango and Wayfire tools, with the logical output
-# geometry of skrye, zannah, ravi, tanis and bane. The flake check `checks.<system>.compositor-query` runs this
-# test.
+# geometry of ravi and bane. The flake check `checks.<system>.compositor-query`
+# runs this test.
 { pkgs }:
 let
   inherit (pkgs) lib;
