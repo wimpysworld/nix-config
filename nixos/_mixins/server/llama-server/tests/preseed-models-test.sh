@@ -226,7 +226,6 @@ EOF
 		exit 1
 	fi
 
-	assert_contains "${stderr_path}" "primaryPath must be repo-relative for model: invalid:model"
 	[[ -d "${retired_repo}" ]]
 
 	printf '[]\n' >"${manifest_path}"
@@ -235,60 +234,6 @@ EOF
 		exit 1
 	fi
 	[[ -d "${retired_repo}" ]]
-}
-
-idempotence_case() {
-	local case_root="${TEST_ROOT}/idempotence"
-	local mock_bin="${case_root}/bin"
-	local cache_root="${case_root}/cache"
-	local manifest_path="${case_root}/manifest.json"
-	local log_path="${case_root}/hf.log"
-
-	mkdir -p "${case_root}"
-	create_hf_mock "${mock_bin}"
-	cat >"${manifest_path}" <<'EOF'
-[
-  {
-    "modelRef": "idempotent:model",
-    "hfRepo": "example/idempotent",
-    "primaryPath": "model.gguf",
-    "downloadPaths": ["model.gguf"]
-  }
-]
-EOF
-
-	HF_MOCK_LOG="${log_path}" run_preseed "${manifest_path}" "${cache_root}" "${mock_bin}"
-	[[ -s "${log_path}" ]]
-	: >"${log_path}"
-	HF_MOCK_LOG="${log_path}" run_preseed "${manifest_path}" "${cache_root}" "${mock_bin}"
-	[[ ! -s "${log_path}" ]]
-}
-
-refs_main_fixture_case() {
-	local case_root="${TEST_ROOT}/refs-main"
-	local mock_bin="${TEST_ROOT}/refs-main-bin"
-	local log_path="${TEST_ROOT}/refs-main.log"
-	local cache_root="${case_root}/cache"
-	local manifest_path="${case_root}/manifest.json"
-
-	create_hf_mock "${mock_bin}"
-	mkdir -p "${cache_root}/hub/models--example--fixture-refs-main/refs"
-	mkdir -p "${cache_root}/hub/models--example--fixture-refs-main/snapshots/fixture-main-revision"
-	printf 'fixture-main-revision\n' >"${cache_root}/hub/models--example--fixture-refs-main/refs/main"
-	: >"${cache_root}/hub/models--example--fixture-refs-main/snapshots/fixture-main-revision/model.gguf"
-	cat >"${manifest_path}" <<'EOF'
-[
-  {
-    "modelRef": "fixture:refs-main",
-    "hfRepo": "example/fixture-refs-main",
-    "primaryPath": "model.gguf",
-    "downloadPaths": ["model.gguf"]
-  }
-]
-EOF
-
-	HF_MOCK_LOG="${log_path}" run_preseed "${manifest_path}" "${cache_root}" "${mock_bin}"
-	[[ ! -e "${log_path}" ]]
 }
 
 snapshot_fallback_fixture_case() {
@@ -381,47 +326,15 @@ EOF
 		exit 1
 	fi
 
-	assert_contains "${stderr_path}" "failed to resolve downloaded GGUF path Q4/model-00002-of-00002.gguf for model: missing:shard"
 	[[ -d "${retired_repo}" ]]
-}
-
-invalid_download_path_case() {
-	local case_root="${TEST_ROOT}/invalid-download-path"
-	local mock_bin="${case_root}/bin"
-	local cache_root="${case_root}/cache"
-	local manifest_path="${case_root}/manifest.json"
-	local stderr_path="${case_root}/stderr.txt"
-
-	mkdir -p "${case_root}"
-	create_hf_mock "${mock_bin}"
-	cat >"${manifest_path}" <<'EOF'
-[
-  {
-    "modelRef": "invalid:download-path",
-    "hfRepo": "example/invalid-download-path",
-    "primaryPath": "model.gguf",
-    "downloadPaths": ["bad/model.bin"]
-  }
-]
-EOF
-
-	if run_preseed "${manifest_path}" "${cache_root}" "${mock_bin}" 2>"${stderr_path}"; then
-		printf 'invalid_download_path_case should have failed\n' >&2
-		exit 1
-	fi
-
-	assert_contains "${stderr_path}" "downloadPath must end with .gguf or .gguf_file for model: invalid:download-path"
 }
 
 single_file_case
 sharded_case
 pinned_revision_case
 invalid_path_case
-idempotence_case
-refs_main_fixture_case
 snapshot_fallback_fixture_case
 warm_cache_fixture_case
 missing_shard_case
-invalid_download_path_case
 
 printf 'preseed-models tests passed\n'

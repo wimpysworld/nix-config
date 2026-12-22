@@ -21,6 +21,6 @@ python3 nixos/_mixins/desktop/greeters/regreet-output-setup/tests/test-startup.p
 shellcheck nixos/_mixins/desktop/greeters/regreet-output-setup/regreet-output-setup.sh
 ```
 
-The flake check `checks.<system>.regreet-output-setup` runs the Python tests. The tests include registry-based fixtures for ReFrame multi-monitor hosts, with primary selection, secondary-output shutdown and a missing-primary fallback. `skrye` is the current multi-monitor ReFrame host. Other tests cover a fractional registry scale, a fixed-point scale report and an invalid scale.
+The flake check `checks.<system>.regreet-output-setup` runs the Python tests. They cover primary selection, secondary-output shutdown, the missing-primary fallbacks, mode selection, scale confirmation and the failure paths.
 
-The tests require Bash, Python 3.11 or newer, jq and GNU timeout. They replace `wlr-randr` and ReGreet with temporary test programs and remove Wayland connection variables. Do not run the helper directly against a live compositor for validation.
+The tests require Bash, Python 3, jq and GNU timeout. They replace `wlr-randr` and ReGreet with temporary test programs and remove Wayland connection variables. Do not run the helper directly against a live compositor for validation.

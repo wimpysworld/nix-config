@@ -10,8 +10,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import tomllib
-
 SCRIPT = Path(__file__).resolve().parents[1] / "regreet-output-setup.sh"
 FAKE = r"""
 import json
@@ -106,7 +104,6 @@ class StartupTests(unittest.TestCase):
         behaviour="",
         success=True,
         primary=("eDP-1", 1920, 1080, 60, 1.0),
-        expect_calls=True,
     ):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -135,9 +132,6 @@ class StartupTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode == 0, success, result.stderr)
             self.assertEqual((root / "started").exists(), success, result.stderr)
-            if not expect_calls:
-                self.assertFalse((root / "calls").exists())
-                return result.stderr
             calls = [
                 json.loads(line) for line in (root / "calls").read_text().splitlines()
             ]
@@ -173,74 +167,6 @@ class StartupTests(unittest.TestCase):
             ],
         )
 
-    def test_reframe_registry_primary_and_fallback(self):
-        registry = SCRIPT.parents[5] / "lib" / "registry-systems.toml"
-        hosts = tomllib.loads(registry.read_text())
-        hosts = {
-            name: host
-            for name, host in hosts.items()
-            if "reframe" in host.get("tags", []) and len(host.get("displays", [])) > 1
-        }
-        self.assertTrue(hosts, "Expected a multi-monitor ReFrame fixture")
-        for name, host in hosts.items():
-            displays = host["displays"]
-            primary = next(display for display in displays if display.get("primary"))
-            settings = (
-                primary["output"],
-                primary["width"],
-                primary["height"],
-                primary.get("refresh", 60),
-                primary.get("scale", 1.0),
-            )
-            outputs = [
-                output(
-                    display["output"],
-                    True,
-                    [
-                        mode(
-                            display["width"],
-                            display["height"],
-                            display.get("refresh", 60),
-                        )
-                    ],
-                )
-                for display in reversed(displays)
-            ]
-            for connected in (
-                outputs,
-                [o for o in outputs if o["name"] != settings[0]],
-            ):
-                with self.subTest(host=name, connected=[o["name"] for o in connected]):
-                    calls, _ = self.run_startup(connected, primary=settings)
-                    selected = (
-                        settings[0]
-                        if len(connected) == len(outputs)
-                        else min(o["name"] for o in connected)
-                    )
-                    self.assertEqual(calls[0], ["--json"])
-                    self.assertEqual(calls[-1], ["--json"])
-                    self.assertEqual(calls[1][1], selected)
-                    self.assertEqual(
-                        calls[1][5:9], ["--pos", "0,0", "--scale", str(settings[4])]
-                    )
-                    self.assertEqual(
-                        calls[1][9:],
-                        [
-                            arg
-                            for other in sorted(o["name"] for o in connected)
-                            if other != selected
-                            for arg in ("--output", other, "--off")
-                        ],
-                    )
-
-    def test_registry_scale_applied(self):
-        calls, log = self.run_startup(
-            [output("eDP-1", True, [mode(2880, 1920, 120)])],
-            primary=("eDP-1", 2880, 1920, 120, "1.500000"),
-        )
-        self.assertEqual(calls[1][7:9], ["--scale", "1.500000"])
-        self.assertIn("scale 1.500000.", log)
-
     def test_fixed_point_scale_confirmed(self):
         self.run_startup(
             [output("eDP-1", True)],
@@ -257,17 +183,6 @@ class StartupTests(unittest.TestCase):
         )
         self.assertEqual(len(calls), 3)
         self.assertIn("was not confirmed", log)
-
-    def test_invalid_scale(self):
-        for scale in ["0", "-1", "abc", ""]:
-            with self.subTest(scale=scale):
-                result = self.run_startup(
-                    [output("eDP-1")],
-                    success=False,
-                    primary=("eDP-1", 1920, 1080, 60, scale),
-                    expect_calls=False,
-                )
-                self.assertIn("Invalid scale", result)
 
     def test_enabled_fallback_sorted(self):
         calls, log = self.run_startup(

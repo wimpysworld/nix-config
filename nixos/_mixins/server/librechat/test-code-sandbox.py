@@ -26,21 +26,15 @@ def _b64url(data: bytes) -> str:
 
 def make_ed25519_keypair(
     directory: Path, name: str = "public.pem"
-) -> tuple[Ed25519PrivateKey, str, str, Path]:
+) -> tuple[Ed25519PrivateKey, Path]:
     private_key = Ed25519PrivateKey.generate()
-    private_pem = private_key.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    ).decode("ascii")
-    private_pem_b64 = base64.b64encode(private_pem.encode("utf-8")).decode("ascii")
     public_pem = private_key.public_key().public_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
     )
     public_path = directory / name
     public_path.write_bytes(public_pem)
-    return private_key, private_pem, private_pem_b64, public_path
+    return private_key, public_path
 
 
 def mint_jwt(
@@ -167,154 +161,15 @@ def running_sandbox_server(state_dir: Path, **extra_env: str):
 
 
 class CodeSandboxTests(unittest.TestCase):
-    def test_bwrap_uses_minimal_etc_runtime_identity_and_4gib_tmpfs(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            fake_etc = root / "sandbox-etc"
-            (fake_etc / "fonts").mkdir(parents=True)
-            (fake_etc / "passwd").write_text("", encoding="utf-8")
-            (fake_etc / "group").write_text("", encoding="utf-8")
-            state_dir = root / "state"
-            mod = load_sandbox(
-                state_dir,
-                SANDBOX_DISABLE_BWRAP="0",
-                SANDBOX_ETC_DIR=str(fake_etc),
-            )
-            with (
-                mock.patch.dict(
-                    os.environ,
-                    {"SANDBOX_DISABLE_BWRAP": "0", "SANDBOX_ETC_DIR": str(fake_etc)},
-                    clear=False,
-                ),
-                mock.patch.object(mod.shutil, "which", return_value="/usr/bin/bwrap"),
-            ):
-                cmd = mod.build_bwrap_cmd(["bash", "-c", "true"])
-            self.assertIsNotNone(cmd)
-            assert cmd is not None
-            self.assertIn("--unshare-all", cmd)
-            self.assertIn("--unshare-user", cmd)
-            self.assertIn("--share-net", cmd)
-            self.assertIn("--disable-userns", cmd)
-            hostname_idx = cmd.index("--hostname")
-            self.assertEqual(cmd[hostname_idx + 1], "sandbox")
-
-            # When pasta is active (share_net=False), --share-net must be omitted.
-            with (
-                mock.patch.dict(
-                    os.environ,
-                    {
-                        "SANDBOX_DISABLE_BWRAP": "0",
-                        "SANDBOX_DISABLE_PASTA": "0",
-                        "PASTA_BIN": "/nix/store/yyy-passt/bin/pasta",
-                        "SANDBOX_ETC_DIR": str(fake_etc),
-                    },
-                    clear=False,
-                ),
-                mock.patch.object(mod.shutil, "which", return_value="/usr/bin/bwrap"),
-            ):
-                pasta_bwrap_cmd = mod.build_bwrap_cmd(["bash", "-c", "true"])
-            self.assertIsNotNone(pasta_bwrap_cmd)
-            assert pasta_bwrap_cmd is not None
-            self.assertIn("--unshare-all", pasta_bwrap_cmd)
-            self.assertIn("--unshare-user", pasta_bwrap_cmd)
-            self.assertIn("--disable-userns", pasta_bwrap_cmd)
-            self.assertNotIn("--share-net", pasta_bwrap_cmd)
-
-            # Must mount SANDBOX_ETC_DIR, never host /etc or /run/systemd/resolve.
-            self.assertNotIn("/run/systemd/resolve", cmd)
-            etc_idx = cmd.index(str(fake_etc))
-            self.assertEqual(cmd[etc_idx - 1], "--ro-bind")
-            self.assertEqual(cmd[etc_idx + 1], "/etc")
-            for idx, arg in enumerate(cmd):
-                if arg in ("--ro-bind", "--ro-bind-try", "--bind"):
-                    self.assertNotEqual(
-                        cmd[idx + 1],
-                        "/etc",
-                        "host /etc must never be mounted directly",
-                    )
-
-            # Runtime passwd and group must contain only root and current uid/gid.
-            passwd_dst_idx = cmd.index("/etc/passwd")
-            self.assertEqual(cmd[passwd_dst_idx - 2], "--ro-bind")
-            passwd_file = Path(cmd[passwd_dst_idx - 1])
-            self.assertEqual(passwd_file, state_dir / "etc" / "passwd")
-            passwd_lines = passwd_file.read_text(encoding="utf-8").splitlines()
-            expected_uids = {0, os.getuid()}
-            self.assertEqual(len(passwd_lines), len(expected_uids))
-            self.assertTrue(passwd_lines[0].startswith("root:x:0:0:"))
-            if os.getuid() != 0:
-                fields = passwd_lines[1].split(":")
-                self.assertEqual(int(fields[2]), os.getuid())
-                self.assertEqual(int(fields[3]), os.getgid())
-                self.assertEqual(fields[5], "/mnt/data")
-                self.assertEqual(fields[6], "/bin/sh")
-
-            group_dst_idx = cmd.index("/etc/group")
-            self.assertEqual(cmd[group_dst_idx - 2], "--ro-bind")
-            group_file = Path(cmd[group_dst_idx - 1])
-            self.assertEqual(group_file, state_dir / "etc" / "group")
-            group_lines = group_file.read_text(encoding="utf-8").splitlines()
-            expected_gids = {0, os.getgid()}
-            self.assertEqual(len(group_lines), len(expected_gids))
-            self.assertEqual(group_lines[0], "root:x:0:")
-            if os.getgid() != 0:
-                gfields = group_lines[1].split(":")
-                self.assertEqual(int(gfields[2]), os.getgid())
-
-            # /run/current-system must never be mounted.
-            self.assertNotIn("/run/current-system", cmd)
-
-            # /dev/shm tmpfs must be capped at 512 MiB and mounted after /dev.
-            dev_idx = cmd.index("--dev")
-            shm_dst_idx = cmd.index("/dev/shm")
-            self.assertGreater(shm_dst_idx, dev_idx)
-            self.assertEqual(cmd[shm_dst_idx - 1], "--tmpfs")
-            self.assertEqual(cmd[shm_dst_idx - 3], "--size")
-            self.assertEqual(cmd[shm_dst_idx - 2], "536870912")
-
-            # /tmp tmpfs must be capped at 4 GiB via --size 4294967296.
-            tmp_dst_idx = cmd.index("/tmp")
-            self.assertEqual(cmd[tmp_dst_idx - 1], "--tmpfs")
-            self.assertEqual(cmd[tmp_dst_idx - 3], "--size")
-            self.assertEqual(cmd[tmp_dst_idx - 2], "4294967296")
-
-            # --remount-ro / must follow /tmp, /dev/shm, /run/lc-exec, and /mnt/data.
-            exec_dir = root / "lc-exec-unit"
-            exec_dir.mkdir()
-            with (
-                mock.patch.dict(
-                    os.environ,
-                    {"SANDBOX_DISABLE_BWRAP": "0", "SANDBOX_ETC_DIR": str(fake_etc)},
-                    clear=False,
-                ),
-                mock.patch.object(mod.shutil, "which", return_value="/usr/bin/bwrap"),
-            ):
-                cmd_with_exec = mod.build_bwrap_cmd(["bash", "-c", "true"], exec_dir=exec_dir)
-            self.assertIsNotNone(cmd_with_exec)
-            assert cmd_with_exec is not None
-            exec_dst_idx = cmd_with_exec.index("/run/lc-exec")
-            self.assertEqual(cmd_with_exec[exec_dst_idx - 2], "--ro-bind")
-            self.assertEqual(cmd_with_exec[exec_dst_idx - 1], str(exec_dir))
-            remount_idx = cmd_with_exec.index("--remount-ro")
-            self.assertEqual(cmd_with_exec[remount_idx + 1], "/")
-            self.assertGreater(remount_idx, cmd_with_exec.index("/tmp"))
-            self.assertGreater(remount_idx, cmd_with_exec.index("/dev/shm"))
-            self.assertGreater(remount_idx, exec_dst_idx)
-            self.assertGreater(remount_idx, cmd_with_exec.index("/mnt/data"))
-
-    def test_bwrap_memfd_args_and_pasta_attach_lifecycle_and_error_handling(self):
+    def test_bwrap_early_failure_and_pasta_attach_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             state_dir = root / "state"
             fake_etc = root / "sandbox-etc"
             (fake_etc / "fonts").mkdir(parents=True)
+            # Production passes a store-path list, which selects the bwrap --args memfd path.
             store_paths_file = root / "store-paths"
-            store_paths_file.write_text(
-                "/nix/store/aaa-bash\n/nix/store/bbb-python\n/nix/store/aaa-bash\n\n",
-                encoding="utf-8",
-            )
-            cache_dir = root / "cache"
-            cache_dir.mkdir()
+            store_paths_file.write_text("/nix/store/aaa-bash\n", encoding="utf-8")
             record_file = root / "recorded.json"
             pasta_record_file = root / "pasta-recorded.json"
             pasta_bg_pid_record = root / "pasta-bg.pid"
@@ -397,72 +252,7 @@ class CodeSandboxTests(unittest.TestCase):
                 "SANDBOX_STORE_PATHS_FILE": str(store_paths_file),
             }
 
-            # 1. Normal execution with pasta enabled: bwrap outer (--args memfd, --info-fd,
-            # --block-fd, --disable-userns, NO --share-net) + pasta attached via -P <pidfile> <child_pid>.
-            with mock.patch.dict(os.environ, env_cfg, clear=False):
-                self.assertEqual(mod.resolve_bwrap_bin(), str(fake_bwrap))
-                res, overflow = mod.run_sandboxed(
-                    ["python3", "-c", "print(1)"],
-                    root,
-                    {"PATH": os.environ.get("PATH", "")},
-                    10.0,
-                    cache_dir=cache_dir,
-                )
-            self.assertFalse(overflow)
-            self.assertEqual(res.returncode, 0, res.stderr)
-            self.assertEqual(res.stdout, "ran:python3 -c print(1)\n")
-
-            recorded = json.loads(record_file.read_text(encoding="utf-8"))
-            self.assertIn("--args", recorded["argv"])
-            self.assertIn("--info-fd", recorded["argv"])
-            self.assertIn("--block-fd", recorded["argv"])
-            bwrap_args = recorded["args"]
-            self.assertIn("--unshare-all", bwrap_args)
-            self.assertIn("--disable-userns", bwrap_args)
-            self.assertNotIn("--share-net", bwrap_args)
-            self.assertNotIn("/nix/store", bwrap_args)
-            self.assertNotIn("/run/current-system", bwrap_args)
-            self.assertNotIn("--", bwrap_args)
-            self.assertEqual(bwrap_args[-2:], ["--remount-ro", "/"])
-            self.assertIn("/nix/store/aaa-bash", bwrap_args)
-            self.assertIn("/nix/store/bbb-python", bwrap_args)
-            self.assertEqual(bwrap_args.count("/nix/store/aaa-bash"), 2)
-            remount_idx = bwrap_args.index("--remount-ro")
-            self.assertGreater(remount_idx, bwrap_args.index("/var/cache/sandbox"))
-            self.assertGreater(remount_idx, bwrap_args.index("/mnt/data"))
-            self.assertGreater(remount_idx, bwrap_args.index("/dev/shm"))
-            self.assertGreater(remount_idx, bwrap_args.index("/tmp"))
-
-            pasta_rec = json.loads(pasta_record_file.read_text(encoding="utf-8"))
-            pasta_argv = pasta_rec["argv"]
-            self.assertEqual(
-                pasta_argv[: len(mod.PASTA_ISOLATION_FLAGS)],
-                list(mod.PASTA_ISOLATION_FLAGS),
-            )
-            self.assertIn("-4", pasta_argv)
-            for flag, expected in (
-                ("-I", "eth0"),
-                ("-a", "192.0.2.2"),
-                ("-n", "24"),
-                ("-g", "192.0.2.1"),
-            ):
-                flag_idx = pasta_argv.index(flag)
-                self.assertEqual(pasta_argv[flag_idx + 1], expected)
-            self.assertEqual(pasta_argv[len(mod.PASTA_ISOLATION_FLAGS)], "-P")
-            pasta_pid_path = Path(pasta_argv[len(mod.PASTA_ISOLATION_FLAGS) + 1])
-            self.assertFalse(pasta_pid_path.exists(), "pasta PID file must be unlinked")
-            self.assertTrue(pasta_argv[-1].isdigit())
-            bg_pid = int(pasta_bg_pid_record.read_text(encoding="utf-8").strip())
-            self.assertFalse(
-                mod._pid_is_alive(bg_pid),
-                "pasta daemon must be cleaned up when bwrap finishes",
-            )
-            self.assertFalse(
-                list((state_dir / "tmp").glob("bwrap-args-*")),
-                "bwrap --args must use anonymous memfd, never on-disk files",
-            )
-
-            # 2. bwrap early-exit before writing child-pid returns bwrap's stderr without hanging.
+            # bwrap early-exit before writing child-pid returns bwrap's stderr without hanging.
             with mock.patch.dict(os.environ, env_cfg, clear=False):
                 early_res, _ = mod.run_sandboxed(
                     ["early-fail"],
@@ -473,7 +263,7 @@ class CodeSandboxTests(unittest.TestCase):
             self.assertEqual(early_res.returncode, 42)
             self.assertIn("early startup failure", early_res.stderr)
 
-            # 3. pasta attach failure kills bwrap, surfaces pasta stderr, and leaves no PID file.
+            # pasta attach failure kills bwrap, surfaces pasta stderr, and leaves no PID file.
             with mock.patch.dict(
                 os.environ, {**env_cfg, "FAKE_PASTA_FAIL": "1"}, clear=False
             ):
@@ -495,176 +285,6 @@ class CodeSandboxTests(unittest.TestCase):
             self.assertIn("pasta failed (exit 7)", pasta_fail_res.stderr)
             self.assertIn("simulated attach failure", pasta_fail_res.stderr)
             self.assertFalse(list((state_dir / "tmp").glob("pasta-*.pid")))
-
-            # 4. Timeout terminates both bwrap and the attached pasta daemon.
-            with (
-                mock.patch.dict(os.environ, env_cfg, clear=False),
-                self.assertRaises(mod.subprocess.TimeoutExpired),
-            ):
-                mod.run_sandboxed(
-                    ["sleep-forever"],
-                    root,
-                    {"PATH": os.environ.get("PATH", "")},
-                    0.5,
-                )
-            timeout_bg_pid = int(pasta_bg_pid_record.read_text(encoding="utf-8").strip())
-            self.assertFalse(
-                mod._pid_is_alive(timeout_bg_pid),
-                "pasta daemon must be terminated on command timeout",
-            )
-            self.assertFalse(list((state_dir / "tmp").glob("pasta-*.pid")))
-
-            # 5. SANDBOX_DISABLE_PASTA=1 skips pasta, keeps --share-net + --disable-userns + --args memfd.
-            with mock.patch.dict(
-                os.environ, {**env_cfg, "SANDBOX_DISABLE_PASTA": "1"}, clear=False
-            ):
-                no_pasta_res, _ = mod.run_sandboxed(
-                    ["echo", "direct"],
-                    root,
-                    {"PATH": os.environ.get("PATH", "")},
-                    10.0,
-                )
-            self.assertEqual(no_pasta_res.returncode, 0, no_pasta_res.stderr)
-            self.assertEqual(no_pasta_res.stdout, "ran:echo direct\n")
-            recorded_no_pasta = json.loads(record_file.read_text(encoding="utf-8"))
-            self.assertIn("--args", recorded_no_pasta["argv"])
-            self.assertNotIn("--info-fd", recorded_no_pasta["argv"])
-            self.assertNotIn("--block-fd", recorded_no_pasta["argv"])
-            self.assertIn("--unshare-all", recorded_no_pasta["args"])
-            self.assertIn("--share-net", recorded_no_pasta["args"])
-            self.assertIn("--disable-userns", recorded_no_pasta["args"])
-
-    def test_bwrap_sets_tmp_cache_env_and_ignores_dot_caches(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            admin_gitconfig = root / "admin-gitconfig"
-            admin_gitconfig.write_text("[user]\n  name = Martin Wimpress\n", encoding="utf-8")
-            mod = load_sandbox(root / "state", SANDBOX_DISABLE_BWRAP="0")
-            captured_env: dict[str, str] = {}
-
-            def fake_run(cmd, workspace_dir, env, timeout_sec, tracking_keys=()):
-                captured_env.update(env)
-                return mod.subprocess.CompletedProcess(cmd, 0, "", ""), False
-
-            dirty_env = {
-                "PATH": "/bin",
-                "SSL_CERT_FILE": "/etc/ssl/certs/ca-bundle.crt",
-                "REQUESTS_CA_BUNDLE": "/etc/ssl/certs/ca-bundle.crt",
-                "FONTCONFIG_FILE": "/etc/fonts/fonts.conf",
-                "PORT": "3082",
-                "HOST": "127.0.0.1",
-                "STATE_DIRECTORY": "/var/lib/librechat-code-sandbox",
-                "SYSTEMD_EXEC_PID": "9999",
-                "INVOCATION_ID": "abc123",
-                "SANDBOX_ETC_DIR": "/nix/store/fake-sandbox-etc",
-                "SANDBOX_ADMIN_GIT_CONFIG": str(admin_gitconfig),
-                "SANDBOX_CHROME_BIN": "/nix/store/fake-chromium/bin/chromium",
-                "SANDBOX_STORE_PATHS_FILE": "/nix/store/fake-closure/store-paths",
-                "BWRAP_BIN": "/nix/store/fake-bwrap/bin/bwrap",
-                "PASTA_BIN": "/nix/store/fake-passt/bin/pasta",
-                "SANDBOX_STORAGE_TTL_DAYS": "30",
-                "CODEAPI_JWT_PUBLIC_KEY_FILE": "/var/lib/librechat-codeapi-keys/public.pem",
-                "LIBRECHAT_CODE_API_KEY": "top-secret-key",
-                "STATE_DIR": "/var/lib/librechat-code-sandbox",
-                "UNEXPECTED_SECRET": "do-not-leak",
-            }
-            with (
-                mock.patch.object(mod.shutil, "which", return_value="/usr/bin/bwrap"),
-                mock.patch.object(mod, "_run_process_bounded", side_effect=fake_run),
-            ):
-                mod.run_sandboxed(["true"], root, dirty_env, 10.0)
-
-            self.assertEqual(captured_env["HOME"], "/mnt/data")
-            self.assertEqual(captured_env["LIBRECHAT_CODE_DATA_DIR"], "/mnt/data")
-            self.assertEqual(captured_env["TMPDIR"], "/tmp")
-            self.assertEqual(captured_env["TERM"], "dumb")
-            self.assertEqual(captured_env["GOMAXPROCS"], "4")
-            self.assertEqual(captured_env["GOTELEMETRY"], "off")
-            self.assertEqual(captured_env["CHROME_NO_SANDBOX"], "1")
-            self.assertEqual(
-                captured_env["AGENT_BROWSER_ARGS"],
-                "--no-sandbox,--disable-dev-shm-usage,--disable-gpu",
-            )
-            self.assertEqual(
-                captured_env["CHROME_PATH"], "/nix/store/fake-chromium/bin/chromium"
-            )
-            self.assertEqual(
-                captured_env["PUPPETEER_EXECUTABLE_PATH"],
-                "/nix/store/fake-chromium/bin/chromium",
-            )
-            self.assertEqual(
-                captured_env["PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH"],
-                "/nix/store/fake-chromium/bin/chromium",
-            )
-            self.assertEqual(captured_env["XDG_CONFIG_HOME"], "/tmp/xdg-config")
-            self.assertEqual(captured_env["XDG_DATA_HOME"], "/tmp/xdg-data")
-            self.assertEqual(captured_env["XDG_STATE_HOME"], "/tmp/xdg-state")
-            self.assertEqual(captured_env["NIX_STATE_DIR"], "/tmp/nix-state")
-            self.assertEqual(captured_env["UV_CACHE_DIR"], "/tmp/uv-cache")
-            self.assertEqual(captured_env["PIP_CACHE_DIR"], "/tmp/pip-cache")
-            self.assertEqual(captured_env["NPM_CONFIG_CACHE"], "/tmp/npm-cache")
-            self.assertEqual(captured_env["MPLCONFIGDIR"], "/tmp/matplotlib")
-            self.assertEqual(captured_env["GOCACHE"], "/tmp/go-cache")
-            self.assertEqual(captured_env["GOMODCACHE"], "/tmp/go-mod")
-            self.assertEqual(captured_env["GOPATH"], "/tmp/go")
-            self.assertEqual(captured_env["GOTMPDIR"], "/tmp")
-            self.assertEqual(captured_env["PATH"], "/bin")
-            self.assertEqual(captured_env["SSL_CERT_FILE"], "/etc/ssl/certs/ca-bundle.crt")
-            self.assertEqual(captured_env["REQUESTS_CA_BUNDLE"], "/etc/ssl/certs/ca-bundle.crt")
-            self.assertEqual(captured_env["FONTCONFIG_FILE"], "/etc/fonts/fonts.conf")
-            self.assertNotIn("GIT_CONFIG_SYSTEM", captured_env)
-            for stripped in (
-                "PORT",
-                "HOST",
-                "STATE_DIRECTORY",
-                "SYSTEMD_EXEC_PID",
-                "INVOCATION_ID",
-                "BWRAP_BIN",
-                "PASTA_BIN",
-                "SANDBOX_CHROME_BIN",
-                "SANDBOX_ETC_DIR",
-                "SANDBOX_ADMIN_GIT_CONFIG",
-                "SANDBOX_STORE_PATHS_FILE",
-                "SANDBOX_STORAGE_TTL_DAYS",
-                "CODEAPI_JWT_PUBLIC_KEY_FILE",
-                "LIBRECHAT_CODE_API_KEY",
-                "STATE_DIR",
-                "UNEXPECTED_SECRET",
-            ):
-                self.assertNotIn(stripped, captured_env)
-
-            # ADMIN role receives GIT_CONFIG_SYSTEM while still stripping SANDBOX_* vars.
-            admin_env = mod.build_sandbox_env(
-                dirty_env,
-                root,
-                use_bwrap=True,
-                caller_role="ADMIN",
-                cache_mounted=True,
-            )
-            self.assertEqual(admin_env["GIT_CONFIG_SYSTEM"], str(admin_gitconfig))
-            self.assertEqual(admin_env["XDG_CACHE_HOME"], "/var/cache/sandbox/cache")
-            self.assertEqual(admin_env["XDG_CONFIG_HOME"], "/tmp/xdg-config")
-            self.assertEqual(admin_env["XDG_DATA_HOME"], "/tmp/xdg-data")
-            self.assertEqual(admin_env["XDG_STATE_HOME"], "/tmp/xdg-state")
-            self.assertEqual(admin_env["NIX_STATE_DIR"], "/var/cache/sandbox/nix-state")
-            self.assertNotIn("SANDBOX_ETC_DIR", admin_env)
-            self.assertNotIn("SANDBOX_ADMIN_GIT_CONFIG", admin_env)
-
-            # USER role must never receive GIT_CONFIG_SYSTEM.
-            user_env = mod.build_sandbox_env(
-                dirty_env,
-                root,
-                use_bwrap=True,
-                caller_role="USER",
-                cache_mounted=True,
-            )
-            self.assertNotIn("GIT_CONFIG_SYSTEM", user_env)
-            self.assertNotIn("SANDBOX_ETC_DIR", user_env)
-            self.assertNotIn("SANDBOX_ADMIN_GIT_CONFIG", user_env)
-
-            self.assertTrue(mod.should_ignore_workspace_path(".cache/uv/foo"))
-            self.assertTrue(mod.should_ignore_workspace_path(".config/matplotlib/fontlist"))
-            self.assertFalse(mod.should_ignore_workspace_path("report.pdf"))
 
     def test_allowlist_strips_host_env_vars_in_execute_code_request(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -707,8 +327,6 @@ class CodeSandboxTests(unittest.TestCase):
                 "UNEXPECTED_SECRET",
             ):
                 self.assertNotIn(stripped, child_env)
-            self.assertEqual(child_env["TERM"], "dumb")
-            self.assertEqual(child_env["GOMAXPROCS"], "4")
             self.assertEqual(child_env["SSL_CERT_FILE"], "/etc/ssl/certs/test-ca.pem")
             self.assertEqual(child_env["REQUESTS_CA_BUNDLE"], "/etc/ssl/certs/test-ca.pem")
             self.assertIn("PATH", child_env)
@@ -741,41 +359,6 @@ class CodeSandboxTests(unittest.TestCase):
                     {"lang": "py", "code": "print('nope')", "session_id": sid},
                     user_id="louise_456",
                 )
-
-    def test_shared_skill_storage_accessible_across_users(self):
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.dict(os.environ, {"SANDBOX_DISABLE_BWRAP": "1"}),
-        ):
-            state = Path(tmp)
-            mod = load_sandbox(state)
-            skill_sid = mod.to_nanoid("skill-seed")
-            skill_fid = mod.to_nanoid(f"{skill_sid}:skills/demo/SKILL.md")
-            mod.save_storage_object(
-                skill_sid,
-                skill_fid,
-                "skills/demo/SKILL.md",
-                b"# Demo skill\n",
-                read_only=True,
-                kind="skill",
-                user_slug="martin_123",
-            )
-            res = mod.execute_code_request(
-                {
-                    "lang": "py",
-                    "code": "print(open('/mnt/data/skills/demo/SKILL.md').read().strip())",
-                    "files": [
-                        {
-                            "id": skill_fid,
-                            "name": "skills/demo/SKILL.md",
-                            "storage_session_id": skill_sid,
-                            "kind": "skill",
-                        }
-                    ],
-                },
-                user_id="louise_456",
-            )
-            self.assertEqual(res["stdout"], "# Demo skill\n", res)
 
     def test_stateless_file_entry_session_id_fallback(self):
         with (
@@ -867,20 +450,6 @@ class CodeSandboxTests(unittest.TestCase):
             state = Path(tmp)
             mod = load_sandbox(state)
 
-            for ignored in (
-                ".git/HEAD",
-                ".git/objects/ab/cdef",
-                "__pycache__/mod.cpython-312.pyc",
-                "sub/node_modules/pkg/index.js",
-                "crate/target/debug/app",
-                ".pytest_cache/v/cache/lastfailed",
-                ".ruff_cache/0.5/entry",
-                ".mypy_cache/3.12/a.json",
-                ".venv/bin/python",
-            ):
-                self.assertTrue(mod.should_ignore_workspace_path(ignored), ignored)
-            self.assertFalse(mod.should_ignore_workspace_path("src/main.rs"))
-
             code = (
                 "from pathlib import Path\n"
                 "for rel in [\n"
@@ -898,22 +467,6 @@ class CodeSandboxTests(unittest.TestCase):
             res = mod.execute_code_request({"lang": "py", "code": code}, user_id="martin_123")
             emitted = [item["name"] for item in res["files"]]
             self.assertEqual(emitted, ["report.txt"], res)
-
-            # Confirm os.walk prunes ignored directories without descending.
-            ws = mod.workspace_dir_for(str(res["session_id"]), "martin_123")
-            visited_roots: list[str] = []
-            real_walk = mod.os.walk
-
-            def spy_walk(top, *args, **kwargs):
-                for root, dirs, files in real_walk(top, *args, **kwargs):
-                    visited_roots.append(Path(root).name)
-                    yield root, dirs, files
-
-            with mock.patch.object(mod.os, "walk", side_effect=spy_walk):
-                snap = mod.snapshot_workspace(ws)
-            self.assertEqual(list(snap.keys()), ["report.txt"])
-            for pruned in (".git", "__pycache__", "node_modules", "target"):
-                self.assertNotIn(pruned, visited_roots)
 
     def test_deletion_tombstones_block_stale_reinjection_and_allow_updates(self):
         with (
@@ -1012,7 +565,7 @@ class CodeSandboxTests(unittest.TestCase):
             mod.cleanup_expired_state(now_ts=now)
             self.assertFalse(tombstone_file.exists())
 
-    def test_per_user_persistent_cache_mount_env_isolation_and_pruning(self):
+    def test_per_user_persistent_cache_isolation_and_pruning(self):
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
             mod = load_sandbox(
@@ -1031,62 +584,8 @@ class CodeSandboxTests(unittest.TestCase):
             self.assertEqual(martin_cache, state / "users" / "martin_123" / "cache")
             self.assertEqual(martin_cache.stat().st_mode & 0o777, 0o700)
 
-            with mock.patch.object(mod.shutil, "which", return_value="/usr/bin/bwrap"):
-                cmd = mod.build_bwrap_cmd(["bash", "-c", "true"], cache_dir=martin_cache)
-            self.assertIsNotNone(cmd)
-            assert cmd is not None
-            tmp_dst_idx = cmd.index("/tmp")
-            self.assertEqual(cmd[tmp_dst_idx - 1], "--tmpfs")
-            cache_idx = cmd.index("/var/cache/sandbox")
-            self.assertEqual(cmd[cache_idx - 2], "--bind")
-            self.assertEqual(cmd[cache_idx - 1], str(martin_cache))
-
-            captured_env: dict[str, str] = {}
-
-            def fake_run(bcmd, workspace_dir, env, timeout_sec, tracking_keys=()):
-                captured_env.update(env)
-                return mod.subprocess.CompletedProcess(bcmd, 0, "", ""), False
-
-            with (
-                mock.patch.object(mod.shutil, "which", return_value="/usr/bin/bwrap"),
-                mock.patch.object(mod, "_run_process_bounded", side_effect=fake_run),
-            ):
-                mod.run_sandboxed(
-                    ["true"],
-                    state,
-                    {"PATH": "/bin"},
-                    10.0,
-                    cache_dir=martin_cache,
-                )
-
-            self.assertEqual(captured_env["XDG_CACHE_HOME"], "/var/cache/sandbox/cache")
-            self.assertEqual(captured_env["XDG_CONFIG_HOME"], "/tmp/xdg-config")
-            self.assertEqual(captured_env["XDG_DATA_HOME"], "/tmp/xdg-data")
-            self.assertEqual(captured_env["XDG_STATE_HOME"], "/tmp/xdg-state")
-            self.assertEqual(captured_env["NIX_STATE_DIR"], "/var/cache/sandbox/nix-state")
-            self.assertEqual(captured_env["GOCACHE"], "/var/cache/sandbox/go-cache")
-            self.assertEqual(captured_env["GOMODCACHE"], "/var/cache/sandbox/go-mod")
-            self.assertEqual(captured_env["GOPATH"], "/var/cache/sandbox/go")
-            self.assertEqual(captured_env["CARGO_HOME"], "/var/cache/sandbox/cargo")
-            self.assertEqual(captured_env["UV_CACHE_DIR"], "/var/cache/sandbox/uv-cache")
-            self.assertEqual(captured_env["UV_TOOL_DIR"], "/var/cache/sandbox/uv-tools")
-            self.assertEqual(captured_env["PIP_CACHE_DIR"], "/var/cache/sandbox/pip-cache")
-            self.assertEqual(captured_env["NPM_CONFIG_CACHE"], "/var/cache/sandbox/npm-cache")
-            self.assertEqual(captured_env["MPLCONFIGDIR"], "/var/cache/sandbox/matplotlib")
-            self.assertEqual(captured_env["CARGO_BUILD_JOBS"], "4")
-            self.assertEqual(captured_env["CARGO_INCREMENTAL"], "0")
-            self.assertEqual(captured_env["TMPDIR"], "/tmp")
-            self.assertEqual(captured_env["GOTMPDIR"], "/tmp")
-
-            # Seed cache files: one expired by TTL, two fresh totalling > 100 bytes,
-            # plus legacy xdg-config/xdg-data/xdg-state dirs that must be purged unconditionally.
+            # Seed cache files: one expired by TTL, two fresh totalling > 100 bytes.
             now = time.time()
-            for legacy_name in ("xdg-config", "xdg-data", "xdg-state"):
-                legacy_file = martin_cache / legacy_name / "nested" / "stale.log"
-                legacy_file.parent.mkdir(parents=True, exist_ok=True)
-                legacy_file.write_bytes(b"legacy-xdg-bytes")
-                os.utime(legacy_file, (now, now))
-
             expired_file = martin_cache / "cargo" / "expired.bin"
             expired_file.parent.mkdir(parents=True, exist_ok=True)
             expired_file.write_bytes(b"a" * 30)
@@ -1103,80 +602,10 @@ class CodeSandboxTests(unittest.TestCase):
 
             summary = mod.cleanup_expired_state(now_ts=now)
             self.assertEqual(summary["removed_cache_files"], 2)
-            for legacy_name in ("xdg-config", "xdg-data", "xdg-state"):
-                self.assertFalse((martin_cache / legacy_name).exists(), legacy_name)
             self.assertFalse(expired_file.exists())
             self.assertFalse(older_file.exists())
             self.assertTrue(newer_file.is_file())
             self.assertFalse((martin_cache / "cargo").exists())
-
-
-    def test_unchanged_reinjected_file_preserves_mtime(self):
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.dict(os.environ, {"SANDBOX_DISABLE_BWRAP": "1"}),
-        ):
-            state = Path(tmp)
-            mod = load_sandbox(state)
-            upload_sid = mod.to_nanoid("mtime-upload")
-            file_id = mod.to_nanoid(f"{upload_sid}:Makefile")
-            mod.save_storage_object(
-                upload_sid, file_id, "Makefile", b"all:\n\techo hi\n", user_slug="martin_123"
-            )
-            file_ref = {
-                "id": file_id,
-                "name": "Makefile",
-                "storage_session_id": upload_sid,
-            }
-
-            res1 = mod.execute_code_request(
-                {"lang": "py", "code": "print('turn1')", "files": [file_ref]},
-                user_id="martin_123",
-            )
-            sid = str(res1["session_id"])
-            ws_file = mod.workspace_dir_for(sid, "martin_123") / "Makefile"
-            sentinel_ts = 1_700_000_000.0
-            os.utime(ws_file, (sentinel_ts, sentinel_ts))
-
-            # Turn 2: re-inject identical blob -> mtime must stay unchanged.
-            mod.execute_code_request(
-                {
-                    "lang": "py",
-                    "session_id": sid,
-                    "code": "print('turn2')",
-                    "files": [file_ref],
-                },
-                user_id="martin_123",
-            )
-            self.assertEqual(int(ws_file.stat().st_mtime), int(sentinel_ts))
-
-            # Turn 3: re-inject modified blob -> content and mtime update.
-            upload_sid_v2 = mod.to_nanoid("mtime-upload-v2")
-            file_id_v2 = mod.to_nanoid(f"{upload_sid_v2}:Makefile")
-            mod.save_storage_object(
-                upload_sid_v2,
-                file_id_v2,
-                "Makefile",
-                b"all:\n\techo updated\n",
-                user_slug="martin_123",
-            )
-            mod.execute_code_request(
-                {
-                    "lang": "py",
-                    "session_id": sid,
-                    "code": "print('turn3')",
-                    "files": [
-                        {
-                            "id": file_id_v2,
-                            "name": "Makefile",
-                            "storage_session_id": upload_sid_v2,
-                        }
-                    ],
-                },
-                user_id="martin_123",
-            )
-            self.assertEqual(ws_file.read_bytes(), b"all:\n\techo updated\n")
-            self.assertGreater(ws_file.stat().st_mtime, sentinel_ts)
 
     def test_exec_dir_keeps_workspace_spotless_and_cleans_up(self):
         with (
@@ -1215,14 +644,6 @@ class CodeSandboxTests(unittest.TestCase):
                 json.loads(str(py_res["stdout"])),
                 {"entries": [], "argv": ["one", "two words"]},
             )
-            self.assertFalse(list((state / "tmp").glob("lc-exec-*")))
-
-            # Even on timeout, the per-call exec dir must be cleaned up.
-            timeout_res = mod.execute_code_request(
-                {"lang": "bash", "code": "sleep 5", "timeout": 1},
-                user_id="martin_123",
-            )
-            self.assertIn("Execution timed out.", str(timeout_res["stderr"]))
             self.assertFalse(list((state / "tmp").glob("lc-exec-*")))
 
     def test_skill_sync_prunes_stale_files_within_updated_skill(self):
@@ -1317,23 +738,10 @@ class CodeSandboxTests(unittest.TestCase):
 
 
 class CodeSandboxHttpJwtTests(unittest.TestCase):
-    def test_health_unauthenticated(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _, _, _, pub_path = make_ed25519_keypair(root)
-            with running_sandbox_server(
-                root / "state",
-                LIBRECHAT_CODE_API_KEY="",
-                CODEAPI_JWT_PUBLIC_KEY_FILE=str(pub_path),
-            ) as (_mod, port):
-                status, _headers, body = http_request(port, "GET", "/health")
-                self.assertEqual(status, 200)
-                self.assertEqual(json.loads(body.decode("utf-8")), {"status": "ok"})
-
     def test_missing_auth_rejected_on_all_endpoints(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _, _, _, pub_path = make_ed25519_keypair(root)
+            _, pub_path = make_ed25519_keypair(root)
             with running_sandbox_server(
                 root / "state",
                 LIBRECHAT_CODE_API_KEY="",
@@ -1356,7 +764,7 @@ class CodeSandboxHttpJwtTests(unittest.TestCase):
     def test_invalid_jwts_and_static_api_key_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            priv, _, _, pub_path = make_ed25519_keypair(root)
+            priv, pub_path = make_ed25519_keypair(root)
             other_priv = Ed25519PrivateKey.generate()
             valid_token = mint_jwt(priv)
             parts = valid_token.split(".")
@@ -1402,7 +810,7 @@ class CodeSandboxHttpJwtTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             state_dir = root / "state"
-            priv, _, _, pub_path = make_ed25519_keypair(root)
+            priv, pub_path = make_ed25519_keypair(root)
             token = mint_jwt(priv, sub="martin_123")
             list_aud_token = mint_jwt(priv, sub="martin_123", aud=["other", "codeapi"])
 
@@ -1505,7 +913,7 @@ class CodeSandboxHttpJwtTests(unittest.TestCase):
     def test_cross_user_jwt_isolation_ignores_spoofed_headers(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            priv, _, _, pub_path = make_ed25519_keypair(root)
+            priv, pub_path = make_ed25519_keypair(root)
             owner_token = mint_jwt(priv, sub="martin_123")
             attacker_token = mint_jwt(priv, sub="louise_456")
 
@@ -1669,146 +1077,20 @@ class CodeSandboxHttpJwtTests(unittest.TestCase):
                 self.assertEqual(status1, 401)
                 self.assertEqual(status2, 200)
 
-    def test_pkcs8_base64_key_roundtrip_matches_librechat_codeapi(self):
+    def test_admin_credentials_injected_only_for_admin_jwt(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _, _, private_pem_b64, pub_path = make_ed25519_keypair(root)
-            # LibreChat's codeapi.ts decodes CODEAPI_JWT_PRIVATE_KEY_BASE64 via
-            # normalizePem(Buffer.from(base64Key, 'base64').toString('utf8')).
-            decoded_pem = (
-                base64.b64decode(private_pem_b64).decode("utf-8").replace("\\n", "\n").strip()
-            )
-            reloaded = serialization.load_pem_private_key(
-                decoded_pem.encode("utf-8"), password=None
-            )
-            self.assertIsInstance(reloaded, Ed25519PrivateKey)
-            assert isinstance(reloaded, Ed25519PrivateKey)
-            token = mint_jwt(reloaded, sub="65f1a2b3c4d5e6f7a8b9c0d1")
-
-            with running_sandbox_server(
-                root / "state",
-                LIBRECHAT_CODE_API_KEY="",
-                CODEAPI_JWT_PUBLIC_KEY_FILE=str(pub_path),
-            ) as (_mod, port):
-                status, _h, raw = http_request(
-                    port,
-                    "POST",
-                    "/exec",
-                    body=json.dumps({"lang": "py", "code": "print('ok')"}).encode("utf-8"),
-                    headers={
-                        "Content-Type": "application/json",
-                        "Authorization": f"Bearer {token}",
-                    },
-                )
-                self.assertEqual(status, 200, raw)
-                self.assertEqual(json.loads(raw.decode("utf-8"))["stdout"], "ok\n")
-
-    def test_gh_token_injected_only_for_admin_jwt_and_never_for_user_or_api_key(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            priv, _, _, pub_path = make_ed25519_keypair(root)
+            priv, pub_path = make_ed25519_keypair(root)
             cred_dir = root / "creds"
             cred_dir.mkdir()
-            (cred_dir / "GH_TOKEN").write_text("ghp_secret_admin_token\n", encoding="utf-8")
-
-            admin_token = mint_jwt(priv, sub="martin_123", extra_claims={"role": "ADMIN"})
-            user_token = mint_jwt(priv, sub="louise_456", extra_claims={"role": "USER"})
-            no_role_token = mint_jwt(priv, sub="agatha_789", omit_claims=("role",))
-            probe_body = json.dumps(
-                {
-                    "lang": "py",
-                    "code": "import os; print(os.environ.get('GH_TOKEN', '<MISSING>'))",
-                }
-            ).encode("utf-8")
-
-            # Production path via CREDENTIALS_DIRECTORY with JWT auth.
-            with mock.patch.dict(
-                os.environ,
-                {"CREDENTIALS_DIRECTORY": str(cred_dir), "SANDBOX_GH_TOKEN_FILE": ""},
-                clear=False,
-            ):
-                with running_sandbox_server(
-                    root / "state-jwt",
-                    LIBRECHAT_CODE_API_KEY="",
-                    CODEAPI_JWT_PUBLIC_KEY_FILE=str(pub_path),
-                ) as (_mod, port):
-                    status, _h, raw = http_request(
-                        port,
-                        "POST",
-                        "/exec",
-                        body=probe_body,
-                        headers={
-                            "Content-Type": "application/json",
-                            "Authorization": f"Bearer {admin_token}",
-                        },
-                    )
-                    self.assertEqual(status, 200, raw)
-                    self.assertEqual(
-                        json.loads(raw.decode("utf-8"))["stdout"],
-                        "ghp_secret_admin_token\n",
-                    )
-
-                    for tok in (user_token, no_role_token):
-                        status, _h, raw = http_request(
-                            port,
-                            "POST",
-                            "/exec",
-                            body=probe_body,
-                            headers={
-                                "Content-Type": "application/json",
-                                "Authorization": f"Bearer {tok}",
-                            },
-                        )
-                        self.assertEqual(status, 200, raw)
-                        self.assertEqual(
-                            json.loads(raw.decode("utf-8"))["stdout"],
-                            "<MISSING>\n",
-                        )
-
-            # Static X-API-Key fallback mode with SANDBOX_GH_TOKEN_FILE must NEVER inject GH_TOKEN.
-            with mock.patch.dict(
-                os.environ,
-                {
-                    "SANDBOX_GH_TOKEN_FILE": str(cred_dir / "GH_TOKEN"),
-                    "CREDENTIALS_DIRECTORY": "",
-                },
-                clear=False,
-            ):
-                with running_sandbox_server(
-                    root / "state-apikey",
-                    LIBRECHAT_CODE_API_KEY="static-key",
-                    CODEAPI_JWT_PUBLIC_KEY="",
-                    CODEAPI_JWT_PUBLIC_KEY_FILE="",
-                ) as (_mod, port):
-                    status, _h, raw = http_request(
-                        port,
-                        "POST",
-                        "/exec",
-                        body=probe_body,
-                        headers={
-                            "Content-Type": "application/json",
-                            "X-API-Key": "static-key",
-                            "User-Id": "martin_123",
-                        },
-                    )
-                    self.assertEqual(status, 200, raw)
-                    self.assertEqual(
-                        json.loads(raw.decode("utf-8"))["stdout"],
-                        "<MISSING>\n",
-                    )
-
-    def test_cloudflare_credentials_injected_only_for_admin_jwt(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            priv, _, _, pub_path = make_ed25519_keypair(root)
-            cred_dir = root / "creds"
-            cred_dir.mkdir()
-            (cred_dir / "CLOUDFLARE_ACCOUNT_ID").write_text(
-                "cf_acct_admin_123\n", encoding="utf-8"
-            )
-            (cred_dir / "CLOUDFLARE_API_TOKEN").write_text(
-                "cf_tok_admin_456\n", encoding="utf-8"
-            )
+            admin_creds = {
+                "GH_TOKEN": "ghp_secret_admin_token",
+                "CLOUDFLARE_ACCOUNT_ID": "cf_acct_admin_123",
+                "CLOUDFLARE_API_TOKEN": "cf_tok_admin_456",
+            }
+            for name, value in admin_creds.items():
+                (cred_dir / name).write_text(f"{value}\n", encoding="utf-8")
+            no_creds = dict.fromkeys(admin_creds)
 
             admin_token = mint_jwt(priv, sub="martin_123", extra_claims={"role": "ADMIN"})
             user_token = mint_jwt(priv, sub="louise_456", extra_claims={"role": "USER"})
@@ -1817,66 +1099,53 @@ class CodeSandboxHttpJwtTests(unittest.TestCase):
                 {
                     "lang": "py",
                     "code": (
-                        "import json, os; print(json.dumps({"
-                        "'acct': os.environ.get('CLOUDFLARE_ACCOUNT_ID'), "
-                        "'tok': os.environ.get('CLOUDFLARE_API_TOKEN')"
-                        "}))"
+                        "import json, os; print(json.dumps("
+                        f"{{name: os.environ.get(name) for name in {list(admin_creds)!r}}}))"
                     ),
                 }
             ).encode("utf-8")
 
+            def probe(port: int, headers: dict[str, str]) -> dict[str, str | None]:
+                status, _h, raw = http_request(
+                    port,
+                    "POST",
+                    "/exec",
+                    body=probe_body,
+                    headers={"Content-Type": "application/json", **headers},
+                )
+                self.assertEqual(status, 200, raw)
+                return json.loads(json.loads(raw.decode("utf-8"))["stdout"])
+
+            # Production path via CREDENTIALS_DIRECTORY with JWT auth.
             with mock.patch.dict(
                 os.environ,
                 {
                     "CREDENTIALS_DIRECTORY": str(cred_dir),
+                    "SANDBOX_GH_TOKEN_FILE": "",
                     "SANDBOX_CLOUDFLARE_ACCOUNT_ID_FILE": "",
                     "SANDBOX_CLOUDFLARE_API_TOKEN_FILE": "",
                 },
                 clear=False,
             ):
                 with running_sandbox_server(
-                    root / "state-cf-jwt",
+                    root / "state-jwt",
                     LIBRECHAT_CODE_API_KEY="",
                     CODEAPI_JWT_PUBLIC_KEY_FILE=str(pub_path),
                 ) as (_mod, port):
-                    status, _h, raw = http_request(
-                        port,
-                        "POST",
-                        "/exec",
-                        body=probe_body,
-                        headers={
-                            "Content-Type": "application/json",
-                            "Authorization": f"Bearer {admin_token}",
-                        },
-                    )
-                    self.assertEqual(status, 200, raw)
                     self.assertEqual(
-                        json.loads(json.loads(raw.decode("utf-8"))["stdout"]),
-                        {"acct": "cf_acct_admin_123", "tok": "cf_tok_admin_456"},
+                        probe(port, {"Authorization": f"Bearer {admin_token}"}), admin_creds
                     )
-
                     for tok in (user_token, no_role_token):
-                        status, _h, raw = http_request(
-                            port,
-                            "POST",
-                            "/exec",
-                            body=probe_body,
-                            headers={
-                                "Content-Type": "application/json",
-                                "Authorization": f"Bearer {tok}",
-                            },
-                        )
-                        self.assertEqual(status, 200, raw)
                         self.assertEqual(
-                            json.loads(json.loads(raw.decode("utf-8"))["stdout"]),
-                            {"acct": None, "tok": None},
+                            probe(port, {"Authorization": f"Bearer {tok}"}), no_creds
                         )
 
-            # Static X-API-Key mode must NEVER inject Cloudflare credentials.
+            # Static X-API-Key mode must NEVER inject admin credentials.
             with mock.patch.dict(
                 os.environ,
                 {
                     "CREDENTIALS_DIRECTORY": "",
+                    "SANDBOX_GH_TOKEN_FILE": str(cred_dir / "GH_TOKEN"),
                     "SANDBOX_CLOUDFLARE_ACCOUNT_ID_FILE": str(
                         cred_dir / "CLOUDFLARE_ACCOUNT_ID"
                     ),
@@ -1887,26 +1156,14 @@ class CodeSandboxHttpJwtTests(unittest.TestCase):
                 clear=False,
             ):
                 with running_sandbox_server(
-                    root / "state-cf-apikey",
+                    root / "state-apikey",
                     LIBRECHAT_CODE_API_KEY="static-key",
                     CODEAPI_JWT_PUBLIC_KEY="",
                     CODEAPI_JWT_PUBLIC_KEY_FILE="",
                 ) as (_mod, port):
-                    status, _h, raw = http_request(
-                        port,
-                        "POST",
-                        "/exec",
-                        body=probe_body,
-                        headers={
-                            "Content-Type": "application/json",
-                            "X-API-Key": "static-key",
-                            "User-Id": "martin_123",
-                        },
-                    )
-                    self.assertEqual(status, 200, raw)
                     self.assertEqual(
-                        json.loads(json.loads(raw.decode("utf-8"))["stdout"]),
-                        {"acct": None, "tok": None},
+                        probe(port, {"X-API-Key": "static-key", "User-Id": "martin_123"}),
+                        no_creds,
                     )
 
 

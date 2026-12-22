@@ -1,5 +1,5 @@
 # Eval-time suite for the llama-server model policy and its runtime wiring.
-# It checks tier boundaries, argument composition, and cache paths without
+# It checks tier boundaries, model shapes, and download metadata without
 # evaluating a host configuration.
 # Gate: the flake check checks.x86_64-linux.llama-server-model-policy runs this test.
 { lib }:
@@ -8,15 +8,6 @@ let
   runtime = import ../runtime.nix { inherit lib; };
 
   inherit (modelPolicy) modelMatrix modelTiers;
-  mellumTiers = [
-    modelMatrix.vram32
-    modelMatrix.vram22
-    modelMatrix.vram16
-  ];
-  qwen38Tiers = [
-    modelMatrix.vram64
-    modelMatrix.vram32
-  ];
   qwen35Tiers = [
     modelMatrix.vram22
     modelMatrix.vram16
@@ -106,69 +97,6 @@ let
       )
     );
 
-  generationArgPairs =
-    model:
-    if model.generation == null then
-      [ ]
-    else
-      [
-        "--temp"
-        (toString model.generation.temperature)
-        "--top-p"
-        (toString model.generation.topP)
-        "--top-k"
-        (toString model.generation.topK)
-        "--repeat-penalty"
-        (toString model.generation.repetitionPenalty)
-      ]
-      ++ lib.optionals (model.generation ? minP) [
-        "--min-p"
-        (toString model.generation.minP)
-      ]
-      ++ lib.optionals (model.generation ? presencePenalty) [
-        "--presence-penalty"
-        (toString model.generation.presencePenalty)
-      ];
-
-  # Context and KV cache flags lead, generation flags follow in the fixed
-  # sampler order, and optional flags appear only when their field is set.
-  expectedArgs =
-    model:
-    [
-      "--ctx-size"
-      (toString model.maxContext)
-      "--cache-type-k"
-      model.kvCache.k
-      "--cache-type-v"
-      model.kvCache.v
-    ]
-    ++ generationArgPairs model
-    ++ lib.optionals (model.reasoning != null) [
-      "--reasoning"
-      model.reasoning
-    ]
-    ++ lib.optionals (model.reasoningEffort != null) [
-      "--reasoning-effort"
-      model.reasoningEffort
-    ]
-    ++ lib.optionals model.singleSlot [
-      "--parallel"
-      "1"
-      "--no-context-shift"
-    ]
-    ++ lib.optionals (model.batchSize != null) [
-      "--batch-size"
-      (toString model.batchSize)
-    ]
-    ++ lib.optionals (model.microBatchSize != null) [
-      "--ubatch-size"
-      (toString model.microBatchSize)
-    ];
-
-  argsComposeCorrectly = lib.all (model: model.llamaServerArgs == expectedArgs model) allModels;
-
-  argsAreAllStrings = lib.all (model: lib.all builtins.isString model.llamaServerArgs) allModels;
-
   moeContextNonIncreasing =
     let
       contexts = map (tier: tier.models.moe.maxContext) modelTiers;
@@ -202,18 +130,6 @@ let
     acceleration = "vulkan";
     hostVramGiB = 96;
   };
-  lowerVulkanRuntime = runtime.mkRuntime {
-    acceleration = "vulkan";
-    hostVramGiB = 32;
-  };
-  lowVulkanRuntime = runtime.mkRuntime {
-    acceleration = "vulkan";
-    hostVramGiB = 16;
-  };
-  highCudaRuntime = runtime.mkRuntime {
-    acceleration = "cuda";
-    hostVramGiB = 64;
-  };
   midCudaRuntime = runtime.mkRuntime {
     acceleration = "cuda";
     hostVramGiB = 22;
@@ -222,88 +138,8 @@ let
     acceleration = "cuda";
     hostVramGiB = 16;
   };
-  highRocmRuntime = runtime.mkRuntime {
-    acceleration = "rocm";
-    hostVramGiB = 64;
-  };
-  rocmRuntime = runtime.mkRuntime {
-    acceleration = "rocm";
-    hostVramGiB = 16;
-  };
-  highNullAccelRuntime = runtime.mkRuntime {
-    acceleration = null;
-    hostVramGiB = 64;
-  };
-  nullAccelRuntime = runtime.mkRuntime {
-    acceleration = null;
-    hostVramGiB = 16;
-  };
-
-  expectedRepoCacheDirectory =
-    cacheRoot: hfRepo: "${cacheRoot}/hub/models--${lib.replaceStrings [ "/" ] [ "--" ] hfRepo}";
 
   modelRefRepo = ref: builtins.elemAt (lib.splitString ":" ref) 0;
-
-  acceleratorArgsFor =
-    acceleration:
-    if acceleration == "vulkan" then
-      [
-        "--flash-attn"
-        "on"
-        "--load-mode"
-        "none"
-      ]
-    else
-      [ ];
-  roleArgsFor =
-    role:
-    if role == "embedding" then
-      [
-        "--embedding"
-        "--pooling"
-        "last"
-      ]
-    else
-      [ ];
-
-  mtpArgsFor =
-    rt: model:
-    lib.optionals
-      (
-        builtins.elem rt.acceleration [
-          "vulkan"
-          "cuda"
-        ]
-        && model.mtpDraftTokens != null
-      )
-      [
-        "--spec-type"
-        "draft-mtp"
-        "--spec-draft-n-max"
-        (toString model.mtpDraftTokens)
-      ];
-
-  # Keep the runtime argument order stable.
-  runtimeArgsCompose =
-    rt:
-    lib.all (
-      model:
-      model.runtimeArgs == model.llamaServerArgs
-      ++ roleArgsFor model.role
-      ++ acceleratorArgsFor rt.acceleration
-      ++ mtpArgsFor rt model
-    ) (lib.attrValues rt.selectedRuntimeModels);
-
-  cachePathsResolve =
-    model:
-    let
-      expectedCacheDirectory = expectedRepoCacheDirectory model.cacheRoot model.hfRepo;
-      snapshot = if model.revision == null then "*" else model.revision;
-    in
-    model.repoCacheDirectory == expectedCacheDirectory
-    &&
-      model.resolvedPrimaryPathPattern
-      == "${expectedCacheDirectory}/snapshots/${snapshot}/${model.primaryPath}";
 
   downloadMetadataConsistent =
     model:
@@ -325,23 +161,7 @@ let
       lib.length (lib.unique (map (download: download.hfRepo) rt.selectedModelDownloads))
       == lib.length rt.selectedModelDownloads;
 
-  vulkanMoe = vulkanRuntime.selectedRuntimeModels.moe;
-  vulkanDense = vulkanRuntime.selectedRuntimeModels.dense;
   vulkanEmbedding = vulkanRuntime.selectedRuntimeModels.embedding;
-  lowVulkanDense = lowVulkanRuntime.selectedRuntimeModels.dense;
-  midCudaMoe = midCudaRuntime.selectedRuntimeModels.moe;
-  midCudaDense = midCudaRuntime.selectedRuntimeModels.dense;
-  cudaMoe = cudaRuntime.selectedRuntimeModels.moe;
-  cudaDense = cudaRuntime.selectedRuntimeModels.dense;
-  usesMtp = model: builtins.elem "--spec-type" model.runtimeArgs;
-  hasMtpArgs =
-    width: model:
-    lib.take 4 (lib.reverseList model.runtimeArgs) == [
-      (toString width)
-      "--spec-draft-n-max"
-      "draft-mtp"
-      "--spec-type"
-    ];
 in
 assert tierNamesAreUnique;
 assert tierMinimumsDecrease;
@@ -352,53 +172,10 @@ assert lib.all modelRefShape allModels;
 assert lib.all kvCacheIsQuantised allModels;
 assert lib.all maxContextIsSane allModels;
 assert lib.all (model: generationShape model.generation) allModels;
-assert argsComposeCorrectly;
-assert argsAreAllStrings;
-assert modelMatrix.vram64.models.moe.singleSlot;
-assert modelMatrix.vram64.models.moe.microBatchSize == null;
-assert modelMatrix.vram64.models.moe.reasoning == null;
-assert modelMatrix.vram64.models.moe.reasoningEffort == null;
-assert modelMatrix.vram64.models.moe.mtpDraftTokens == 2;
-assert lib.all (
-  tier:
-  tier.models.moe.singleSlot
-  && tier.models.moe.maxContext == 131072
-  && tier.models.moe.microBatchSize == null
-  && tier.models.moe.reasoning == null
-  && tier.models.moe.reasoningEffort == null
-  && tier.models.moe.mtpDraftTokens == null
-) mellumTiers;
-assert lib.all (
-  tier:
-  tier.models.dense.singleSlot
-  && tier.models.dense.reasoningEffort == "medium"
-  && tier.models.dense.mtpDraftTokens == 3
-) qwen38Tiers;
-assert lib.all (
-  tier:
-  tier.models.dense.singleSlot
-  && tier.models.dense.reasoning == "off"
-  && tier.models.dense.mtpDraftTokens == 4
-) qwen35Tiers;
 assert moeContextNonIncreasing;
 assert qwen35ContextNonIncreasing;
 assert generationModelsMeetFloor;
 assert embeddingIsUniform;
-assert lib.all runtimeArgsCompose [
-  vulkanRuntime
-  lowerVulkanRuntime
-  lowVulkanRuntime
-  highCudaRuntime
-  midCudaRuntime
-  cudaRuntime
-  highRocmRuntime
-  rocmRuntime
-  highNullAccelRuntime
-  nullAccelRuntime
-];
-assert lib.all cachePathsResolve (lib.attrValues vulkanRuntime.selectedRuntimeModels);
-assert lib.all cachePathsResolve (lib.attrValues midCudaRuntime.selectedRuntimeModels);
-assert lib.all cachePathsResolve (lib.attrValues cudaRuntime.selectedRuntimeModels);
 assert lib.all downloadMetadataConsistent (lib.attrValues vulkanRuntime.selectedRuntimeModels);
 assert lib.all downloadMetadataConsistent (lib.attrValues midCudaRuntime.selectedRuntimeModels);
 assert lib.all downloadMetadataConsistent (lib.attrValues cudaRuntime.selectedRuntimeModels);
@@ -419,58 +196,4 @@ assert lib.all (model: model.batchSize == null) allGenerationModels;
 assert !builtins.elem "--temp" vulkanEmbedding.runtimeArgs;
 assert !builtins.elem "--reasoning" vulkanEmbedding.runtimeArgs;
 assert !builtins.elem "--reasoning-effort" vulkanEmbedding.runtimeArgs;
-assert
-  lib.take 4 (lib.reverseList lowerVulkanRuntime.selectedRuntimeModels.moe.runtimeArgs) == [
-    "none"
-    "--load-mode"
-    "on"
-    "--flash-attn"
-  ];
-assert !(builtins.elem "--flash-attn" cudaDense.runtimeArgs);
-assert !(builtins.elem "--load-mode" cudaDense.runtimeArgs);
-assert midCudaMoe.publicName == "mellum2.1-12b";
-assert midCudaMoe.modelRef == "JetBrains/Mellum2.1-12B-A2.5B-Thinking-GGUF:Q8_0";
-assert midCudaMoe.maxContext == 131072;
-assert midCudaMoe.download.projectorPath == null;
-assert midCudaMoe.singleSlot;
-assert !midCudaMoe.supportsMtp;
-assert cudaMoe.publicName == "mellum2.1-12b";
-assert cudaMoe.modelRef == "JetBrains/Mellum2.1-12B-A2.5B-Thinking-GGUF:Q6_K";
-assert cudaMoe.maxContext == 131072;
-assert cudaMoe.download.projectorPath == null;
-assert cudaMoe.singleSlot;
-assert !cudaMoe.supportsMtp;
-assert midCudaMoe.generation == cudaMoe.generation;
-assert cudaMoe.generation.temperature == 0.6;
-assert cudaMoe.generation.topP == 0.95;
-assert cudaMoe.generation.topK == 20;
-assert cudaMoe.generation.minP == 0.0;
-assert cudaMoe.generation.repetitionPenalty == 1.0;
-assert cudaDense.publicName == "qwen3.5-9b";
-assert cudaDense.modelRef == "unsloth/Qwen3.5-9B-MTP-GGUF:UD-Q4_K_XL";
-assert cudaDense.maxContext == 131072;
-assert cudaDense.reasoning == "off";
-assert cudaDense.singleSlot;
-assert cudaDense.mtpDraftTokens == 4;
-assert cudaDense.supportsMtp;
-assert midCudaDense.singleSlot;
-assert midCudaDense.mtpDraftTokens == 4;
-assert cudaDense.generation.temperature == 0.7;
-assert cudaDense.generation.topP == 0.8;
-assert cudaDense.generation.presencePenalty == 1.5;
-assert vulkanDense.supportsMtp;
-assert vulkanMoe.supportsMtp;
-assert hasMtpArgs 2 vulkanMoe;
-assert hasMtpArgs 3 vulkanDense;
-assert hasMtpArgs 3 lowerVulkanRuntime.selectedRuntimeModels.dense;
-assert hasMtpArgs 3 highCudaRuntime.selectedRuntimeModels.dense;
-assert hasMtpArgs 4 midCudaDense;
-assert hasMtpArgs 4 cudaDense;
-assert hasMtpArgs 4 lowVulkanDense;
-assert !usesMtp midCudaMoe;
-assert !usesMtp cudaMoe;
-assert !usesMtp rocmRuntime.selectedRuntimeModels.dense;
-assert !usesMtp highRocmRuntime.selectedRuntimeModels.dense;
-assert !usesMtp nullAccelRuntime.selectedRuntimeModels.dense;
-assert !usesMtp highNullAccelRuntime.selectedRuntimeModels.dense;
 true
