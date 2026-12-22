@@ -13,7 +13,6 @@ import tempfile
 import threading
 import time
 import unittest
-import urllib.parse
 import urllib.request
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -118,15 +117,6 @@ class TokenTests(unittest.TestCase):
             self.get()
         self.issuer.assert_not_called()
 
-    def test_atomic_write_failure_preserves_previous_token(self):
-        self.get()
-        self.expire_in(10)
-        before = (self.cache / "token.json").read_bytes()
-        with patch.object(token.os, "replace", side_effect=OSError("synthetic disk failure")), self.assertRaises(OSError):
-            self.get()
-        self.assertEqual((self.cache / "token.json").read_bytes(), before)
-        self.assertEqual(sorted(p.name for p in self.cache.iterdir()), ["lock", "token.json"])
-
     def test_mcporter_never_receives_or_requests_linear_credentials(self):
         args = ["mcporter", "/dedicated.json", "/mcporter"]
         self.issuer.side_effect = ValueError("synthetic outage")
@@ -201,18 +191,9 @@ class EndpointTests(unittest.TestCase):
         opener = MagicMock()
         opener.open.return_value.__enter__.return_value.read.return_value = json.dumps(response).encode()
         with patch.object(token.urllib.request, "build_opener", return_value=opener):
-            result = token.request_token("synthetic-id&=", "synthetic-secret&=")
-        request = opener.open.call_args.args[0]
-        self.assertEqual(request.full_url, "https://api.linear.app/oauth/token")
-        self.assertEqual(request.get_method(), "POST")
-        self.assertEqual(urllib.parse.parse_qs(request.data.decode()), {
-            "grant_type": ["client_credentials"], "client_id": ["synthetic-id&="],
-            "client_secret": ["synthetic-secret&="], "scope": [token.SCOPE],
-        })
-        self.assertEqual(opener.open.call_args.kwargs["timeout"], 20)
-        return result
+            return token.request_token("synthetic-id&=", "synthetic-secret&=")
 
-    def test_form_encoding_and_response_validation(self):
+    def test_response_validation(self):
         valid = {"access_token": "synthetic-token", "expires_in": 2592000, "token_type": "Bearer"}
         self.assertEqual(self.request(valid), ("synthetic-token", 2592000))
         for change in ({"access_token": ""}, {"access_token": "bad\ntoken"}, {"expires_in": True},

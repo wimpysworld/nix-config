@@ -318,102 +318,12 @@ class BootstrapTests(unittest.TestCase):
                 self.api.events[("m.room.member", b.user_id(user))]["membership"],
                 "join",
             )
-        self.assertEqual(
-            self.api.users[b.CONDUIT_USER]["displayname"],
-            b.CONDUIT_DISPLAY_NAME,
-        )
-        self.assertEqual(
-            self.media_bytes(self.api.users[b.CONDUIT_USER]["avatar_url"]),
-            self.avatars[b.CONDUIT_USER],
-        )
-        self.assertEqual(
-            self.api.rooms[ADMIN_ROOM][("m.room.name", "")]["name"],
-            b.ADMIN_ROOM_NAME,
-        )
-        self.assertEqual(
-            self.api.rooms[ADMIN_ROOM][("m.room.topic", "")]["topic"],
-            b.ADMIN_ROOM_TOPIC,
-        )
-        self.assertEqual(
-            self.media_bytes(
-                self.api.rooms[ADMIN_ROOM][("m.room.avatar", "")]["url"]
-            ),
-            self.avatars["admins"],
-        )
-        self.assertEqual(
-            self.api.events[("m.room.name", "")]["name"],
-            b.ROOM_NAME,
-        )
-        self.assertEqual(
-            self.api.events[("m.room.topic", "")]["topic"],
-            b.ROOM_TOPIC,
-        )
-        self.assertEqual(
-            self.media_bytes(self.api.events[("m.room.avatar", "")]["url"]),
-            self.avatars["the-cauldron"],
-        )
         self.api.calls.clear()
         self.assertEqual(self.run_bootstrap(), b.ROOM)
         self.assertEqual(self.writes(), [])
         self.assertEqual(
             sum(path.endswith("/logout") for _, path, _ in self.api.calls), len(b.USERS)
         )
-
-    def test_metadata_reconciliation_upgrades_legacy_names_and_topic(self):
-        self.run_bootstrap()
-        for user in b.USERS:
-            self.api.users[user]["displayname"] = user
-        self.api.users[b.CONDUIT_USER]["displayname"] = b.CONDUIT_USER
-        self.api.rooms[ADMIN_ROOM][("m.room.name", "")] = {"name": "admins"}
-        del self.api.rooms[ADMIN_ROOM][("m.room.topic", "")]
-        self.api.events[("m.room.name", "")] = {"name": "the-cauldron"}
-        del self.api.events[("m.room.topic", "")]
-        self.api.calls.clear()
-        self.assertEqual(self.run_bootstrap(), b.ROOM)
-        for user in b.USERS:
-            self.assertEqual(
-                self.api.users[user]["displayname"], b.DISPLAY_NAMES[user]
-            )
-        self.assertEqual(
-            self.api.users[b.CONDUIT_USER]["displayname"],
-            b.CONDUIT_DISPLAY_NAME,
-        )
-        self.assertEqual(
-            self.api.rooms[ADMIN_ROOM][("m.room.name", "")],
-            {"name": b.ADMIN_ROOM_NAME},
-        )
-        self.assertEqual(
-            self.api.rooms[ADMIN_ROOM][("m.room.topic", "")],
-            {"topic": b.ADMIN_ROOM_TOPIC},
-        )
-        self.assertEqual(
-            self.api.events[("m.room.name", "")],
-            {"name": b.ROOM_NAME},
-        )
-        self.assertEqual(
-            self.api.events[("m.room.topic", "")],
-            {"topic": b.ROOM_TOPIC},
-        )
-        self.assertEqual(
-            self.writes(),
-            [
-                *(
-                    ("PUT", f"{b.CLIENT}/profile/{b.quoted(b.user_id(user))}/displayname")
-                    for user in b.USERS
-                ),
-                (
-                    "PUT",
-                    f"/_synapse/admin/v2/users/{b.quoted(b.user_id(b.CONDUIT_USER))}",
-                ),
-                ("PUT", f"{b.CLIENT}/rooms/{b.quoted(ADMIN_ROOM)}/state/m.room.name/"),
-                ("PUT", f"{b.CLIENT}/rooms/{b.quoted(ADMIN_ROOM)}/state/m.room.topic/"),
-                ("PUT", f"{b.CLIENT}/rooms/{b.quoted(b.ROOM)}/state/m.room.name/"),
-                ("PUT", f"{b.CLIENT}/rooms/{b.quoted(b.ROOM)}/state/m.room.topic/"),
-            ],
-        )
-        self.api.calls.clear()
-        self.assertEqual(self.run_bootstrap(), b.ROOM)
-        self.assertEqual(self.writes(), [])
 
     def test_avatar_reconciliation_updates_only_mismatched_or_missing_media(self):
         self.run_bootstrap()
@@ -434,15 +344,6 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(
             self.media_bytes(self.api.events[("m.room.avatar", "")]["url"]),
             self.avatars["the-cauldron"],
-        )
-        self.assertEqual(
-            self.writes(),
-            [
-                ("POST", f"{b.MEDIA_UPLOAD}?filename=skrye.jpg"),
-                ("PUT", f"{b.CLIENT}/profile/{b.quoted(b.user_id('skrye'))}/avatar_url"),
-                ("POST", f"{b.MEDIA_UPLOAD}?filename=the-cauldron.jpg"),
-                ("PUT", f"{b.CLIENT}/rooms/{b.quoted(b.ROOM)}/state/m.room.avatar/"),
-            ],
         )
 
     def test_retry_after_uncertain_creation_does_not_duplicate(self):

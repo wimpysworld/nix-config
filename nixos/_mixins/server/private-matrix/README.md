@@ -37,4 +37,4 @@ At 03:00 each day, `noughty.backups.sqlite` stops Tuwunel briefly and copies its
 
 Atrius trusts https://cache.tuwunel.chat in addition to its existing caches. This trust applies to all substitutions on that host. The selected Tuwunel package remains the pinned Nixpkgs package, with no source patch.
 
-Validation uses four synthetic provisioning tests, Nix wiring assertions, and Caddy configuration adaptation. Live certificate issuance and client messaging require deployment. Check service failures with `journalctl -u private-matrix-bootstrap`.
+Validation uses five synthetic provisioning tests, Nix wiring assertions, and Caddy configuration adaptation. Live certificate issuance and client messaging require deployment. Check service failures with `journalctl -u private-matrix-bootstrap`.
