@@ -172,6 +172,7 @@ Object.defineProperty(module.exports, 'loadAgent', {
     codeMod.createCodeExecutionTool().description,
   ]) {
     assert.ok(!description.includes(NO_NETWORK_LINE), description);
+    assert.ok(description.includes('internet access is available'), description);
   }
   assert.strictEqual(bashTool.invoke(), 'ok', 'Prototype methods must remain intact');
 
