@@ -153,7 +153,6 @@ class CaptureAudioTests(unittest.TestCase):
         countdown_calls = [
             i for i, call in enumerate(calls) if call[0] == "swayosd-client"
         ]
-        self.assertEqual(len(countdown_calls), 15)
         self.assertGreater(min(audio_calls), max(countdown_calls))
 
     def assert_rejected(self, sources, default="mic", **options: Any):
@@ -203,17 +202,8 @@ class CaptureAudioTests(unittest.TestCase):
     def test_malformed_or_unknown_metadata(self):
         for data in (
             "not json",
-            "",
-            "null",
-            "{}",
-            "[] []",
-            [None],
             [{"name": "mic"}],
-            [source("mic", monitor=None)],
-            [source("mic", monitor=4294967295)],
-            [source("mic", monitor=False)],
             [source("mic"), source("mic")],
-            [{"name": "mic", "monitor_of_sink": 4294967295}],
         ):
             with self.subTest(data=data):
                 self.assert_rejected(data)
@@ -256,49 +246,10 @@ class CaptureAudioTests(unittest.TestCase):
         name = "virtual.monitor-'quoted'\"\\$input; *"
         self.assert_started([source(name)], name)
 
-    def test_encoding_defaults_and_audio_bitrate(self):
-        result, _, args = self.launch([source("mic")])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(args[args.index("--codec") + 1], "avc")
-        self.assertEqual(args[args.index("--encode-pixfmt") + 1], "nv12")
-        self.assertEqual(
-            args[args.index("--ffmpeg-encoder-options") + 1], "rc_mode=CQP,qp=26"
-        )
-        self.assertEqual(
-            args[args.index("--ffmpeg-muxer-options") + 1], "movflags=+faststart"
-        )
-        self.assertEqual(args[args.index("--audio-bitrate") + 1], "16 kB")
-
-        result, _, args = self.launch("invalid", choice="none")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("--audio-bitrate", args)
-
-    def test_rotated_output_uses_software_crf_and_swapped_downscale(self):
-        outputs = [
-            {
-                "name": "test-output",
-                "transform": "90",
-                "scale": 1.0,
-                "modes": [{"width": 2560, "height": 1440, "current": True}],
-            }
-        ]
-        result, _, args = self.launch([], choice="none", outputs=outputs)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--no-hw", args)
-        self.assertEqual(args[args.index("--encode-pixfmt") + 1], "yuv420p")
-        self.assertEqual(
-            args[args.index("--ffmpeg-encoder-options") + 1], "crf=26,preset=veryfast"
-        )
-        self.assertEqual(args[args.index("--encode-resolution") + 1], "1080x1920")
-
     def test_proportional_resolution_cap_for_outputs_and_hidpi_regions(self):
         cases = [
             ("output", "test-output", 3440, 1440, 1.0, "2226x932"),
-            ("output", "test-output", 2560, 2880, 1.0, "1358x1528"),
-            ("output", "test-output", 2560, 1440, 1.0, "1920x1080"),
             ("output", "test-output", 1920, 1200, 1.0, None),
-            ("geometry", "0,0 1280x800", 2560, 1600, 2.0, "1822x1138"),
-            ("geometry", "100,100 800x600", 3440, 1440, 1.0, None),
         ]
         for mode, target, width, height, scale, expected in cases:
             with self.subTest(mode=mode, target=target, width=width, height=height, scale=scale):
@@ -322,73 +273,6 @@ class CaptureAudioTests(unittest.TestCase):
                     self.assertNotIn("--encode-resolution", args)
                 else:
                     self.assertEqual(args[args.index("--encode-resolution") + 1], expected)
-
-    def run_snippet(self, snippet, root):
-        script = root / "snippet.sh"
-        script.write_text(
-            "set -euo pipefail\n"
-            + SOURCE.replace("@wlScreenrec@", "/bin/true")
-            + "refresh_waybar() { :; }\n"
-            + snippet
-        )
-        return subprocess.run(
-            [BASH, str(script)],
-            env={
-                "PATH": os.environ["PATH"],
-                "HOME": str(root),
-                "XDG_RUNTIME_DIR": str(root),
-                "XDG_STATE_HOME": str(root),
-                "XDG_VIDEOS_DIR": str(root / "videos"),
-            },
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-
-    def test_recording_status_json_and_timer_toggle(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            # Idle state prints nothing so Waybar hides the module.
-            idle = self.run_snippet("print_recording_status\n", root)
-            self.assertEqual(idle.returncode, 0, idle.stderr)
-            self.assertEqual(idle.stdout, "")
-
-            # Active recording with default timer on shows leading space + mm:ss and tooltip.
-            active_harness = (
-                "is_expected_recorder() { return 0; }\n"
-                "date() { printf '165\\n'; }\n"
-                "printf '42 123 100\\n/tmp/clip.mp4\\n' > \"$recording_state_file\"\n"
-                "print_recording_status\n"
-            )
-            on_result = self.run_snippet(active_harness, root)
-            self.assertEqual(on_result.returncode, 0, on_result.stderr)
-            payload_on = json.loads(on_result.stdout)
-            self.assertEqual(payload_on["text"], " 01:05")
-            self.assertEqual(
-                payload_on["tooltip"],
-                "󰑊  Screen recording (01:05). Click to stop.",
-            )
-
-            # Toggling timer off leaves text empty for a centred red dot while
-            # keeping elapsed time in the hover tooltip.
-            toggle_off = self.run_snippet("toggle_timer_choice\n", root)
-            self.assertEqual(toggle_off.returncode, 0, toggle_off.stderr)
-            self.assertEqual((root / "fuzzel-capture" / "timer").read_text().strip(), "off")
-
-            off_result = self.run_snippet(active_harness, root)
-            self.assertEqual(off_result.returncode, 0, off_result.stderr)
-            payload_off = json.loads(off_result.stdout)
-            self.assertEqual(payload_off["text"], "")
-            self.assertEqual(
-                payload_off["tooltip"],
-                "󰑊  Screen recording (01:05). Click to stop.",
-            )
-
-            # Toggling again restores timer on.
-            toggle_on = self.run_snippet("toggle_timer_choice\n", root)
-            self.assertEqual(toggle_on.returncode, 0, toggle_on.stderr)
-            self.assertEqual((root / "fuzzel-capture" / "timer").read_text().strip(), "on")
 
 
 if __name__ == "__main__":

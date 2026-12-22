@@ -113,9 +113,6 @@ systemd-cat)
 hostname)
 	printf 'test-host\n'
 	;;
-bluetoothctl)
-	record "$@"
-	;;
 *)
 	printf 'unexpected fake command: %s\n' "$command_name" >&2
 	exit 127

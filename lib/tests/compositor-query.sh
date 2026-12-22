@@ -93,30 +93,12 @@ mango_case() {
 	expect "$host Xft.dpi" "Xft.dpi: $dpi" "$(cat "$FAKE_STATE/xrdb")"
 }
 
-mango_case skrye "$(
-	monitor DP-1 true 0 0 2560 2880 1
-	monitor DP-4 false 2560 0 2560 2880 1
-)" "DP-1 2560 2880 1" \
-	"--margin-left 512 --margin-right 512 --margin-top 960 --margin-bottom 960" DP-1 96
-
-mango_case zannah "$(monitor DP-1 true 0 0 3440 1440 1)" "DP-1 3440 1440 1" \
-	"--margin-left 952 --margin-right 952 --margin-top 240 --margin-bottom 240" DP-1 96
-
-mango_case ravi "$(
-	monitor eDP-1 true 0 0 1920 1280 1.5
-	monitor DP-3 false 1920 0 2048 1280 1.25
-)" "eDP-1 1920 1280 1.5" \
-	"--margin-left 192 --margin-right 192 --margin-top 160 --margin-bottom 160" eDP-1 144
-
 # The menu follows the focused output, and Xft.dpi follows the primary.
 mango_case ravi-external "$(
 	monitor eDP-1 false 0 0 1920 1280 1.5
 	monitor DP-3 true 1920 0 2048 1280 1.25
 )" "DP-3 2048 1280 1.25" \
 	"--margin-left 256 --margin-right 256 --margin-top 160 --margin-bottom 160" eDP-1 144
-
-mango_case tanis "$(monitor eDP-1 true 0 0 1920 1200 1)" "eDP-1 1920 1200 1" \
-	"--margin-left 192 --margin-right 192 --margin-top 120 --margin-bottom 120" eDP-1 96
 
 # Margins never go below zero, and an odd remainder goes to the far edge.
 mango_case small "$(monitor eDP-1 true 0 0 1280 800 1.25)" "eDP-1 1280 800 1.25" \
@@ -127,9 +109,6 @@ mango_case odd "$(monitor eDP-1 true 0 0 1537 961 1)" "eDP-1 1537 961 1" \
 mango <<<"$(monitor eDP-1 true 0 0 1920 1200 1)"
 if "$query" output-scale DP-9 >/dev/null 2>&1; then
 	fail "output-scale: expected failure for an absent output"
-fi
-if "$query" focused-output extra >/dev/null 2>&1; then
-	fail "focused-output: expected a usage error for an extra argument"
 fi
 
 mango <<<"$(

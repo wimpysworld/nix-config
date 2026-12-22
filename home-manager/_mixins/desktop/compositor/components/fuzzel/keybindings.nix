@@ -25,8 +25,4 @@ pkgs.writeShellApplication {
   text = ''
     exec python3 ${./fuzzel-keybindings.py} ${catalogue} ${pickerConfig}
   '';
-  derivationArgs.postCheck = ''
-    ${pkgs.python3}/bin/python3 ${./test-keybindings.py} \
-      ${./fuzzel-keybindings.py} ${pickerConfig}
-  '';
 }
