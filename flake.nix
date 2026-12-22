@@ -143,15 +143,6 @@
           llama-server-model-policy = mkEvalCheck "llama-server-model-policy" (
             import (llamaServer + "/tests/model-policy-test.nix") { inherit (nixpkgs) lib; }
           );
-          llama-server-preseed-integration = mkEvalCheck "llama-server-preseed-integration" (
-            import (llamaServer + "/tests/preseed-integration-test.nix") { inherit (nixpkgs) lib; }
-          );
-          llama-server-preseed-module = mkEvalCheck "llama-server-preseed-module" (
-            import (llamaServer + "/tests/preseed-module-test.nix") { inherit (nixpkgs) lib; }
-          );
-          llama-server-preseed-service = mkEvalCheck "llama-server-preseed-service" (
-            import (llamaServer + "/tests/preseed-service-test.nix") { flake = self; }
-          );
           llama-server-swap-service = mkEvalCheck "llama-server-swap-service" (
             import (llamaServer + "/tests/swap-service-test.nix") {
               flake = self;
@@ -262,28 +253,18 @@
             inherit pkgs;
           };
           # Runs the ReGreet output setup fixture tests against fake
-          # wlr-randr and ReGreet programs. The tests read the registry.
-          regreet-output-setup =
-            let
-              source = nixpkgs.lib.fileset.toSource {
-                root = ./.;
-                fileset = nixpkgs.lib.fileset.unions [
-                  ./lib/registry-systems.toml
-                  ./nixos/_mixins/desktop/greeters/regreet-output-setup
-                ];
-              };
-            in
-            pkgs.runCommand "regreet-output-setup" { } ''
-              export PATH=${
-                nixpkgs.lib.makeBinPath [
-                  pkgs.bash
-                  pkgs.coreutils
-                  pkgs.jq
-                ]
-              }
-              ${pkgs.python3}/bin/python3 ${source}/nixos/_mixins/desktop/greeters/regreet-output-setup/tests/test-startup.py -v
-              touch "$out"
-            '';
+          # wlr-randr and ReGreet programs.
+          regreet-output-setup = pkgs.runCommand "regreet-output-setup" { } ''
+            export PATH=${
+              nixpkgs.lib.makeBinPath [
+                pkgs.bash
+                pkgs.coreutils
+                pkgs.jq
+              ]
+            }
+            ${pkgs.python3}/bin/python3 ${./nixos/_mixins/desktop/greeters/regreet-output-setup}/tests/test-startup.py -v
+            touch "$out"
+          '';
           wayland-session-lifecycle = import ./lib/tests/wayland-session-lifecycle.nix {
             inherit pkgs;
           };

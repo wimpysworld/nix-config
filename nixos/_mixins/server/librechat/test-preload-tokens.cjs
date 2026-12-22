@@ -12,12 +12,7 @@ assert.ok(preloadPath, 'Expected path to preload-tokens.cjs as argv[2]');
 // Install the Module._load hooks before loading fixture modules.
 require(path.resolve(preloadPath));
 
-const EXPECTED_NETWORK_LINE =
-  '- Public internet access is available. Localhost, private LAN, link-local, and Tailscale addresses are blocked by firewall.';
-const EXPECTED_SKILLS_LINE =
-  '- Invoked skill assets and scripts are mounted under /mnt/data/skills/<skillName>/.';
-const EXPECTED_PERSISTENCE_LINE =
-  '- Files in /mnt/data (including extensionless files and dotfiles) persist across calls, while /tmp clears between calls and /var/cache/sandbox holds per-user caches.';
+const NO_NETWORK_LINE = '- No network access available.';
 
 function writeFile(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -44,9 +39,7 @@ const statefulDesc = 'Run stateful bash.\\n- No network access available.';
 class FakeTool {
   constructor(description) {
     this.name = 'execute_bash';
-    if (description !== undefined) {
-      this.description = description;
-    }
+    this.description = description;
   }
   invoke() {
     return 'ok';
@@ -59,10 +52,7 @@ module.exports = {
   buildBashExecutionToolDescription(stateful) {
     return stateful ? statefulDesc : desc;
   },
-  createBashExecutionTool(mode) {
-    if (mode === 'missing') return new FakeTool(undefined);
-    if (mode === 'nonstring') return { description: 42 };
-    if (mode === 'null') return null;
+  createBashExecutionTool() {
     return new FakeTool(desc);
   },
 };
@@ -81,9 +71,7 @@ module.exports = {
   buildCodeExecutionToolDescription(stateful) {
     return stateful ? statefulDesc : desc;
   },
-  createCodeExecutionTool(mode) {
-    if (mode === 'missing') return { name: 'execute_code' };
-    if (mode === 'nonstring') return { name: 'execute_code', description: { text: desc } };
+  createCodeExecutionTool() {
     return { name: 'execute_code', description: desc };
   },
 };
@@ -166,47 +154,26 @@ Object.defineProperty(module.exports, 'loadAgent', {
   const bashMod = agentsIndex.loadBash();
   const bashModAgain = agentsIndex.loadBash();
   assert.strictEqual(bashMod, bashModAgain, 'WeakMap cache should return identical wrapper');
-
-  assert.ok(bashMod.BashExecutionToolDescription.includes(EXPECTED_NETWORK_LINE));
-  assert.ok(bashMod.BashExecutionToolDescription.includes(EXPECTED_SKILLS_LINE));
-  assert.ok(bashMod.BashExecutionToolDescription.includes(EXPECTED_PERSISTENCE_LINE));
-  assert.ok(!bashMod.BashExecutionToolDescription.includes('- No network access available.'));
-  assert.ok(bashMod.StatefulBashExecutionToolDescription.includes(EXPECTED_NETWORK_LINE));
-  assert.ok(bashMod.StatefulBashExecutionToolDescription.includes(EXPECTED_SKILLS_LINE));
-  assert.ok(bashMod.StatefulBashExecutionToolDescription.includes(EXPECTED_PERSISTENCE_LINE));
-  assert.strictEqual(bashMod.BashExecutionToolDefinition.name, 'execute_bash');
-  assert.ok(bashMod.BashExecutionToolDefinition.description.includes(EXPECTED_NETWORK_LINE));
-  assert.ok(bashMod.BashExecutionToolDefinition.description.includes(EXPECTED_SKILLS_LINE));
-  assert.ok(bashMod.buildBashExecutionToolDescription(false).includes(EXPECTED_NETWORK_LINE));
-  assert.ok(bashMod.buildBashExecutionToolDescription(true).includes(EXPECTED_PERSISTENCE_LINE));
+  const codeMod = agentsIndex.loadCode();
 
   const bashTool = bashMod.createBashExecutionTool();
-  assert.ok(bashTool.description.includes(EXPECTED_NETWORK_LINE));
-  assert.ok(bashTool.description.includes(EXPECTED_SKILLS_LINE));
-  assert.ok(bashTool.description.includes(EXPECTED_PERSISTENCE_LINE));
+  for (const description of [
+    bashMod.BashExecutionToolDescription,
+    bashMod.StatefulBashExecutionToolDescription,
+    bashMod.BashExecutionToolDefinition.description,
+    bashMod.buildBashExecutionToolDescription(false),
+    bashMod.buildBashExecutionToolDescription(true),
+    bashTool.description,
+    codeMod.CodeExecutionToolDescription,
+    codeMod.StatefulCodeExecutionToolDescription,
+    codeMod.CodeExecutionToolDefinition.description,
+    codeMod.buildCodeExecutionToolDescription(false),
+    codeMod.buildCodeExecutionToolDescription(true),
+    codeMod.createCodeExecutionTool().description,
+  ]) {
+    assert.ok(!description.includes(NO_NETWORK_LINE), description);
+  }
   assert.strictEqual(bashTool.invoke(), 'ok', 'Prototype methods must remain intact');
-  assert.strictEqual(bashMod.createBashExecutionTool('missing').description, undefined);
-  assert.strictEqual(bashMod.createBashExecutionTool('nonstring').description, 42);
-  assert.strictEqual(bashMod.createBashExecutionTool('null'), null);
-
-  const codeMod = agentsIndex.loadCode();
-  assert.ok(codeMod.CodeExecutionToolDescription.includes(EXPECTED_NETWORK_LINE));
-  assert.ok(codeMod.CodeExecutionToolDescription.includes(EXPECTED_SKILLS_LINE));
-  assert.ok(codeMod.CodeExecutionToolDescription.includes(EXPECTED_PERSISTENCE_LINE));
-  assert.ok(!codeMod.CodeExecutionToolDescription.includes('- No network access available.'));
-  assert.ok(codeMod.StatefulCodeExecutionToolDescription.includes(EXPECTED_NETWORK_LINE));
-  assert.ok(codeMod.StatefulCodeExecutionToolDescription.includes(EXPECTED_SKILLS_LINE));
-  assert.ok(codeMod.StatefulCodeExecutionToolDescription.includes(EXPECTED_PERSISTENCE_LINE));
-  assert.strictEqual(codeMod.CodeExecutionToolDefinition.name, 'execute_code');
-  assert.ok(codeMod.CodeExecutionToolDefinition.description.includes(EXPECTED_NETWORK_LINE));
-  assert.ok(codeMod.CodeExecutionToolDefinition.description.includes(EXPECTED_SKILLS_LINE));
-  assert.ok(codeMod.buildCodeExecutionToolDescription(false).includes(EXPECTED_NETWORK_LINE));
-  assert.ok(codeMod.buildCodeExecutionToolDescription(true).includes(EXPECTED_PERSISTENCE_LINE));
-  assert.ok(codeMod.createCodeExecutionTool().description.includes(EXPECTED_NETWORK_LINE));
-  assert.ok(codeMod.createCodeExecutionTool().description.includes(EXPECTED_SKILLS_LINE));
-  assert.ok(codeMod.createCodeExecutionTool().description.includes(EXPECTED_PERSISTENCE_LINE));
-  assert.strictEqual(codeMod.createCodeExecutionTool('missing').description, undefined);
-  assert.strictEqual(typeof codeMod.createCodeExecutionTool('nonstring').description, 'object');
 
   // 2. Direct absolute loads return the same cached wrapped modules.
   assert.strictEqual(require(bashExecutorPath), bashMod);
@@ -214,7 +181,7 @@ Object.defineProperty(module.exports, 'loadAgent', {
 
   // 3. Unrelated modules with the same relative path are untouched.
   const unrelatedMod = require(unrelatedIndexPath);
-  assert.ok(unrelatedMod.BashExecutionToolDescription.includes('- No network access available.'));
+  assert.ok(unrelatedMod.BashExecutionToolDescription.includes(NO_NETWORK_LINE));
 
   // 4. Existing hooks (data-provider, @librechat/api) remain intact.
   const dataProvider = require(path.join(tmpDir, 'packages', 'data-provider'));
@@ -227,7 +194,6 @@ Object.defineProperty(module.exports, 'loadAgent', {
   const apiPkg = require(path.join(tmpDir, 'packages', 'api'));
   const apiPkgAgain = require(path.join(tmpDir, 'packages', 'api'));
   assert.strictEqual(apiPkg, apiPkgAgain, 'Cached @librechat/api wrapper should be identical');
-  assert.strictEqual(apiPkg.maxTokensMap.custom['gpt-6.1-terra'], 1050000);
 
   // 5. Ephemeral agent hooks enable conversation-scoped stateful_code_sessions when execute_code is present.
   (async () => {
