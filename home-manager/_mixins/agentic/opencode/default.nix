@@ -138,6 +138,7 @@ let
             inherit (config.programs.opencode.settings) permissions;
             inherit (config.programs.opencode.settings) model;
             agents = config.programs.opencode.settings.agents or { };
+            inherit (config.agentic.assistants.opencode) providerRouterMap providerRouterVariantMap;
           }
         )
       }

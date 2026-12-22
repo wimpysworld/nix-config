@@ -179,14 +179,13 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
         integrationID: "openai", label: "Offline browser fixture", activate: true,
         value: { type: "oauth", methodID: "chatgpt-browser", access: "offline-test", refresh: "offline-test", expires: Date.now() + 86400000 },
       });
-      const configuredModels = Object.values(delivery.agents).flatMap((agent: any) => {
-        if (!agent.model) return [];
-        const [reference, variant] = agent.model.split("#");
-        const [providerID, modelID] = reference.split("/");
-        return [{ providerID, modelID, variant }];
-      });
-      const resolves = (models: any[], { providerID, modelID, variant }: any) => models.some((model: any) =>
-        model.providerID === providerID && model.id === modelID
+      // The router falls back to the parent model when a route is missing from the
+      // catalogue. The fixture signs in to OpenAI only, so check the OpenAI routes.
+      const routes = Object.entries(delivery.providerRouterMap).flatMap(([agent, models]: [string, any]) =>
+        models.openai ? [{ modelID: models.openai, variant: delivery.providerRouterVariantMap[agent]?.openai }] : []);
+      assert.ok(routes.length, "Expected at least one OpenAI route");
+      const resolves = (models: any[], { modelID, variant }: any) => models.some((model: any) =>
+        model.providerID === "openai" && model.id === modelID
         && (!variant || model.variants.some((entry: any) => entry.id === variant)));
       // OpenCode 2.4+ removed the startup plugin-activation barrier from /api/model
       // (anomalyco/opencode#63814, tracked in #66110), so poll until background
@@ -197,7 +196,7 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
         let plugins: any[] = [];
         while (true) {
           [models, plugins] = await Promise.all([api("/api/model"), api("/api/plugin")]);
-          const modelsReady = configuredModels.every((configured) => resolves(models, configured));
+          const modelsReady = routes.every((route) => resolves(models, route));
           const pluginsReady = layout === "escaping-entrypoint"
             || expected.every((id) => plugins.some((entry: any) => entry.id === id && entry.state?.status === "active"));
           if ((modelsReady && pluginsReady) || Date.now() >= deadline) {
@@ -207,16 +206,7 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
         }
       }
       const { models, plugins } = await waitForStartup();
-      const agents = await api("/api/agent");
-      for (const [id, configured] of Object.entries(delivery.agents) as [string, any][]) {
-        if (!configured.model) continue;
-        const resolved = agents.find((agent: any) => agent.id === id);
-        const [reference, variant] = configured.model.split("#");
-        const [providerID, modelID] = reference.split("/");
-        assert.deepEqual(resolved?.model, { providerID, id: modelID, ...(variant && { variant }) },
-          `Native agent ${id} must retain its configured model and effort`);
-      }
-      for (const configured of configuredModels) assert.ok(resolves(models, configured), JSON.stringify(configured));
+      for (const route of routes) assert.ok(resolves(models, route), JSON.stringify(route));
       for (const id of expected) {
         const plugin = plugins.find((entry: any) => entry.id === id);
         if (layout === "escaping-entrypoint") assert.equal(plugin, undefined);
