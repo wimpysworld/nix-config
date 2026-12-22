@@ -919,6 +919,24 @@ in
   };
 
   config = lib.mkIf (host.is.workstation || enabledOnRevan) {
+    # Without this match, workers can launch agents and nothing reports it.
+    assertions = [
+      {
+        assertion =
+          let
+            guard = import ./agent-guard.nix { inherit lib pkgs; };
+            guarded = lib.filter (
+              group: lib.any (hook: hook.command == guard) group.hooks
+            ) config.programs.claude-code.settings.hooks.PreToolUse;
+          in
+          lib.all (tool: lib.any (group: builtins.match group.matcher tool != null) guarded) [
+            "Agent"
+            "Task"
+          ];
+        message = "The Claude Code PreToolUse agent guard must match every tool that launches an agent.";
+      }
+    ];
+
     # Report whether Claude Code carries the house style in its system prompt.
     # The pinned output style below is the carriage, so the flag is derived from
     # it: point it at any other style and the Communication Rules tripwire falls

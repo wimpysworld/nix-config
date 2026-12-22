@@ -860,6 +860,25 @@ lib.mkMerge [
       ];
   })
   (lib.mkIf (isDeveloper && fencedEnabled) {
+    # Without this match, workers can launch agents and nothing reports it.
+    assertions = [
+      {
+        assertion =
+          let
+            guard = import ../claude-code/agent-guard.nix { inherit lib pkgs; };
+            guarded = lib.filter (
+              group: lib.any (hook: hook.command == guard) group.hooks
+            ) codexHookEvents.PreToolUse;
+          in
+          lib.all (tool: lib.any (group: builtins.match group.matcher tool != null) guarded) [
+            "Agent"
+            "spawn_agent"
+            "collaborationspawn_agent"
+          ];
+        message = "The Codex PreToolUse agent guard must match every tool that launches an agent.";
+      }
+    ];
+
     # Record whether developer instructions carry the initial house style.
     # Advisory hooks add compact context separately from this guidance.
     agentic.houseStyle.inSystemPrompt.codex =
