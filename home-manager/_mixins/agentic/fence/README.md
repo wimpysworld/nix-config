@@ -120,6 +120,21 @@ sandbox behaviour. The policy also allows `/dev/dri` for GPU acceleration, and
 `/dev/kvm` for hardware-accelerated virtual machines. Fence skips device paths
 that do not exist.
 
+On Apple silicon, every process launched through this Fence package shares the
+GPU rules in [package.nix](package.nix). Fence 0.1.70 cannot express IOKit
+classes or XPC service names in `fence.jsonc`. The package therefore extends
+the macOS sandbox profile. It allows Metal to open the Apple GPU and shared
+image buffers, and to contact the Metal compiler. A separate rule lets
+VideoToolbox look up the video encoder. Neither rule grants desktop or audio
+access.
+
+Test the new binary from a terminal outside Fence. An existing sandbox cannot
+gain permissions from a nested launch. Run the same Metal compute probe first
+directly, then with `fence -m --settings ~/.config/fence/fence.jsonc -- /path/to/probe`.
+Check that the shader compiles and returns the expected values. Device
+discovery alone does not prove GPU execution. Check the selected video encoder
+separately. After activation, start a new fenced session.
+
 Command runtime enforcement uses `runtimeExecPolicy = "path"`. This permits
 multithreaded tools such as Nix and Go to execute child processes. Single-token
 executable denies remain runtime-enforced. Multi-token denies such as `git
