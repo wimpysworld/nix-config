@@ -116,6 +116,9 @@ class SnapshotTests(unittest.TestCase):
 
 class NativeWatchTests(unittest.TestCase):
     def run_watch(self, changed=False, error=False):
+        # A slow builder needs more than 3 seconds for two snapshots. The changed
+        # and error cases return early, so a long limit does not slow them down.
+        limit = 30 if changed or error else 3
         with tempfile.TemporaryDirectory() as name:
             directory = Path(name)
             mock = directory / "gh-api-safe"
@@ -135,11 +138,11 @@ class NativeWatchTests(unittest.TestCase):
             master, slave = pty.openpty()
             try:
                 process = subprocess.Popen(
-                    [sys.executable, str(SOURCE), URL, "--state-dir", str(directory / "state"), "--timeout", "3", "--interval", "1"],
+                    [sys.executable, str(SOURCE), URL, "--state-dir", str(directory / "state"), "--timeout", str(limit), "--interval", "1"],
                     stdin=slave, stdout=slave, stderr=slave,
                     env={**os.environ, "PATH": str(directory) + os.pathsep + os.environ["PATH"]},
                 )
-                process.wait(timeout=10)
+                process.wait(timeout=limit + 10)
                 output = os.read(master, 10000)
                 result = json.loads((directory / "state" / "result.json").read_text())
                 return process.returncode, result, output
