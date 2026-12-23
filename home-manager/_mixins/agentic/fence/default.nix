@@ -858,6 +858,9 @@ in
               "com.apple.audio.AudioComponentRegistrar"
               # Core Graphics queries WindowServer for online displays.
               "com.apple.windowserver.active"
+              # AppKit window management and Core Animation compositing.
+              "com.apple.windowmanager.server"
+              "com.apple.CARenderServer"
             ];
           }
         );

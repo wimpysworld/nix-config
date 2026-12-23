@@ -30,6 +30,12 @@ inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.fence.overrideAttr
         (iokit-user-client-class "AGXDeviceUserClient" "IOSurfaceRootUserClient"))
       (allow mach-lookup (xpc-service-name "com.apple.MTLCompilerService"))
 
+      ; AppKit presents open and save panels through remote views.
+      (allow mach-lookup
+        (xpc-service-name "com.apple.appkit.xpc.openAndSavePanelService")
+        (xpc-service-name "com.apple.ViewBridgeAuxiliary")
+        (xpc-service-name "com.apple.hiservices-xpcservice"))
+
       ; VideoToolbox encodes through a separate XPC service.
       (allow mach-lookup (xpc-service-name "com.apple.coremedia.videoencoder"))' \
         --replace-fail 'normalized := NormalizePath(tmpdirParent)' 'normalized := NormalizePath(tmpdirParent)
