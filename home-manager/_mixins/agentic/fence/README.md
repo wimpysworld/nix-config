@@ -143,6 +143,16 @@ values. Reusing a shader compiled outside Fence can hide a compiler cache
 denial. Check the selected video encoder separately. After activation, start
 a new fenced session.
 
+On macOS, [default.nix](default.nix) allows three service lookups. Core Audio
+uses `com.apple.audio.audiohald` to find the default output and
+`com.apple.audio.AudioComponentRegistrar` to start playback. Core Graphics
+uses `com.apple.windowserver.active` to list online displays. These rules
+do not grant microphone, screen recording or Accessibility permissions.
+
+Compare the default output, playback callbacks and display counts inside and
+outside Fence in the same login session. Silent callbacks show that the queue
+ran, not that anyone heard the output. An online display can be asleep.
+
 Command runtime enforcement uses `runtimeExecPolicy = "path"`. This permits
 multithreaded tools such as Nix and Go to execute child processes. Single-token
 executable denies remain runtime-enforced. Multi-token denies such as `git

@@ -848,7 +848,19 @@ in
           };
         };
 
-        xdg.configFile."fence/fence.jsonc".text = builtins.toJSON fenceConfig;
+        xdg.configFile."fence/fence.jsonc".text = builtins.toJSON (
+          fenceConfig
+          // lib.optionalAttrs host.is.darwin {
+            macos.mach.lookup = [
+              # Core Audio uses the hardware service to find the default output
+              # and the component registrar to start the playback queue.
+              "com.apple.audio.audiohald"
+              "com.apple.audio.AudioComponentRegistrar"
+              # Core Graphics queries WindowServer for online displays.
+              "com.apple.windowserver.active"
+            ];
+          }
+        );
 
         systemd.user.tmpfiles.rules = lib.mkIf host.is.linux [
           # Shared launch directory for fenced agents, used as TMPDIR inside the
