@@ -128,12 +128,20 @@ image buffers, and to contact the Metal compiler. A separate rule lets
 VideoToolbox look up the video encoder. Neither rule grants desktop or audio
 access.
 
+The Metal compiler runs in a separate process. Fence uses the launcher's
+standard Darwin `TMPDIR` to find the adjacent cache directory. It lets the
+client issue read-write sandbox extensions only for `com.apple.metalfe` and
+`com.apple.gpuarchiver` there. A custom or missing launcher `TMPDIR` that
+does not match the Darwin layout gets no such grants. The agent's shared
+`TMPDIR` takes effect after Fence builds the profile.
+
 Test the new binary from a terminal outside Fence. An existing sandbox cannot
-gain permissions from a nested launch. Run the same Metal compute probe first
-directly, then with `fence -m --settings ~/.config/fence/fence.jsonc -- /path/to/probe`.
-Check that the shader compiles and returns the expected values. Device
-discovery alone does not prove GPU execution. Check the selected video encoder
-separately. After activation, start a new fenced session.
+gain permissions from a nested launch. Run the compute probe with
+`fence -m --settings ~/.config/fence/fence.jsonc -- /path/to/probe`.
+Change a constant in the shader source on each run and verify the computed
+values. Reusing a shader compiled outside Fence can hide a compiler cache
+denial. Check the selected video encoder separately. After activation, start
+a new fenced session.
 
 Command runtime enforcement uses `runtimeExecPolicy = "path"`. This permits
 multithreaded tools such as Nix and Go to execute child processes. Single-token

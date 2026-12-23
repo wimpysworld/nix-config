@@ -31,6 +31,13 @@ inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.fence.overrideAttr
       (allow mach-lookup (xpc-service-name "com.apple.MTLCompilerService"))
 
       ; VideoToolbox encodes through a separate XPC service.
-      (allow mach-lookup (xpc-service-name "com.apple.coremedia.videoencoder"))'
+      (allow mach-lookup (xpc-service-name "com.apple.coremedia.videoencoder"))' \
+        --replace-fail 'normalized := NormalizePath(tmpdirParent)' 'normalized := NormalizePath(tmpdirParent)
+          // Metal compiles new shaders in a separate service. Pass it only the
+          // two compiler caches beside the Darwin temporary directory.
+          for _, cache := range []string{"com.apple.metalfe", "com.apple.gpuarchiver"} {
+              dir := filepath.Join(normalized, "C", cache)
+              builder.addRule(fmt.Sprintf(`(allow file-issue-extension (require-all (extension-class "com.apple.app-sandbox.read-write") (subpath %s)))`, escapePath(dir)))
+          }'
     '';
 })
