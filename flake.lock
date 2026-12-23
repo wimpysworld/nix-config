@@ -271,27 +271,6 @@
         "url": "https://flakehub.com/f/nix-community/disko/1.13.0.tar.gz"
       }
     },
-    "donnerkeule": {
-      "inputs": {
-        "nixpkgs": [
-          "gufo",
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1797532506,
-        "narHash": "sha256-AK2LO1PDqMlPmYzDBuo4kMjSc7q+x+twR2NsgafY+L0=",
-        "owner": "gufo-org",
-        "repo": "donnerkeule",
-        "rev": "bc3fee1dad2a383a54b16dc75a786392f2c69dfe",
-        "type": "github"
-      },
-      "original": {
-        "owner": "gufo-org",
-        "repo": "donnerkeule",
-        "type": "github"
-      }
-    },
     "fenix": {
       "inputs": {
         "nixpkgs": [
@@ -510,22 +489,21 @@
     "gufo": {
       "inputs": {
         "audio-cpp": "audio-cpp",
-        "donnerkeule": "donnerkeule",
         "nixpkgs": "nixpkgs_4",
         "nixpkgs-rocm10": "nixpkgs-rocm10",
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1797792271,
-        "narHash": "sha256-ZHIIlpIsrcA4giTbzAW+qUxEqQe8Fa0x7J0Td7EDMJo=",
+        "lastModified": 1797515934,
+        "narHash": "sha256-Q2RdGx7azf6MHACjP6mOCi6RnQLXN5aGKzrNrjts8rE=",
         "owner": "gufo-org",
         "repo": "gufo",
-        "rev": "6162ae2b8e6a1368fa421eddf60ecca300c2869d",
+        "rev": "b4ffa663343bc76d565d554a91a4985e8fe005e7",
         "type": "github"
       },
       "original": {
         "owner": "gufo-org",
-        "ref": "v0.44.0",
+        "ref": "v0.43.0",
         "repo": "gufo",
         "type": "github"
       }
