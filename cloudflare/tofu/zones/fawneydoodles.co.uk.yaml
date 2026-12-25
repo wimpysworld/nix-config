@@ -1,4 +1,6 @@
 # fawneydoodles.co.uk
 zone_id: 95259b2b7e1c233744d457608d38200f
 ssl: full
-records: []
+records:
+  - { type: AAAA, name: "@", content: "100::", proxied: true }
+  - { type: CNAME, name: "www", content: "fawneydoodles.co.uk", proxied: true }
