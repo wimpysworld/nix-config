@@ -278,7 +278,7 @@ get_audio_choice() {
 
   [[ -f "$audio_choice_file" ]] && choice="$(< "$audio_choice_file")"
   case "$choice" in
-    microphone | none) printf '%s\n' "$choice" ;;
+    microphone | both | none) printf '%s\n' "$choice" ;;
     *) printf 'desktop\n' ;;
   esac
 }
@@ -312,10 +312,67 @@ toggle_timer_choice() {
   fi
 }
 
-find_audio_source() {
+# Mix the desktop audio and the default microphone into a temporary virtual
+# sink, because wl-screenrec records only one device. The loopbacks never move
+# to another device, so the microphone cannot reach the speakers. Sets
+# audio_source and audio_mix_modules in start_recording.
+start_audio_mix() {
+  local desktop_source
+  local microphone_source
+  local mix_sink="$app_name-mix-$$"
+  local module
+  local source_name
+
+  # Without a monitor, the desktop lookup prints "default", which can be the
+  # microphone.
+  desktop_source="$(find_desktop_audio_source)" || return 1
+  [[ "$desktop_source" == *.monitor ]] || return 1
+  microphone_source="$(find_microphone_source)" || return 1
+
+  module="$(pactl load-module module-null-sink "sink_name=$mix_sink")" || return 1
+  audio_mix_modules=("$module")
+  for source_name in "$desktop_source" "$microphone_source"; do
+    if ! module="$(
+      pactl load-module module-loopback "source=$source_name" "sink=$mix_sink" \
+        source_dont_move=true sink_dont_move=true
+    )"; then
+      stop_audio_mix
+      return 1
+    fi
+    # The virtual sink stays last, so that it unloads after the loopbacks.
+    audio_mix_modules=("$module" "${audio_mix_modules[@]}")
+  done
+  audio_source="$mix_sink.monitor"
+}
+
+stop_audio_mix() {
+  local module
+
+  for module in "${audio_mix_modules[@]}"; do
+    pactl unload-module "$module" || true
+  done
+}
+
+# Release the microphone when the recorder ends for any reason, including a
+# failed start or a crash. This runs in the background and outlives the script.
+stop_audio_mix_after_recorder() {
+  local pid="$1"
+  local start_time="$2"
+
+  (
+    exec {recording_lock_fd}>&-
+    while is_same_process_running "$pid" "$start_time"; do
+      sleep 1
+    done
+    stop_audio_mix
+  ) </dev/null >/dev/null 2>&1 &
+}
+
+resolve_audio_source() {
   case "$(get_audio_choice)" in
-    microphone) find_microphone_source ;;
-    *) find_desktop_audio_source ;;
+    both) start_audio_mix ;;
+    microphone) audio_source="$(find_microphone_source)" ;;
+    *) audio_source="$(find_desktop_audio_source)" ;;
   esac
 }
 
@@ -323,12 +380,13 @@ select_audio_choice() {
   local selection
 
   selection="$(
-    printf '󰕾 Desktop\n󰍬 Microphone\n󰖁 None\n' |
-      fuzzel --dmenu --prompt="󰕾 " --lines=3 --width=24
+    printf '󰕾 Desktop\n󰍬 Microphone\n󰢴 Desktop + Microphone\n󰖁 None\n' |
+      fuzzel --dmenu --prompt="󰕾 " --lines=4 --width=24
   )" || return 0
   case "$selection" in
     "󰕾 Desktop") set_audio_choice desktop ;;
     "󰍬 Microphone") set_audio_choice microphone ;;
+    "󰢴 Desktop + Microphone") set_audio_choice both ;;
     "󰖁 None") set_audio_choice none ;;
   esac
 }
@@ -633,6 +691,7 @@ acquire_recording_lock() {
 }
 
 start_recording() {
+  local audio_mix_modules=()
   local audio_source
   local capture_size
   local checks=20
@@ -698,10 +757,10 @@ start_recording() {
   # Resolve audio after the countdown, when the available inputs can differ.
   # The "none" audio choice records video only.
   if [[ "$(get_audio_choice)" != "none" ]]; then
-    if ! audio_source="$(find_audio_source 2>> "$recording_log_file")"; then
+    if ! resolve_audio_source 2>> "$recording_log_file"; then
       rm -f "$countdown_state_file"
       "${notify[@]}" --icon="replay-record-error" "Screen Recording Failed" \
-        "No valid default microphone is available. Check the audio input and try again."
+        "The selected audio source is not available. Check the audio devices and try again."
       return 1
     fi
     recorder_args+=(--audio --audio-device "$audio_source" --audio-bitrate "16 kB")
@@ -713,6 +772,9 @@ start_recording() {
   pid="$!"
 
   start_time="$(get_process_start_time "$pid")" || true
+  if ((${#audio_mix_modules[@]} > 0)); then
+    stop_audio_mix_after_recorder "$pid" "$start_time"
+  fi
   while [[ -n "$start_time" ]] && ((checks > 0)) &&
     ! is_expected_recorder "$pid" "$start_time" &&
     is_same_process_running "$pid" "$start_time"; do
@@ -846,6 +908,7 @@ show_settings_menu() {
 
   case "$(get_audio_choice)" in
     microphone) menu="󰍬 Audio: Microphone" ;;
+    both) menu="󰢴 Audio: Desktop + Microphone" ;;
     none) menu="󰖁 Audio: None" ;;
     *) menu="󰕾 Audio: Desktop" ;;
   esac
@@ -857,14 +920,14 @@ show_settings_menu() {
 
   selection="$(
     printf '%b\n' "$menu" |
-      fuzzel --dmenu --prompt="󰒓 " --lines=3 --width=24
+      fuzzel --dmenu --prompt="󰒓 " --lines=3 --width=30
   )" || {
     show_menu
     return
   }
 
   case "$selection" in
-    "󰕾 Audio: Desktop" | "󰍬 Audio: Microphone" | "󰖁 Audio: None")
+    "󰕾 Audio: Desktop" | "󰍬 Audio: Microphone" | "󰢴 Audio: Desktop + Microphone" | "󰖁 Audio: None")
       select_audio_choice
       show_settings_menu
       ;;

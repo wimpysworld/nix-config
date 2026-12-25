@@ -33,7 +33,18 @@ if name == "pactl":
     if args == ["get-default-sink"]:
         print("speakers")
     elif args == ["list", "short", "sources"]:
-        print("1\tspeakers.monitor\tdriver\tspec\tRUNNING")
+        if config.get("desktop_monitor", True):
+            print("1\tspeakers.monitor\tdriver\tspec\tRUNNING")
+    elif args[0] == "load-module":
+        with (root / "modules").open("a+") as stream:
+            stream.write("module\n")
+            stream.seek(0)
+            module = len(stream.readlines())
+        if module == config.get("failed_module"):
+            sys.exit(1)
+        print(module)
+    elif args[0] == "unload-module":
+        pass
     else:
         sys.exit(90)
 elif name == "swayosd-client":
@@ -71,6 +82,8 @@ get_process_start_time() {
   fi
   printf '123\n'
 }
+# The audio mix is released in the background, so wait for it.
+trap wait EXIT
 start_recording "${CAPTURE_MODE:-output}" "${CAPTURE_TARGET:-test-output}" test-output
 """
 
@@ -241,6 +254,40 @@ class CaptureAudioTests(unittest.TestCase):
             [call[1:] for call in calls if call[0] == "pactl"],
             [["get-default-sink"], ["list", "short", "sources"]],
         )
+
+    def assert_mix_released(self, calls, count):
+        unloaded = [call[2] for call in calls if call[:2] == ["pactl", "unload-module"]]
+        self.assertCountEqual(unloaded, [str(i + 1) for i in range(count)])
+
+    def test_both_records_one_mix_of_desktop_and_microphone(self):
+        result, calls, args = self.launch([source("mic")], choice="both")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sink, *loopbacks = [
+            dict(arg.split("=", 1) for arg in call[3:])
+            for call in calls
+            if call[:2] == ["pactl", "load-module"]
+        ]
+        self.assertEqual(
+            args[args.index("--audio-device") + 1], sink["sink_name"] + ".monitor"
+        )
+        self.assertCountEqual(
+            [(loopback["source"], loopback["sink"]) for loopback in loopbacks],
+            [("speakers.monitor", sink["sink_name"]), ("mic", sink["sink_name"])],
+        )
+        self.assert_mix_released(calls, 3)
+
+    def test_both_releases_the_microphone_after_a_failed_start(self):
+        for options, count in (({"recorder_status": 42}, 3), ({"failed_module": 3}, 2)):
+            with self.subTest(options=options):
+                result, calls, _ = self.launch(
+                    [source("mic")], choice="both", **options
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assert_mix_released(calls, count)
+
+    def test_both_needs_desktop_audio_and_a_microphone(self):
+        self.assert_rejected([source("mic")], choice="both", desktop_monitor=False)
+        self.assert_rejected([], choice="both")
 
     def test_unusual_name_is_one_exact_argument(self):
         name = "virtual.monitor-'quoted'\"\\$input; *"
