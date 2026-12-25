@@ -11,6 +11,13 @@ inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.fence.overrideAttr
     + ''
       substituteInPlace internal/sandbox/runtime_exec_deny.go \
         --replace-fail $'\t"xargs",' $'\t"xargs",\n\t// Determinate Nix exposes legacy commands as aliases of the nix binary.\n\t"nix",'
+      # Chromium's user namespace sandbox writes /proc/self/setgroups, uid_map,
+      # and gid_map. This is the sandbox's own /proc in a private PID namespace.
+      substituteInPlace internal/sandbox/linux_landlock.go \
+        --replace-fail 'ruleset.AllowReadWrite("/tmp"); err != nil && debug {' 'ruleset.AllowReadWrite("/proc"); err != nil && debug {
+          fencelog.Printf("[fence:landlock] Warning: failed to add /proc write path: %v\n", err)
+        }
+        if err := ruleset.AllowReadWrite("/tmp"); err != nil && debug {'
       substituteInPlace internal/sandbox/macos.go \
         --replace-fail '  (sysctl-name "kern.hostname")' $'  (sysctl-name "kern.hostname")\n  (sysctl-name "kern.hv_support")' \
         --replace-fail '  (sysctl-name "sysctl.proc_cputype")' $'  (sysctl-name "sysctl.proc_cputype")\n  (sysctl-name-prefix "sysctl.name")\n  (sysctl-name-prefix "sysctl.oidfmt.")'

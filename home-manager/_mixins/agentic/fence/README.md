@@ -82,7 +82,10 @@ variables. Server hosts do not install this bridge.
 
 Chromium should use its user namespace sandbox inside Fence. The wrapper passes
 `--disable-setuid-sandbox` because the Nix store cannot provide a working SUID
-helper inside the sandbox. Do not use `--no-sandbox` as a normal setting. Keep
+helper inside the sandbox. The namespace sandbox also writes the ID maps in
+`/proc/self`, so `package.nix` patches Fence's Landlock rules to allow writes to
+`/proc`. That is a private `/proc` for the sandbox's own PID namespace, not the
+host's. Do not use `--no-sandbox` as a normal setting. Keep
 Fence's `ptrace` deny in place; Crashpad is disabled with
 `--disable-crash-reporter` and `--disable-breakpad` so browser launch does not
 need a ptrace grant.
