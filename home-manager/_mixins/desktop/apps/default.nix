@@ -293,6 +293,15 @@ in
       ++ desktopApps;
   };
 
+  # The REAPER studio flake reads this key to decrypt its sample library logins.
+  sops.secrets = lib.mkIf (host.is.nixos && noughtyLib.hostHasTag "studio") {
+    reaper-studio-age-key = {
+      sopsFile = ../../../../secrets/reaper-studio.yaml;
+      path = "${config.xdg.stateHome}/reaper-studio/age-key.txt";
+      mode = "0400";
+    };
+  };
+
   xdg = lib.mkIf (host.is.linux && host.is.workstation) {
     enable = true;
     mime.enable = true;
