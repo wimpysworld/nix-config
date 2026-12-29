@@ -10,7 +10,7 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "openusage";
-  version = "0.26.3";
+  version = "0.27.0";
 
   src =
     finalAttrs.passthru.sources.${stdenvNoCC.hostPlatform.system}
@@ -50,19 +50,19 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     {
       x86_64-linux = fetchurl {
         url = "${base}/openusage_${finalAttrs.version}_linux_amd64.tar.gz";
-        hash = "sha256-FxquIQ/5P0I7Cntr4nahzNogRcU+vp22NiNkuEEiWWA=";
+        hash = "sha256-g10MOX4fOnMYIn2x/n3X44v/1cSycZxCgMARkN0mInw=";
       };
       aarch64-linux = fetchurl {
         url = "${base}/openusage_${finalAttrs.version}_linux_arm64.tar.gz";
-        hash = "sha256-z4rHRi0sJyeN7GpJMfxDA1wok/Ld+QvnyWNgrqCbXnU=";
+        hash = "sha256-dqw2Gpueonn7Hmlz4oIwEon2eq66TQXku9prd5zYV+4=";
       };
       x86_64-darwin = fetchurl {
         url = "${base}/openusage_${finalAttrs.version}_darwin_amd64.tar.gz";
-        hash = "sha256-JNGYM0KInK6xonwye4iwsgalUk7FiwjOFOjnRiP0T4E=";
+        hash = "sha256-Px71GVcHn8Z9mo5OSegHCqO1CvDgNB9pErzGf+KBgR0=";
       };
       aarch64-darwin = fetchurl {
         url = "${base}/openusage_${finalAttrs.version}_darwin_arm64.tar.gz";
-        hash = "sha256-pQ8ENLncQXePnyHZrM1smrZdcgvqgrmonUnnvV/Y8Qc=";
+        hash = "sha256-bYYeMx5LrusNctzJ1Hbv5nbTdrpgfluXuuTZz1tSoRw=";
       };
     };
 
