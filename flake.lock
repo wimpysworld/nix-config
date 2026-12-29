@@ -682,16 +682,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1781269631,
-        "narHash": "sha256-6EqA9WfiukOymUT4FkNdMvzmFKByW0LLoI/9sv4TzBU=",
+        "lastModified": 1798116526,
+        "narHash": "sha256-MOi5SXB1dWGXVWRPhxq9sqQ31eSXhJ4/wAJBvnPonpM=",
         "owner": "feschber",
         "repo": "lan-mouse",
-        "rev": "0d2190e787db9e482e17d4c16fb7c00ef4841bcb",
+        "rev": "77d6a2070d3406a340766c52ff53865719e9dff2",
         "type": "github"
       },
       "original": {
         "owner": "feschber",
-        "ref": "v0.11.0",
+        "ref": "v0.12.0",
         "repo": "lan-mouse",
         "type": "github"
       }
