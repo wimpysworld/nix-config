@@ -631,11 +631,11 @@
         "nixpkgs": "nixpkgs_7"
       },
       "locked": {
-        "lastModified": 1796729839,
-        "narHash": "sha256-uZu9U8rEFRAAMUsDXOr/Iazhr6/EcZt4QIZ38NA/TQ0=",
+        "lastModified": 1798323724,
+        "narHash": "sha256-IVIsRVs5hDdcPMtt991Y+4bZI92Xqn+2McmijgRKU/w=",
         "owner": "linuxmatters",
         "repo": "jive-vocals",
-        "rev": "c9c5b8555dcee7a16f3fedb78c24599239636e15",
+        "rev": "c16b495d66b245de95b1165a7da64589031644e3",
         "type": "github"
       },
       "original": {
@@ -1165,11 +1165,11 @@
     },
     "nixpkgs_7": {
       "locked": {
-        "lastModified": 1795761588,
-        "narHash": "sha256-lyvlcjA/bJySrgwKiEoIYFNkDJM6aOck6/9gGRm9He4=",
+        "lastModified": 1797460341,
+        "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
         "owner": "nixos",
         "repo": "nixpkgs",
-        "rev": "78cc855faf4382e44b781c23bf9f456b924ef0e2",
+        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
         "type": "github"
       },
       "original": {
