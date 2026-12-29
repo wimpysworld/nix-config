@@ -28,7 +28,7 @@
     jive-visualiser.url = "github:linuxmatters/jive-visualiser/latest";
     veila.url = "github:naurissteins/Veila/0.6.0";
     veila.inputs.nixpkgs.follows = "nixpkgs";
-    lan-mouse.url = "github:feschber/lan-mouse/v0.11.0";
+    lan-mouse.url = "github:feschber/lan-mouse/v0.12.0";
     lan-mouse.inputs.nixpkgs.follows = "nixpkgs";
     lan-mouse.inputs.rust-overlay.follows = "rust-overlay";
     handy.url = "github:cjpais/Handy/v0.10.3";
