@@ -861,6 +861,28 @@ in
               # AppKit window management and Core Animation compositing.
               "com.apple.windowmanager.server"
               "com.apple.CARenderServer"
+              # Screen capture, and the privacy checks that guard capture and
+              # Accessibility. macOS still needs the user's own grants.
+              "com.apple.replayd"
+              "com.apple.tccd"
+              "com.apple.tccd.system"
+              # Clipboard, including anything that the user copied.
+              "com.apple.pasteboard.1"
+              # Keyboard and pointer input, text input, Dock, and menu bar.
+              "com.apple.iohideventsystem"
+              "com.apple.backboard.hid-services.xpc"
+              "com.apple.tsm.uiserver"
+              "com.apple.dock.server"
+              "com.apple.dock.fullscreen"
+              "com.apple.window_proxies"
+              "com.apple.MenuBarAgent.systemservices"
+              # Launch Services and Apple Events, for `open` and `osascript`.
+              # package.nix adds the matching lsopen and appleevent-send rules.
+              "com.apple.CoreServices.coreservicesd"
+              "com.apple.coreservices.appleevents"
+              "com.apple.coreservices.quarantine-resolver"
+              "com.apple.lsd.modifydb"
+              "com.apple.lsd.open"
             ];
           }
         );

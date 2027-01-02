@@ -41,7 +41,21 @@ inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.fence.overrideAttr
       (allow mach-lookup
         (xpc-service-name "com.apple.appkit.xpc.openAndSavePanelService")
         (xpc-service-name "com.apple.ViewBridgeAuxiliary")
-        (xpc-service-name "com.apple.hiservices-xpcservice"))
+        (xpc-service-name "com.apple.hiservices-xpcservice")
+        (xpc-service-name "com.apple.TextInputUI.xpc.CursorUIViewService"))
+
+      ; Test and control desktop apps: open apps, send Apple Events, post input
+      ; events, and read or drive UI elements through Accessibility. Apps
+      ; started through Launch Services run outside this sandbox.
+      (allow lsopen)
+      (allow appleevent-send)
+      (allow hid-control)
+      (allow iokit-open-user-client (iokit-user-client-class "IOHIDParamUserClient"))
+      (allow mach-lookup (local-name-prefix "com.apple.axserver"))
+      (allow mach-register
+        (local-name "com.apple.axserver")
+        (local-name "com.apple.tsm.portname")
+        (local-name "com.apple.coredrag"))
 
       ; VideoToolbox encodes through a separate XPC service.
       (allow mach-lookup (xpc-service-name "com.apple.coremedia.videoencoder"))' \

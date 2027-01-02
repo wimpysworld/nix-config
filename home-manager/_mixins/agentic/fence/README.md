@@ -128,8 +128,7 @@ GPU rules in [package.nix](package.nix). Fence 0.1.70 cannot express IOKit
 classes or XPC service names in `fence.jsonc`. The package therefore extends
 the macOS sandbox profile. It allows Metal to open the Apple GPU and shared
 image buffers, and to contact the Metal compiler. A separate rule lets
-VideoToolbox look up the video encoder. Neither rule grants desktop or audio
-access.
+VideoToolbox look up the video encoder.
 
 The Metal compiler runs in a separate process. Fence uses the launcher's
 standard Darwin `TMPDIR` to find the adjacent cache directory. It lets the
@@ -146,7 +145,7 @@ values. Reusing a shader compiled outside Fence can hide a compiler cache
 denial. Check the selected video encoder separately. After activation, start
 a new fenced session.
 
-On macOS, [default.nix](default.nix) allows five service lookups. Core Audio
+On macOS, [default.nix](default.nix) lists the allowed service lookups. Core Audio
 uses `com.apple.audio.audiohald` to find the default output and
 `com.apple.audio.AudioComponentRegistrar` to start playback. Core Graphics
 uses `com.apple.windowserver.active` to list online displays. AppKit and
@@ -156,8 +155,21 @@ Core Animation use `com.apple.windowmanager.server` and
 On Apple silicon, [package.nix](package.nix) also lets AppKit contact the
 open and save panel service, ViewBridge and HI Services. Check that a file
 panel opens, accepts cancellation and returns focus to the parent window.
-These rules do not grant microphone, screen recording or Accessibility
-permissions.
+
+Fenced agents on macOS can also test and control desktop apps. They can capture
+the screen, use the clipboard, open apps, send Apple Events, post input events,
+and use Accessibility. The service lookups are in `default.nix`, and the other
+rules are in `package.nix`. These rules weaken the sandbox on purpose:
+
+- An app started with `open` runs outside Fence.
+- An agent that controls a terminal or Finder can act outside Fence.
+- An agent can read anything on the screen or the clipboard.
+
+macOS privacy settings still apply. Grant Screen Recording, Accessibility and
+Automation in System Settings to the app that macOS names in its prompt. Fence
+does not log `lsopen`, `appleevent-send`, `hid-control` or IOKit denials, so an
+empty log does not rule out a denial. These rules do not grant microphone or
+camera access.
 
 Compare the default output, playback callbacks and display counts inside and
 outside Fence in the same login session. Silent callbacks show that the queue
