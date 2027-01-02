@@ -46,7 +46,10 @@ devShell tools are available and any following flags are passed to the agent
 rather than parsed as Fence flags. Starting Fence from `empty-cwd` keeps
 Fence's mandatory workspace-scoped dangerous-file and directory denies
 (`.git/hooks`, `.git/config`, `.mcp.json`, `.vscode`, `.idea`) confined to that
-empty directory instead of the caller's launch tree. They also set `BASH_ENV`
+empty directory instead of the caller's launch tree. The Claude, Codex,
+OpenCode, Pi, and Antigravity wrappers change directory in a subshell, so the
+wrapper shell stays in the project. Herdr opens new workspaces, tabs, and panes
+in the directory of that shell. The wrappers also set `BASH_ENV`
 to load direnv for each non-interactive Bash command. This activates the
 environment for the command's working directory when an agent server starts
 elsewhere and later enters a project. Direnv runs inside Fence, so

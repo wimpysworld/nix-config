@@ -428,8 +428,12 @@ let
 
       export AGENT_LAUNCH_COMMAND="pi-fenced"
       ${fenceMemoryCap.setupShell}
-      cd -- "$fence_empty_cwd"
-      "''${fence_launch[@]}" "''${fence_mount[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" ${lib.getExe' piWrapperPackage "pi"} "$@"
+      # Only Fence enters the empty directory. Herdr opens new panes in the
+      # directory of this shell, so this shell stays in the project.
+      (
+        cd -- "$fence_empty_cwd"
+        "''${fence_launch[@]}" "''${fence_mount[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" ${lib.getExe' piWrapperPackage "pi"} "$@"
+      )
     '';
   };
   piFencedReaPackage = pkgs.writeShellApplication {

@@ -160,7 +160,7 @@ class ServiceTierTests(unittest.TestCase):
             "fence_env=(FENCE_SANDBOX=1)\n"
             f"fence_empty_cwd={shlex.quote(str(empty_cwd))}\n"
             "fence_direnv=(env)\n"
-            "fence() {\n"
+            "fence() (\n"
             "  [[ ${AGENT_CODEX_BYPASS:-0} == 0 && $HERDR_AGENT == codex ]]\n"
             f"  [[ $PWD == {shlex.quote(str(empty_cwd))} ]]\n"
             "  [[ $1 == --fixture && $2 == -- ]]\n"
@@ -168,8 +168,10 @@ class ServiceTierTests(unittest.TestCase):
             "  shift 2\n"
             f"  cd -- {shlex.quote(str(self.home))}\n"
             '  env "$@"\n'
-            "}\n"
+            ")\n"
             + textwrap.dedent(shell.replace("''${", "${"))
+            # Herdr opens new panes in the directory of the wrapper shell.
+            + f"\n[[ . -ef {shlex.quote(str(self.home))} ]]\n"
         )
         for sandbox in ("0", "1"):
             for args in (

@@ -220,6 +220,11 @@ for (const layout of ["plain", "fenced", "escaping-entrypoint"]) {
       async function permission(action: string, resource = "*") {
         return (await api(`/api/session/${session.id}/permission`, { action, resources: [resource] })).effect;
       }
+      // The escaping-entrypoint layout has no active plugin to wait for, so wait
+      // until the permission rules load. Until then, every check returns deny.
+      // An allowed action leaves no pending request for the count below.
+      const permissionDeadline = Date.now() + 10000;
+      while (await permission("question") === "deny" && Date.now() < permissionDeadline) await Bun.sleep(50);
       assert.equal(await permission("external_directory", "/outside/project"), layout === "fenced" ? "allow" : "ask");
       for (const action of ["webfetch", "websearch", "subagent"]) assert.equal(await permission(action), "deny", action);
       assert.equal(await permission("question"), "allow");

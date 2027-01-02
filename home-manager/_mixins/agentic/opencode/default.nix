@@ -197,8 +197,12 @@ let
         fi
       ''}
       ${fenceMemoryCap.setupShell}
-      cd -- "$fence_empty_cwd"
-      "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" ${lib.getExe opencodeLauncherPackage} "$@"
+      # Only Fence enters the empty directory. Herdr opens new panes in the
+      # directory of this shell, so this shell stays in the project.
+      (
+        cd -- "$fence_empty_cwd"
+        "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" ${lib.getExe opencodeLauncherPackage} "$@"
+      )
     '';
   };
   opencodeFencedReaPackage = pkgs.writeShellApplication {
