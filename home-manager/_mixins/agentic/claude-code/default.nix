@@ -884,23 +884,27 @@ let
       ${fenceMemoryCap.setupShell}
 
       width="$(tput cols 2>/dev/null || true)"
-      cd -- "$fence_empty_cwd"
-      case "$width" in
-        "" | *[!0-9]*)
-          if [[ -n "$tmp_mcp_config" ]]; then
-            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" "--mcp-config=$tmp_mcp_config" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
-          else
-            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
-          fi
-          ;;
-        *)
-          if [[ -n "$tmp_mcp_config" ]]; then
-            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CCSTATUSLINE_WIDTH=$width" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" "--mcp-config=$tmp_mcp_config" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
-          else
-            "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CCSTATUSLINE_WIDTH=$width" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
-          fi
-          ;;
-      esac
+      # Only Fence enters the empty directory. Herdr opens new panes in the
+      # directory of this shell, so this shell stays in the project.
+      (
+        cd -- "$fence_empty_cwd"
+        case "$width" in
+          "" | *[!0-9]*)
+            if [[ -n "$tmp_mcp_config" ]]; then
+              "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" "--mcp-config=$tmp_mcp_config" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
+            else
+              "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
+            fi
+            ;;
+          *)
+            if [[ -n "$tmp_mcp_config" ]]; then
+              "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CCSTATUSLINE_WIDTH=$width" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" "--mcp-config=$tmp_mcp_config" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
+            else
+              "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "CCSTATUSLINE_WIDTH=$width" "CLAUDE_CODE_SANDBOXED=1" "AGENT_CLAUDE_BYPASS=1" "AGENT_ISOLATION=Fenced" ${claudeEnvironmentArgs} ${lib.getExe' claudePackageWithCredentials "claude"} "''${claude_plugin_args[@]}" --dangerously-skip-permissions "''${claude_defaults[@]}" "$@"
+            fi
+            ;;
+        esac
+      )
     '';
   };
   claudeFencedReaPackage = pkgs.writeShellApplication {

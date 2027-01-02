@@ -221,8 +221,12 @@ let
       # Pass the bypass through as an env token so the launcher sees the real
       # first user argument and resumes the most recent session by default.
       ${fenceMemoryCap.setupShell}
-      cd -- "$fence_empty_cwd"
-      "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "AGENT_CODEX_BYPASS=1" ${lib.getExe' codexLauncherPackage "codex"} "$@"
+      # Only Fence enters the empty directory. Herdr opens new panes in the
+      # directory of this shell, so this shell stays in the project.
+      (
+        cd -- "$fence_empty_cwd"
+        "''${fence_launch[@]}" fence "''${fence_args[@]}" -- "''${fence_env[@]}" "''${fence_direnv[@]}" "AGENT_CODEX_BYPASS=1" ${lib.getExe' codexLauncherPackage "codex"} "$@"
+      )
     '';
   };
   codexFencedReaPackage = pkgs.writeShellApplication {
